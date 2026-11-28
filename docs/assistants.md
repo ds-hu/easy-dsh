@@ -54,8 +54,11 @@ scoped to the printed authority. Easy DSH stores the origin plus the token, so
 the in-app WebView can exchange it on the first open; the token is shown masked
 and can be replaced by pasting the printed URL again.
 
-A host without a token cannot authenticate, so the direct form requires the
-printed URL. The form probes the origin before saving:
+A `dsh web` host normally needs that token to authenticate, so the direct form
+expects the printed URL. A token-less origin is still accepted (with a warning)
+for a server behind its own authenticating proxy or one started with
+authentication disabled; the WebView will then simply meet whatever the server
+answers. The form probes the origin before saving:
 
 - any HTTP answer means the port is reachable (the trace's latency is the round
   trip to `/`);

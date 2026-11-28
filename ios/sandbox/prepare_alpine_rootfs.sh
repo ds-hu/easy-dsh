@@ -66,8 +66,8 @@ ALPINE_URL="${ALPINE_MIRROR}/v${ALPINE_SERIES}/releases/${ALPINE_ARCH}/${ALPINE_
 # the app should notice even if the Alpine revision stays the same.
 ROOTFS_REVISION="r1"
 
-log()  { printf '\033[0;34m[ish-rootfs]\033[0m %s\n' "$*"; }
-ok()   { printf '\033[0;32m[ish-rootfs]\033[0m %s\n' "$*"; }
+log()  { printf '\033[0;34m[ish-rootfs]\033[0m %s\n' "$*" >&2; }
+ok()   { printf '\033[0;32m[ish-rootfs]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[0;31m[ish-rootfs] error:\033[0m %s\n' "$*" >&2; exit 1; }
 
 for candidate in /opt/homebrew /usr/local; do
@@ -229,7 +229,9 @@ convert_to_fakefs() {
     [ -d "$fakefs/data" ] || die "fakefsify produced no data/ directory"
     [ -f "$fakefs/meta.db" ] || die "fakefsify produced no meta.db"
     [ -f "$fakefs/data/bin/sh" ] || die "fakefs image has no /bin/sh"
-    echo "$fakefs"
+    # Handed over through a global: log lines must never reach stdout, or the
+    # path would be captured together with them.
+    FAKEFS_DIR="$fakefs"
 }
 
 # Provision packages inside the guest. The host iSH CLI mounts the fakefs and
@@ -237,15 +239,22 @@ convert_to_fakefs() {
 # database exactly as a runtime `apk add` would.
 install_packages() {
     local fakefs="$1"
+    [ -d "$fakefs/data" ] && [ -f "$fakefs/meta.db" ] ||
+        die "fakefs image is missing before provisioning: $fakefs"
     log "installing bash, coreutils, nodejs and npm inside the image (a few minutes)"
-    "$HOST_BIN_DIR/ish" -f "$fakefs" /bin/sh -ec '
+    local provision_log="$CACHE_DIR/apk-provisioning.log"
+    if ! "$HOST_BIN_DIR/ish" -f "$fakefs" /bin/sh -ec '
         set -eu
         apk add --no-cache --no-progress bash coreutils ca-certificates nodejs npm
         mkdir -p /workspace /root/.dsh /dev/pts /proc /sys /tmp /run
         node --version
         npm --version
         bash --version | head -n 1
-    ' || die "apk provisioning failed inside the iSH guest"
+    ' >"$provision_log" 2>&1; then
+        cat "$provision_log" >&2
+        die "apk provisioning failed inside the iSH guest"
+    fi
+    tail -n 5 "$provision_log" >&2
 
     # The kernel injects --jitless and friends into every node exec; prove the
     # binary actually starts under the emulator before shipping the image.
@@ -330,12 +339,12 @@ main() {
 
     download_alpine
     configure_tree
-    local fakefs
-    fakefs="$(convert_to_fakefs)"
-    install_packages "$fakefs"
-    write_markers "$fakefs"
-    checkpoint_db "$fakefs"
-    zip_rootfs "$fakefs"
+    convert_to_fakefs
+    [ -n "${FAKEFS_DIR:-}" ] || die "fakefs conversion did not produce a path"
+    install_packages "$FAKEFS_DIR"
+    write_markers "$FAKEFS_DIR"
+    checkpoint_db "$FAKEFS_DIR"
+    zip_rootfs "$FAKEFS_DIR"
     printf '%s' "$stamp" >"$RESOURCES_DIR/.stamp"
 
     # Keep the extracted fakefs out of the way; only the zip ships. The tar

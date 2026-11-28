@@ -55,8 +55,8 @@ ISH_SHA="${ISH_SHA:-19c690c3b979c3addef38318231b93a2dcdbe990}"
 
 IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-15.0}"
 
-log()  { printf '\033[0;34m[ish-build]\033[0m %s\n' "$*"; }
-ok()   { printf '\033[0;32m[ish-build]\033[0m %s\n' "$*"; }
+log()  { printf '\033[0;34m[ish-build]\033[0m %s\n' "$*" >&2; }
+ok()   { printf '\033[0;32m[ish-build]\033[0m %s\n' "$*" >&2; }
 warn() { printf '\033[1;33m[ish-build]\033[0m %s\n' "$*"; }
 die()  { printf '\033[0;31m[ish-build] error:\033[0m %s\n' "$*" >&2; exit 1; }
 

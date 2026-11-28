@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 
 import 'src/app.dart';
 import 'src/connect/io_probe.dart';
-import 'src/local/network.dart';
 import 'src/local/runtime_factory.dart';
 import 'src/state/app_model.dart';
 import 'src/storage/file_book_store.dart';

@@ -24,8 +24,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build"
 RESOURCES_DIR="$SCRIPT_DIR/resources"
 
-log()  { printf '\033[0;34m[ish-artifacts]\033[0m %s\n' "$*"; }
-ok()   { printf '\033[0;32m[ish-artifacts]\033[0m %s\n' "$*"; }
+log()  { printf '\033[0;34m[ish-artifacts]\033[0m %s\n' "$*" >&2; }
+ok()   { printf '\033[0;32m[ish-artifacts]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[0;31m[ish-artifacts] error:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # Xcode runs build phases with a minimal environment. Put Homebrew on PATH

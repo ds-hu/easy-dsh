@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:easy_dsh/src/connect/io_probe.dart';
-import 'package:easy_dsh/src/local/network.dart';
 import 'package:easy_dsh/src/state/app_model.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:easy_dsh_core/testing.dart';

@@ -53,7 +53,7 @@ void main() {
         size: const Size(1280, 820),
         assistants: [
           _assistant(id: 'a', label: 'Studio Mac mini', lastOpened: true),
-          _directAssistant(id: 'b', label: 'Travel laptop'),
+          _directAssistant(),
           _assistant(id: 'c', label: 'Office PC'),
         ],
         live: const _Live(
