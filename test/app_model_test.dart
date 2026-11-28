@@ -1,18 +1,29 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: MIT
 
+import 'dart:io';
+
+import 'package:easy_dsh/src/storage/file_book_store.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 import 'support/harness.dart';
+
+const String _v1Book =
+    '{"version":1,"servers":[{"id":"old-1","label":"Old Mac",'
+    '"address":"tc4f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f",'
+    '"private_key":"priv-old","public_key":"nodekey:old",'
+    '"tunnel_port":13080,"forwarded_port":18080,'
+    '"created_at":"2026-01-02T03:04:05.000Z"}],"selected_id":"old-1"}';
 
 void main() {
   group('AppModel', () {
     test('loads the stored book and the remembered selection', () async {
       final harness = await Harness.create(
-        servers: [
-          testServer(id: 'a', label: 'Home'),
-          testServer(
+        assistants: [
+          testAssistant(id: 'a', label: 'Home'),
+          testAssistant(
             id: 'b',
             label: 'Study',
             lastOpenedAt: DateTime.utc(2026, 2),
@@ -20,9 +31,25 @@ void main() {
         ],
       );
       expect(harness.model.loading, isFalse);
-      expect(harness.model.book.servers.map((server) => server.id), ['a', 'b']);
-      expect(harness.model.selectedServer?.id, 'a');
+      expect(harness.model.book.assistants.map((assistant) => assistant.id), [
+        'a',
+        'b',
+      ]);
+      expect(harness.model.selectedAssistant?.id, 'a');
       expect(harness.model.book.byRecent().first.id, 'b');
+    });
+
+    test('migrates a version 1 servers document on read', () async {
+      final harness = await Harness.create(stored: _v1Book);
+      final migrated = harness.model.book.assistants.single;
+      expect(migrated.id, 'old-1');
+      expect(migrated.label, 'Old Mac');
+      expect(migrated.kind, AssistantKind.plugin);
+      expect(migrated.plugin?.address, contains('tc4f0a1b2c3d4e5f'));
+      expect(migrated.plugin?.privateKey, 'priv-old');
+      expect(migrated.plugin?.tunnelPort, defaultTunnelPort);
+      expect(migrated.plugin?.forwardedPort, defaultForwardedPort);
+      expect(harness.model.selectedAssistant?.id, 'old-1');
     });
 
     test('offers a reset when the stored book is damaged', () async {
@@ -36,24 +63,65 @@ void main() {
       expect(harness.model.book.isEmpty, isTrue);
     });
 
-    test('adds a server with a generated identity and selects it', () async {
+    test(
+      'adds a plugin assistant with a generated identity and selects it',
+      () async {
+        final harness = await Harness.create();
+        final assistant = await harness.model.addPluginAssistant(
+          address: testAssistant().plugin!.address,
+          label: 'Desk',
+        );
+        expect(assistant.label, 'Desk');
+        expect(assistant.kind, AssistantKind.plugin);
+        expect(assistant.plugin?.publicKey, 'nodekey:new');
+        expect(harness.model.selectedAssistant?.id, assistant.id);
+        expect(harness.store.contents, contains('Desk'));
+      },
+    );
+
+    test('adds a direct assistant with its origin and token', () async {
       final harness = await Harness.create();
-      final server = await harness.model.addServer(
-        address: testServer().address,
-        label: 'Desk',
+      final assistant = await harness.model.addDirectAssistant(
+        origin: Uri.parse('http://192.168.1.20:3080/'),
+        label: 'Desk mini',
+        token: 'tok-abcdef123456',
       );
-      expect(server.label, 'Desk');
-      expect(server.publicKey, 'nodekey:new');
-      expect(harness.model.selectedServer?.id, server.id);
-      expect(harness.store.contents, contains('Desk'));
+      expect(assistant.kind, AssistantKind.direct);
+      expect(assistant.direct?.origin.toString(), 'http://192.168.1.20:3080');
+      expect(assistant.direct?.token, 'tok-abcdef123456');
+      expect(harness.model.selectedAssistant?.id, assistant.id);
+      expect(harness.store.contents, contains('Desk mini'));
+    });
+
+    test('keeps one local assistant per device', () async {
+      final local = testAssistant(
+        id: 'local-1',
+        label: 'This device',
+        kind: AssistantKind.local,
+      );
+      final harness = await Harness.create(assistants: [local]);
+      expect(harness.model.book.hasLocal, isTrue);
+
+      final existing = await harness.model.addLocalAssistant(label: 'Again');
+      expect(existing.id, local.id);
+      expect(harness.model.book.assistants, hasLength(1));
+    });
+
+    test('refuses a local deployment when the build has no runtime', () async {
+      final harness = await Harness.create();
+      await expectLater(
+        harness.model.addLocalAssistant(label: 'This device'),
+        throwsA(isA<UnsupportedError>()),
+      );
+      expect(harness.model.book.hasLocal, isFalse);
     });
 
     test('connects, follows probes and reports the live figure', () async {
-      final server = testServer();
-      final harness = await Harness.create(servers: [server]);
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
 
-      await harness.model.connect(server);
-      expect(harness.tunnel.servers.single, server);
+      await harness.model.connect(assistant);
+      expect(harness.tunnel.links.single, assistant.plugin);
       expect(harness.model.phase, SessionPhase.connecting);
       expect(harness.model.isOnline, isFalse);
 
@@ -74,16 +142,59 @@ void main() {
 
       await Future<void>.delayed(Duration.zero);
       expect(
-        harness.model.book.byId(server.id)?.lastOpenedAt,
+        harness.model.book.byId(assistant.id)?.lastOpenedAt,
         isNotNull,
-        reason: 'coming online marks the server as recently opened',
+        reason: 'coming online marks the assistant as recently opened',
       );
     });
 
+    test('a direct session comes online from the probe', () async {
+      final assistant = testAssistant(
+        kind: AssistantKind.direct,
+        origin: Uri.parse('http://192.168.1.20:3080'),
+      );
+      final harness = await Harness.create(assistants: [assistant]);
+
+      await harness.model.connect(assistant);
+      // The session's streams deliver their snapshots in a microtask.
+      await Future<void>.delayed(Duration.zero);
+      expect(harness.model.isOnline, isTrue);
+      expect(harness.model.localUri.toString(), 'http://192.168.1.20:3080');
+      expect(harness.model.path?.direct, isTrue);
+      expect(harness.model.path?.latency, const Duration(milliseconds: 12));
+      expect(
+        harness.probes.single.origin.toString(),
+        'http://192.168.1.20:3080',
+      );
+      expect(harness.tunnel.sessions, isEmpty);
+
+      // The direct session keeps a probe loop alive; end it with the test.
+      await harness.model.disconnect();
+    });
+
+    test('a direct failure is classified for the UI', () async {
+      final assistant = testAssistant(kind: AssistantKind.direct);
+      final harness = await Harness.create(
+        assistants: [assistant],
+        directProbe: (address) async => const DirectProbeResult(
+          reachable: false,
+          isHarness: false,
+          latency: Duration(milliseconds: 500),
+          failure: DirectProbeFailure.tlsRejected,
+          detail: 'certificate verify failed',
+        ),
+      );
+      await harness.model.connect(assistant);
+      await Future<void>.delayed(Duration.zero);
+      expect(harness.model.phase, SessionPhase.failed);
+      expect(harness.model.status.failure, SessionFailure.tlsRejected);
+      expect(harness.model.status.detail, 'certificate verify failed');
+    });
+
     test('surfaces a classified failure', () async {
-      final server = testServer();
-      final harness = await Harness.create(servers: [server]);
-      await harness.model.connect(server);
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
+      await harness.model.connect(assistant);
       harness.tunnel.last.fail(
         SessionFailure.relayUnreachable,
         detail: 'timeout talking to the relay',
@@ -94,9 +205,9 @@ void main() {
     });
 
     test('disconnects and reaches idle', () async {
-      final server = testServer();
-      final harness = await Harness.create(servers: [server]);
-      await harness.model.connect(server);
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
+      await harness.model.connect(assistant);
       harness.tunnel.last
         ..becomeOnline()
         ..reportPath();
@@ -109,10 +220,10 @@ void main() {
       expect(harness.model.latencyHistory, isEmpty);
     });
 
-    test('retry starts a fresh session for the same server', () async {
-      final server = testServer();
-      final harness = await Harness.create(servers: [server]);
-      await harness.model.connect(server);
+    test('retry starts a fresh session for the same assistant', () async {
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
+      await harness.model.connect(assistant);
       harness.tunnel.last.fail(SessionFailure.networkFailed);
 
       await harness.model.retry();
@@ -121,60 +232,123 @@ void main() {
       expect(harness.tunnel.last.started, isTrue);
     });
 
-    test('deleting the live server stops its tunnel first', () async {
-      final server = testServer();
-      final harness = await Harness.create(servers: [server]);
-      await harness.model.connect(server);
+    test('deleting the live assistant stops its session first', () async {
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
+      await harness.model.connect(assistant);
       harness.tunnel.last.becomeOnline();
 
-      await harness.model.removeServer(server);
+      await harness.model.removeAssistant(assistant);
       expect(harness.tunnel.last.stopped, isTrue);
       expect(harness.model.book.isEmpty, isTrue);
-      expect(harness.model.sessionServer, isNull);
+      expect(harness.model.sessionAssistant, isNull);
     });
 
     test('renames and re-ports persist', () async {
-      final server = testServer();
-      final harness = await Harness.create(servers: [server]);
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
 
-      await harness.model.renameServer(server, '  Study Mac  ');
-      expect(harness.model.book.byId(server.id)?.label, 'Study Mac');
+      await harness.model.renameAssistant(assistant, '  Study Mac  ');
+      expect(harness.model.book.byId(assistant.id)?.label, 'Study Mac');
 
       await harness.model.updatePorts(
-        harness.model.book.byId(server.id)!,
+        harness.model.book.byId(assistant.id)!,
         tunnelPort: 13080,
         forwardedPort: 0,
       );
-      expect(harness.model.book.byId(server.id)?.forwardedPort, 0);
+      expect(harness.model.book.byId(assistant.id)?.plugin?.forwardedPort, 0);
       expect(harness.store.contents, contains('Study Mac'));
     });
 
     test('opens the live address only while online', () async {
-      final server = testServer();
-      final harness = await Harness.create(servers: [server]);
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
 
       expect(await harness.model.openExternally(), isFalse);
       expect(harness.opened, isEmpty);
 
-      await harness.model.connect(server);
+      await harness.model.connect(assistant);
       harness.tunnel.last.becomeOnline();
       expect(await harness.model.openExternally(), isTrue);
       expect(harness.opened.single.toString(), 'http://127.0.0.1:18080');
     });
 
+    test('a local session without a runtime is unsupported', () async {
+      final local = testAssistant(kind: AssistantKind.local);
+      final harness = await Harness.create(assistants: [local]);
+      await harness.model.connect(local);
+      expect(harness.model.phase, SessionPhase.failed);
+      expect(harness.model.status.failure, SessionFailure.localUnsupported);
+    });
+
     test('reads address metadata once and caches it', () async {
-      final server = testServer();
-      final harness = await Harness.create(servers: [server]);
-      final info = harness.model.addressInfoFor(server);
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
+      final info = harness.model.addressInfoFor(assistant);
       expect(info?.publicKey, startsWith('nodekey:'));
-      expect(harness.model.addressInfoFor(server), same(info));
+      expect(harness.model.addressInfoFor(assistant), same(info));
     });
 
     test('propagates a rejected address from the inspector', () async {
       final harness = await Harness.create(answerInspect: false);
       expect(
-        () => harness.model.inspect(testServer().address),
+        () => harness.model.inspect(testAssistant().plugin!.address),
         throwsA(isA<TunnelOpenException>()),
+      );
+    });
+
+    test('the auto-open switch is exclusive across assistants', () async {
+      final a = testAssistant(id: 'a', label: 'Home');
+      final b = testAssistant(id: 'b', label: 'Study');
+      final harness = await Harness.create(assistants: [a, b]);
+
+      await harness.model.setAutoOpen(a, open: true);
+      expect(harness.model.book.byId('a')?.autoOpen, isTrue);
+      expect(harness.model.book.byId('b')?.autoOpen, isFalse);
+
+      await harness.model.setAutoOpen(b, open: true);
+      expect(harness.model.book.byId('a')?.autoOpen, isFalse);
+      expect(harness.model.book.byId('b')?.autoOpen, isTrue);
+
+      await harness.model.setAutoOpen(b, open: false);
+      expect(harness.model.book.byId('a')?.autoOpen, isFalse);
+      expect(harness.model.book.byId('b')?.autoOpen, isFalse);
+    });
+
+    test('the auto-open request is consumed once', () async {
+      final target = testAssistant(autoOpen: true);
+      final harness = await Harness.create(assistants: [target]);
+      expect(harness.model.autoOpenRequest?.id, target.id);
+      expect(harness.model.takeAutoOpenRequest()?.id, target.id);
+      expect(harness.model.takeAutoOpenRequest(), isNull);
+    });
+
+    test('saves the local environment config', () async {
+      final harness = await Harness.create();
+      expect(harness.model.hasLocal, isFalse);
+      await harness.model.saveLocalConfig(LocalEnvironmentConfig.defaults());
+      expect(harness.model.hasLocal, isTrue);
+      expect(harness.model.book.local?.runtime, LocalRuntimeKind.host);
+    });
+  });
+
+  group('FileBookStore', () {
+    test('falls back to the version 1 servers file', () async {
+      final directory = await Directory.systemTemp.createTemp('easy_dsh_book');
+      addTearDown(() => directory.delete(recursive: true));
+      final current = File(p.join(directory.path, 'assistants.json'));
+      final legacy = File(p.join(directory.path, 'servers.json'));
+      await legacy.writeAsString(_v1Book);
+
+      final store = FileBookStore(current, legacyFile: legacy);
+      expect(await store.read(), _v1Book);
+
+      await store.write('{"version":2,"assistants":[]}');
+      expect(await store.read(), '{"version":2,"assistants":[]}');
+      expect(
+        await legacy.readAsString(),
+        _v1Book,
+        reason: 'the migrated-away file is left untouched',
       );
     });
   });

@@ -17,24 +17,55 @@ import '../widgets/inputs.dart';
 import '../widgets/surface.dart';
 import 'qr_image.dart';
 import 'scan_screen.dart';
+import 'sheet_parts.dart';
 
-/// What the sheet returns once a server was added.
-typedef AddedServer = ({SavedServer server, bool connect});
+/// What the add sheet hands back to the book screen.
+sealed class AddAssistantOutcome {
+  const AddAssistantOutcome();
+}
 
-/// Asks for an address, a name and, once saved, shows the device's public key
-/// before the first connection.
-final class AddServerSheet extends StatefulWidget {
+/// The user picked the local deployment; the caller pushes its setup screen,
+/// which owns creating the assistant.
+final class AddLocalRequested extends AddAssistantOutcome {
+  /// Creates the request.
+  const AddLocalRequested();
+}
+
+/// The user picked the direct mode; the caller opens the direct form.
+final class AddDirectRequested extends AddAssistantOutcome {
+  /// Creates the request.
+  const AddDirectRequested();
+}
+
+/// A plugin assistant was saved, and its key may be shown before connecting.
+final class AddedPluginAssistant extends AddAssistantOutcome {
+  /// Creates the outcome.
+  const AddedPluginAssistant({required this.assistant, required this.connect});
+
+  /// The saved assistant.
+  final DshAssistant assistant;
+
+  /// Whether to connect right away.
+  final bool connect;
+}
+
+/// The three-question add flow: where the Harness runs, how to reach it, then
+/// either the local setup screen, the direct form, or the plugin address form
+/// with its device key.
+final class AddAssistantSheet extends StatefulWidget {
   /// Creates the sheet.
-  const AddServerSheet({super.key, required this.model});
+  const AddAssistantSheet({super.key, required this.model});
 
-  /// The app model the server is added to.
+  /// The app model the assistant is added to.
   final AppModel model;
 
   @override
-  State<AddServerSheet> createState() => _AddServerSheetState();
+  State<AddAssistantSheet> createState() => _AddAssistantSheetState();
 }
 
-final class _AddServerSheetState extends State<AddServerSheet> {
+enum _AddStep { where, how, plugin, key }
+
+final class _AddAssistantSheetState extends State<AddAssistantSheet> {
   final TextEditingController _address = TextEditingController();
   final TextEditingController _name = TextEditingController();
   final TextEditingController _tunnelPort = TextEditingController(
@@ -44,9 +75,10 @@ final class _AddServerSheetState extends State<AddServerSheet> {
     text: '$defaultForwardedPort',
   );
 
+  _AddStep _step = _AddStep.where;
   Timer? _debounce;
   AddressInfo? _recognised;
-  SavedServer? _added;
+  DshAssistant? _added;
   String? _error;
   bool _advanced = false;
   bool _busy = false;
@@ -60,6 +92,8 @@ final class _AddServerSheetState extends State<AddServerSheet> {
     _localPort.dispose();
     super.dispose();
   }
+
+  void _goTo(_AddStep step) => setState(() => _step = step);
 
   void _onAddressChanged(String _) {
     _debounce?.cancel();
@@ -120,7 +154,7 @@ final class _AddServerSheetState extends State<AddServerSheet> {
     }
   }
 
-  Future<void> _submit() async {
+  Future<void> _submitPlugin() async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context);
     final tunnelPort = _parsePort(_tunnelPort, allowZero: false);
@@ -136,13 +170,18 @@ final class _AddServerSheetState extends State<AddServerSheet> {
     try {
       final invite = Invite.parse(_address.text);
       widget.model.inspect(invite.address);
-      final server = await widget.model.addServer(
+      final assistant = await widget.model.addPluginAssistant(
         address: invite.address,
         label: invite.label ?? _name.text,
         tunnelPort: tunnelPort,
         forwardedPort: localPort,
       );
-      if (mounted) setState(() => _added = server);
+      if (mounted) {
+        setState(() {
+          _added = assistant;
+          _step = _AddStep.key;
+        });
+      }
     } on InviteException catch (error) {
       if (mounted) setState(() => _error = _inviteMessage(l10n, error.problem));
     } on TunnelOpenException catch (error) {
@@ -176,49 +215,76 @@ final class _AddServerSheetState extends State<AddServerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            DshSpace.xl,
-            DshSpace.xs,
-            DshSpace.xl,
-            DshSpace.xl,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: DshColors.of(context).hairline,
-                    borderRadius: BorderRadius.circular(DshRadius.pill),
-                  ),
-                ),
-              ),
-              const SizedBox(height: DshSpace.lg),
-              if (_added == null) _buildForm(context) else _buildKey(context),
-            ],
-          ),
-        ),
-      ),
+    return SheetBody(
+      child: switch (_step) {
+        _AddStep.where => _buildWhere(context),
+        _AddStep.how => _buildHow(context),
+        _AddStep.plugin => _buildPluginForm(context),
+        _AddStep.key => _buildKey(context),
+      },
     );
   }
 
-  Widget _buildForm(BuildContext context) {
+  Widget _buildWhere(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Heading(title: l10n.addTitle, body: l10n.addBody),
+        const SizedBox(height: DshSpace.xl),
+        _ChoiceTile(
+          icon: Icons.terminal_rounded,
+          title: l10n.addLocal,
+          body: l10n.addLocalBody,
+          onTap: () => Navigator.of(context).pop(const AddLocalRequested()),
+        ),
+        const SizedBox(height: DshSpace.xs),
+        _ChoiceTile(
+          icon: Icons.cloud_outlined,
+          title: l10n.addRemote,
+          body: l10n.addRemoteBody,
+          onTap: () => _goTo(_AddStep.how),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHow(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _BackRow(onPressed: () => _goTo(_AddStep.where)),
+        const SizedBox(height: DshSpace.sm),
+        _Heading(title: l10n.addTitle, body: l10n.addRemoteBody),
+        const SizedBox(height: DshSpace.xl),
+        _ChoiceTile(
+          icon: Icons.hub_outlined,
+          title: l10n.addViaPlugin,
+          body: l10n.addViaPluginBody,
+          onTap: () => _goTo(_AddStep.plugin),
+        ),
+        const SizedBox(height: DshSpace.xs),
+        _ChoiceTile(
+          icon: Icons.link_rounded,
+          title: l10n.addDirect,
+          body: l10n.addDirectBody,
+          onTap: () => Navigator.of(context).pop(const AddDirectRequested()),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPluginForm(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = DshColors.of(context);
     final recognised = _recognised;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.addTitle, style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: DshSpace.xs),
-        Text(l10n.addBody, style: Theme.of(context).textTheme.bodySmall),
+        _BackRow(onPressed: () => _goTo(_AddStep.how)),
+        const SizedBox(height: DshSpace.sm),
+        _Heading(title: l10n.addTitle, body: l10n.addBody),
         const SizedBox(height: DshSpace.xl),
         LabeledField(
           label: l10n.fieldAddress,
@@ -269,19 +335,19 @@ final class _AddServerSheetState extends State<AddServerSheet> {
           spacing: DshSpace.xs,
           runSpacing: DshSpace.xs,
           children: [
-            _SmallButton(
+            SheetActionButton(
               icon: Icons.content_paste_rounded,
               label: l10n.pasteClipboard,
               onPressed: _paste,
             ),
             if (Capabilities.cameraScanner)
-              _SmallButton(
+              SheetActionButton(
                 icon: Icons.qr_code_scanner_rounded,
                 label: l10n.scanQr,
                 onPressed: _scan,
               ),
             if (Capabilities.desktop)
-              _SmallButton(
+              SheetActionButton(
                 icon: Icons.image_outlined,
                 label: l10n.importImage,
                 onPressed: _importImage,
@@ -360,7 +426,7 @@ final class _AddServerSheetState extends State<AddServerSheet> {
         ],
         const SizedBox(height: DshSpace.xl),
         FilledButton(
-          onPressed: _busy ? null : _submit,
+          onPressed: _busy ? null : _submitPlugin,
           child: _busy
               ? Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -386,13 +452,12 @@ final class _AddServerSheetState extends State<AddServerSheet> {
   Widget _buildKey(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = DshColors.of(context);
-    final server = _added!;
+    final assistant = _added!;
+    final publicKey = assistant.plugin!.publicKey;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.keyTitle, style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: DshSpace.xs),
-        Text(l10n.keyBody, style: Theme.of(context).textTheme.bodySmall),
+        _Heading(title: l10n.keyTitle, body: l10n.keyBody),
         const SizedBox(height: DshSpace.lg),
         Panel(
           padding: const EdgeInsets.fromLTRB(
@@ -409,7 +474,7 @@ final class _AddServerSheetState extends State<AddServerSheet> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: DshSpace.sm),
                   child: SelectableText(
-                    server.publicKey,
+                    publicKey,
                     style: DshType.mono(
                       size: 12.5,
                       color: colors.ink,
@@ -419,7 +484,7 @@ final class _AddServerSheetState extends State<AddServerSheet> {
                 ),
               ),
               CopyIconButton(
-                text: server.publicKey,
+                text: publicKey,
                 copiedMessage: l10n.copied,
                 tooltip: l10n.copyKey,
               ),
@@ -428,9 +493,8 @@ final class _AddServerSheetState extends State<AddServerSheet> {
         ),
         const SizedBox(height: DshSpace.xl),
         FilledButton(
-          onPressed: () =>
-              Navigator.of(context)
-                  .pop<AddedServer>((server: server, connect: true)),
+          onPressed: () => Navigator.of(context)
+              .pop(AddedPluginAssistant(assistant: assistant, connect: true)),
           child: Text(l10n.connectNow),
         ),
         const SizedBox(height: DshSpace.xs),
@@ -439,9 +503,7 @@ final class _AddServerSheetState extends State<AddServerSheet> {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () async {
-                  await Clipboard.setData(
-                    ClipboardData(text: server.publicKey),
-                  );
+                  await Clipboard.setData(ClipboardData(text: publicKey));
                   if (context.mounted) showToast(context, l10n.copied);
                 },
                 icon: const Icon(Icons.copy_rounded, size: 16),
@@ -451,9 +513,9 @@ final class _AddServerSheetState extends State<AddServerSheet> {
             const SizedBox(width: DshSpace.xs),
             Expanded(
               child: TextButton(
-                onPressed: () =>
-                    Navigator.of(context)
-                        .pop<AddedServer>((server: server, connect: false)),
+                onPressed: () => Navigator.of(context).pop(
+                  AddedPluginAssistant(assistant: assistant, connect: false),
+                ),
                 child: Text(l10n.later),
               ),
             ),
@@ -464,29 +526,101 @@ final class _AddServerSheetState extends State<AddServerSheet> {
   }
 }
 
-final class _SmallButton extends StatelessWidget {
-  const _SmallButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
+/// The title and one-line explanation at the top of a step.
+final class _Heading extends StatelessWidget {
+  const _Heading({required this.title, required this.body});
 
-  final IconData icon;
-  final String label;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: DshSpace.xs),
+        Text(body, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+/// A quiet back affordance above a step that has a parent.
+final class _BackRow extends StatelessWidget {
+  const _BackRow({required this.onPressed});
+
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: onPressed,
+        icon: const Icon(Icons.arrow_back_rounded, size: 18),
+        label: Text(l10n.back),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 36),
+          padding: const EdgeInsets.symmetric(horizontal: DshSpace.xs),
+          foregroundColor: DshColors.of(context).inkSecondary,
+        ),
+      ),
+    );
+  }
+}
+
+/// One destination in the chooser: an icon, a name and what it means.
+final class _ChoiceTile extends StatelessWidget {
+  const _ChoiceTile({
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = DshColors.of(context);
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 16),
-      label: Text(label),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 40),
-        padding: const EdgeInsets.symmetric(horizontal: DshSpace.sm + 2),
-        textStyle: DshType.sans(size: 12.5, weight: FontWeight.w500),
-        foregroundColor: colors.inkSecondary,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(DshRadius.control),
+      child: Panel(
+        padding: const EdgeInsets.all(DshSpace.md),
+        borderRadius: DshRadius.control,
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.raised,
+                borderRadius: BorderRadius.circular(DshRadius.chip),
+                border: Border.all(color: colors.hairline),
+              ),
+              child: Icon(icon, size: 20, color: colors.inkSecondary),
+            ),
+            const SizedBox(width: DshSpace.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 2),
+                  Text(body, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+            const SizedBox(width: DshSpace.xs),
+            Icon(Icons.chevron_right_rounded, size: 18, color: colors.inkMuted),
+          ],
+        ),
       ),
     );
   }

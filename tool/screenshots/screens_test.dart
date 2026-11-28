@@ -22,7 +22,7 @@ import 'dart:math' as math;
 import 'package:easy_dsh/app.dart';
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
 import 'package:easy_dsh/src/state/app_model.dart';
-import 'package:easy_dsh/src/ui/detail/server_detail_screen.dart';
+import 'package:easy_dsh/src/ui/detail/assistant_detail_screen.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -44,16 +44,16 @@ void main() {
   });
 
   testWidgets(
-    'home, dark, two servers with one live',
+    'home, dark, two assistants with one live',
     timeout: const Timeout(Duration(minutes: 2)),
     (tester) async {
       final built = await _book(
         tester,
         dark: true,
         size: const Size(1280, 820),
-        servers: [
-          _server(id: 'a'),
-          _server(id: 'b', label: 'Travel laptop', lastOpened: true),
+        assistants: [
+          _assistant(id: 'a'),
+          _assistant(id: 'b', label: 'Travel laptop', lastOpened: true),
         ],
         live: const _Live(
           direct: true,
@@ -70,19 +70,23 @@ void main() {
     'detail, dark, relayed path',
     timeout: const Timeout(Duration(minutes: 2)),
     (tester) async {
-      final server = _server(id: 'b', label: 'Travel laptop', lastOpened: true);
+      final assistant = _assistant(
+        id: 'b',
+        label: 'Travel laptop',
+        lastOpened: true,
+      );
       final built = await _book(
         tester,
         dark: true,
         size: const Size(430, 940),
-        servers: [server],
+        assistants: [assistant],
         live: const _Live(
           direct: false,
           latency: Duration(milliseconds: 84),
           relayPing: Duration(milliseconds: 61),
           probes: 42,
         ),
-        home: ServerDetailScreen(server: server),
+        home: AssistantDetailScreen(assistant: assistant),
       );
       addTearDown(built.dispose);
       await _capture(tester, 'detail-relayed.png');
@@ -98,7 +102,14 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, _l10n.addServer));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.enterText(find.byType(TextField).first, _server().address);
+      await tester.tap(find.text(_l10n.addRemote));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text(_l10n.addViaPlugin));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(
+        find.byType(TextField).first,
+        _assistant().plugin!.address,
+      );
       await tester.pump(const Duration(milliseconds: 600));
       await tester.tap(find.widgetWithText(FilledButton, _l10n.addAndConnect));
       await tester.pump();
@@ -180,21 +191,24 @@ Future<void> _loadFonts() async {
   }
 }
 
-SavedServer _server({
+DshAssistant _assistant({
   String id = 'demo',
   String label = 'Studio Mac mini',
   bool lastOpened = false,
-}) => SavedServer(
+}) => DshAssistant(
   id: id,
   label: label,
-  address: 'tc4f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d',
-  privateKey: 'priv-demo-$id',
-  publicKey: 'nodekey:9f2c41ab77de03c5e8b6a1d4f70c928e5b3a6d1c8f4e2a7b',
+  kind: AssistantKind.plugin,
   createdAt: DateTime.utc(2026, 10),
   lastOpenedAt: lastOpened ? DateTime.utc(2026, 11, 20) : null,
+  plugin: PluginLink(
+    address: 'tc4f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d',
+    privateKey: 'priv-demo-$id',
+    publicKey: 'nodekey:9f2c41ab77de03c5e8b6a1d4f70c928e5b3a6d1c8f4e2a7b',
+  ),
 );
 
-/// The state a screenshot should show for the live server.
+/// The state a screenshot should show for the live assistant.
 final class _Live {
   const _Live({
     required this.direct,
@@ -226,7 +240,7 @@ Future<_Built> _book(
   WidgetTester tester, {
   required bool dark,
   required Size size,
-  List<SavedServer> servers = const [],
+  List<DshAssistant> assistants = const [],
   _Live? live,
   Widget? home,
 }) async {
@@ -239,25 +253,25 @@ Future<_Built> _book(
   addTearDown(tester.view.reset);
 
   final tunnel = FakeTunnel();
+  final book = AssistantBook(
+    assistants: assistants,
+    selectedId: assistants.isEmpty ? null : assistants.first.id,
+  );
   final model = AppModel(
-    library: ServerLibrary(
-      store: MemoryStore(
-        servers.isEmpty
-            ? null
-            : jsonEncode(
-                ServerBook(
-                  servers: servers,
-                  selectedId: servers.first.id,
-                ).toJson(),
-              ),
-      ),
+    library: AssistantLibrary(
+      store: MemoryStore(assistants.isEmpty ? null : jsonEncode(book.toJson())),
       generator: () => (
         privateKey: 'privkey:${'0123456789abcdef' * 4}',
         publicKey: 'nodekey:7c1e93b5a8d2406f1b7e5c9a3d86f042b9c7e1a5d3f8b6c2e9a4d7f1b3c5e8a0',
       ),
       idGenerator: () => 'demo',
     ),
-    sessions: tunnel.call,
+    pluginSessions: tunnel.call,
+    directProbe: (address) async => const DirectProbeResult(
+      reachable: true,
+      isHarness: true,
+      latency: Duration(milliseconds: 12),
+    ),
     openLink: (uri) async => true,
     inspector: (address) => const AddressInfo(
       publicKey: 'nodekey:9f2c41ab77de03c5e8b6a1d4f70c928e5b3a6d1c8f4e2a7b',
@@ -267,10 +281,10 @@ Future<_Built> _book(
     ),
   );
   await model.init();
-  if (servers.isNotEmpty && live != null) {
-    final target = servers.firstWhere(
-      (server) => server.lastOpenedAt != null,
-      orElse: () => servers.first,
+  if (assistants.isNotEmpty && live != null) {
+    final target = assistants.firstWhere(
+      (assistant) => assistant.lastOpenedAt != null,
+      orElse: () => assistants.first,
     );
     await model.connect(target);
     live.drive(tunnel.last);

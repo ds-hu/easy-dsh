@@ -5,6 +5,9 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/widgets.dart';
 
 import 'src/app.dart';
+import 'src/connect/io_probe.dart';
+import 'src/local/network.dart';
+import 'src/local/runtime_factory.dart';
 import 'src/state/app_model.dart';
 import 'src/storage/file_book_store.dart';
 
@@ -12,12 +15,20 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await FileBookStore.open();
   final model = AppModel(
-    library: ServerLibrary(store: store),
-    sessions: _openSession,
+    library: AssistantLibrary(store: store),
+    pluginSessions: _openSession,
+    directProbe: _probeDirect,
+    localRuntime: createLocalRuntime,
+    fetchText: fetchTextFromNetwork,
   );
   await model.init();
   runApp(EasyDshApp(model: model));
 }
 
-SessionDriver _openSession(SavedServer server) =>
-    TunnelSession(server: server, clientFactory: LiveTunnelClient.open);
+SessionDriver _openSession(PluginLink link) =>
+    TunnelSession(link: link, clientFactory: LiveTunnelClient.open);
+
+Future<DirectProbeResult> _probeDirect(DirectAddress address) => DirectProbe(
+  transport: const IoDirectProbeTransport(),
+  timeout: const Duration(seconds: 5),
+).check(address);

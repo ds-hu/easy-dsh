@@ -122,15 +122,15 @@ final class FakeTunnel {
   /// Every session the app asked for, in order.
   final List<FakeSession> sessions = <FakeSession>[];
 
-  /// The servers the app dialled.
-  final List<SavedServer> servers = <SavedServer>[];
+  /// The plugin links the app dialled.
+  final List<PluginLink> links = <PluginLink>[];
 
   /// The most recent session.
   FakeSession get last => sessions.last;
 
   /// The session factory to hand to `AppModel`.
-  SessionDriver call(SavedServer server) {
-    servers.add(server);
+  SessionDriver call(PluginLink link) {
+    links.add(link);
     final session = FakeSession();
     sessions.add(session);
     return session;

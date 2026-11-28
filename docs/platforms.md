@@ -2,19 +2,26 @@
 
 What each build can do, why, and what it needs installed.
 
+There are three ways to reach a Harness and they are independent of the
+platform: the tailcat tunnel (plugin mode), a plain HTTP(S) origin (direct
+mode), and a Linux environment on the device (local mode). This page covers
+what each build supports for those three, and the native details behind them.
+
 ## Android
 
 - `minSdk` 24; no upper bound beyond Flutter's.
-- The harness opens in an in-app WebView (`flutter_inappwebview`).
+- The Harness UI opens in an in-app WebView (`flutter_inappwebview`).
 - Camera scanning uses `mobile_scanner`; the `CAMERA` permission is requested
   at scan time, and a denied permission is explained rather than crashing.
-- The harness page is plain HTTP on the device's loopback, which Android
-  blocks by default since 9. `res/xml/network_security_config.xml` re-permits
-  cleartext for `127.0.0.1` and `localhost` only; the manifest points at it.
-  Without it WebView fails with `net::ERR_CLEARTEXT_NOT_PERMITTED`.
-- Release APKs are split per ABI (`arm64`, `armv7`, `x86_64`), because the
-  native tunnel library is large and every ABI would otherwise carry all
-  copies. Use `arm64` for phones, `x86_64` for emulators.
+- **Cleartext HTTP is permitted app-wide** by
+  `res/xml/network_security_config.xml`. The tunnel and the local environment
+  serve the UI on loopback, and a direct connection may point at a LAN or
+  public `dsh web` whose default URL is plain HTTP; Android 9+ would otherwise
+  fail with `net::ERR_CLEARTEXT_NOT_PERMITTED`. The app only loads origins the
+  user added, and the direct form recommends TLS for anything beyond a trusted
+  network.
+- Release APKs are split per ABI (`arm64`, `armv7`, `x86_64`). `arm64` is for
+  phones, `x86_64` for emulators, `armv7` for old devices.
 - Release builds in CI are signed with the debug key. A store build needs its
   own signing config in `android/app/build.gradle.kts`.
 - The Android Gradle Plugin is pinned to 8.13 (settings.gradle.kts) because
@@ -22,16 +29,91 @@ What each build can do, why, and what it needs installed.
   AGP 9 removed. Flutter 3.47 supports AGP back to 8.11.1, so the pin is
   within range; lift it when the plugin ships a fix.
 
+### Local deployment (PRoot)
+
+- **64-bit only** (`arm64-v8a`, `x86_64`). Node.js stopped publishing 32-bit
+  ARM Linux builds at v24 and DSH needs Node ≥ 24.9, so `armv7` devices offer
+  plugin and direct modes only; the UI reports the local runtime as
+  unsupported with reason `unsupported_arch`.
+- Architecture: Termux PRoot 5.1.107.92 over an Ubuntu base root filesystem.
+  The PRoot/libandroid-shmem/libtalloc binaries are prebuilt third-party code
+  shipped in the APK; `tool/fetch_proot.sh` restores and verifies them from the
+  pinned archive in `dependencies/termux/` before the Gradle build, and the
+  `.so` files themselves are gitignored build artifacts. They are executed as
+  **separate processes** from the app's native library directory (no native
+  plugin links them). `packaging { jniLibs { useLegacyPackaging = true } }` is
+  required so AGP leaves them uncompressed and executable; see
+  `android/app/src/main/jniLibs/NOTICE` for licences and per-file checksums.
+- Flow: pick an Ubuntu LTS series (26.04 / 24.04 / 22.04; the newest point
+  release with a published `SHA256SUMS` digest is discovered live) → the
+  Ubuntu base image (~30 MB) and a Node.js LTS tarball (~60 MB) are downloaded,
+  checksum-verified and extracted → `apt` installs `ca-certificates` and
+  `libstdc++6` → Node and `@deepseek-ai/dsh@latest` are installed inside the
+  rootfs → `dsh web` starts on loopback.
+- A first install needs network and ~600 MB free and takes a few minutes. It
+  all lives under the app-private `<app support>/local-dsh/` directory
+  (`rootfs/`, `rootfs/workspace/`, `tmp/`, `downloads/`, `staging/`) and is
+  deleted when the app is uninstalled. There is no `logs/` directory: the
+  controller keeps the visible log in memory.
+- The guest has one workspace, `/workspace` (the host side is
+  `rootfs/workspace/`); DSH stores its own state in `/root/.dsh` inside the
+  guest. `dsh web` binds `127.0.0.1` with a launch token and is only ever
+  opened in the in-app WebView.
+- Updating DSH reinstalls the npm package and leaves workspace/data alone.
+  Removing the deployment deletes the rootfs, workspace files and downloads but
+  keeps the assistant record and its settings. Choosing another Ubuntu series
+  re-provisions the rootfs; the previous one is swapped out atomically.
+- PRoot is user-space syscall tracing, not a VM: expect slower shell work than
+  a native process, and a first install that needs the network. Later starts
+  work offline.
+- `git` and `ripgrep` are not in the image; DSH's shell tools can `apk add`
+  them at runtime if needed (they are not part of the install).
+
 ## iOS
 
 - Deployment target 15.0 (Flutter's template default; libtailcat itself needs
   13+).
 - In-app WebView, camera scanning.
 - `NSLocalNetworkUsageDescription` is set: tailcat tries direct paths on the
-  local network before falling back to a relay.
+  local network before falling back to a relay, and direct mode can reach a
+  LAN Harness.
+- `NSAppTransportSecurity` allows arbitrary loads **in Web content only**: a
+  direct `dsh web` may be plain HTTP, and the WKWebView is the only client
+  that loads it. The app's own metadata requests (Node LTS index, npm
+  registry, checksum files) stay HTTPS.
 - `ios/Runner/PrivacyInfo.xcprivacy` declares the two APIs the tailcat runtime
   touches (file timestamps `C617.1`, boot time `35F9.1`).
 - CI builds with `--no-codesign`. Signing needs an Apple developer team.
+
+### Local deployment (iSH)
+
+- **arm64 devices only.** The iSH aarch64 kernel is an in-process threaded-code
+  interpreter (no JIT entitlement); there is no usable x86_64 simulator slice
+  on Intel Macs.
+- iSH is GPLv3 with an additional App Store exception and is linked into the
+  app, so an iOS build with local deployment is a **GPLv3 combined work**. The
+  pinned iSH commit (`OpenMinis/ish-arm64`), the four patches applied to it,
+  the build scripts, the bundled Alpine root filesystem and the full licence
+  texts are in `ios/sandbox/` (`NOTICE`, `LICENSE-GPL-3.0`,
+  `LICENSE-IOS-EXCEPTION`); see the root `NOTICE`.
+- The Xcode project has a "Build iSH Sandbox" phase that runs
+  `ios/sandbox/ensure_artifacts.sh` before Sources. It builds the static
+  libraries with meson/ninja/llvm-lld and prepares the Alpine 3.24.4 rootfs
+  (bash, coreutils, ca-certificates, nodejs 24.22.3, npm 11.12.1) as an iSH
+  fakefs. `build.yml` caches `ios/sandbox/build` and `ios/sandbox/resources`
+  by script/patch hash, so a cold CI run takes roughly half an hour and a warm
+  one a few minutes.
+- First run installs `@deepseek-ai/dsh@latest` inside the guest from npm
+  (minutes under the emulator); later runs start the provisioned
+  `dsh web --port N --no-open` on loopback and health-check it before the UI
+  opens.
+- One environment, workspace `/workspace`, `DSH_HOME=/root/.dsh`. The guest
+  kernel boots in-process and cannot be "unbooted", so removing a booted
+  environment writes a relaunch marker and finishes on the next app launch;
+  the UI asks the user to restart.
+- iOS suspends a backgrounded app, so a local `dsh web` pauses while the app is
+  not in the foreground (iOS cannot keep it alive). Use a remote assistant for
+  an always-on Harness.
 
 ## macOS
 
@@ -42,13 +124,40 @@ What each build can do, why, and what it needs installed.
   (read-only).
 - Unsigned by CI; Gatekeeper will want a right-click → Open the first time.
 
+### Local deployment
+
+- Uses the host's Node when it is ≥ 24.9 **and** has a working npm; otherwise
+  downloads the current LTS from nodejs.org into
+  `<app support>/local-dsh/node/<version>/`, verifies the archive against
+  nodejs.org's `SHASUMS256.txt`, and uses it from there. No admin rights, no
+  system-wide changes.
+- `@deepseek-ai/dsh@latest` is installed with `npm install -g --prefix
+  <app support>/local-dsh/npm-global`; the server runs `dsh web --port N
+  --no-open --host 127.0.0.1` with the workspace, `HOME` and `DSH_HOME` under
+  the app support directory, and its output is appended to
+  `local-dsh/logs/dsh-web.log`.
+- The Release build keeps the App Sandbox enabled, so spawning the downloaded
+  Node and npm from the app's own container is the one path a store-signed
+  build must confirm on a real Mac; the CI macOS build is unsigned and does not
+  exercise a local install.
+
 ## Windows
 
-- WebView2 opens the harness inside the app. Windows 10 with the Evergreen
+- WebView2 opens the Harness inside the app. Windows 10 with the Evergreen
   WebView2 runtime, which ships with current Windows and with Edge.
 - No camera scanner: `mobile_scanner` has no Windows implementation. Pasting
   the address or importing a QR image both work.
 - CI builds unsigned; there is no installer, the zip is the portable app.
+
+### Local deployment
+
+- Same scheme as macOS, with a portable Node `.zip` instead of a tarball
+  (extracted with the archive package) when the system Node is missing or too
+  old. npm and dsh are launched through their `.cmd` shims; child processes are
+  killed as a tree (`taskkill /T /F`) when the server stops.
+- The child inherits `USERPROFILE`/`APPDATA` (only `HOME` is redirected), so a
+  system npm may read the user's `.npmrc`; acceptable, but not as isolated as
+  the POSIX and guest runtimes.
 
 ## Linux
 
@@ -61,13 +170,33 @@ What each build can do, why, and what it needs installed.
 - `linux/packaging/` holds a `.desktop` entry and icons for anyone building a
   package.
 
+### Local deployment
+
+- Same host scheme as macOS: system Node if it meets ≥ 24.9 with npm,
+  otherwise a portable LTS downloaded and checksum-verified into the app
+  support directory; `dsh web` runs on loopback and the UI opens in the system
+  browser.
+
 ## Shared
 
-- Ports: the harness door listens on the server's virtual port 13080 (the far
-  side of the panel's forward), and the app binds loopback port 18080 by
-  default. Both are per-server settings; a local port of 0 asks the system for
-  a free one.
-- One live tunnel at a time. Switching servers disconnects the previous one.
-- The book of servers lives in the app support directory (`servers.json`),
-  written atomically and restricted to the owner on desktop. It contains client
-  private keys and tailcat addresses: treat it like a password file.
+- Ports: a plugin assistant's harness door listens on the server's virtual port
+  13080 (the far side of the panel's forward), and the app binds loopback port
+  18080 by default. A direct assistant uses the port in its stored origin. A
+  local assistant asks for a port (0 = automatic, reserved on loopback before
+  `dsh web` starts), so the browser's address is always truthful.
+- One live session at a time. Switching assistants disconnects the previous
+  one.
+- The book of assistants lives in the app support directory
+  (`assistants.json`), written atomically and restricted to the owner on
+  desktop. Version 1's `servers.json` is read once when `assistants.json` does
+  not exist yet and every saved server becomes a plugin assistant; the old
+  file is left untouched. The book contains client private keys, direct launch
+  tokens and environment values: treat it like a password file.
+- Direct mode stores the origin plus the launch token `dsh web` printed. The
+  token is a one-use process credential exchanged for the browser's session
+  cookie; it is never rendered in full, never logged, and is only used when the
+  WebView opens the origin.
+- Auto-open is exclusive: at most one assistant is opened when the app starts.
+  A remote assistant connects and the UI opens; a local one starts its
+  environment first, and lands on its management screen when the environment
+  is not installed yet.

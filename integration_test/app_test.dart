@@ -46,6 +46,10 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, l10n.addServer));
     await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.addRemote));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.addViaPlugin));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'not an address');
     await tester.tap(find.widgetWithText(FilledButton, l10n.addAndConnect));
     await tester.pumpAndSettle();

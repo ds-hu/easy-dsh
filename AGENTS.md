@@ -8,11 +8,20 @@ Read [README.md](README.md) for the product view and
 ## Layout
 
 - `lib/` — the app: `src/state` (the one model), `src/ui` (screens and
-  widgets), `src/theme` (tokens and themes), `src/platform` (capability
-  switches and the link opener), `src/storage` (the book file).
-- `packages/easy_dsh_core/` — pure Dart, no Flutter: the saved-server model,
-  the tunnel session, the loopback forwarder, invite parsing, error
-  classification, plus `lib/testing.dart` (local relay and fake door).
+  widgets; `src/ui/local` is the local-deployment surface), `src/theme`
+  (tokens and themes), `src/platform` (capability switches and the link
+  opener), `src/storage` (the book file), `src/connect` (the direct session
+  and its HTTP probe), and `src/local` (the local environment contract, the
+  controller, downloads, and one runtime per platform).
+- `packages/easy_dsh_core/` — pure Dart, no Flutter: the assistant book,
+  direct-address parsing and probe rules, release/update selection, the local
+  deployment config and sandbox paths, the tunnel session, the loopback
+  forwarder, invite parsing, error classification, plus `lib/testing.dart`
+  (local relay and fake door).
+- `dependencies/termux/` — the pinned Termux PRoot archive the Android local
+  runtime is restored from by `tool/fetch_proot.sh`; `ios/sandbox/` holds the
+  iSH build scripts, patches and licence notices. Neither directory is app
+  code.
 - `test/` — app unit and widget tests, with fakes in `test/support/`.
 - `integration_test/` — real tunnel and real WebView tests (need a local relay,
   see [docs/e2e.md](docs/e2e.md)).
@@ -33,6 +42,9 @@ Read [README.md](README.md) for the product view and
 - Never log a `tc…` address or a client private key. Addresses are
   capabilities; the UI shows them shortened and copies them, it does not print
   them.
+- `docs/assistants.md` is the contract for the three connection modes
+  (plugin, direct, local) and the one local environment; keep it true to the
+  code.
 - `docs/screenshots/` is generated, not drawn by hand: dispatch `screenshots`
   and copy the artifact over the committed files. `screenshots.yml` runs
   `tool/screenshots/screens_test.dart --update-goldens` against fakes and a

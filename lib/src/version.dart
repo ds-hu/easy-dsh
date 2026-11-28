@@ -3,7 +3,7 @@
 
 /// The app version, mirroring `version:` in `pubspec.yaml`. Kept as a
 /// constant so the About screen needs no plugin, and checked by CI.
-const String appVersion = '0.1.2';
+const String appVersion = '0.2.0';
 
 /// The public home of the project, linked from the About screen.
 const String projectUrl = 'https://github.com/ds-hu/easy-dsh';

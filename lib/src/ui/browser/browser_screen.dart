@@ -13,7 +13,9 @@ import '../../platform/capabilities.dart';
 import '../../state/app_model.dart';
 import '../../state/scope.dart';
 import '../../theme/tokens.dart';
+import '../detail/failure_note.dart';
 import '../format.dart';
+import '../local/local_setup_screen.dart';
 import '../trace/signal_trace.dart';
 import '../widgets/brand.dart';
 import '../widgets/controls.dart';
@@ -25,10 +27,10 @@ import '../widgets/top_bar.dart';
 /// WebView, and in the system browser on Linux.
 final class BrowserScreen extends StatefulWidget {
   /// Creates the browser.
-  const BrowserScreen({super.key, required this.server});
+  const BrowserScreen({super.key, required this.assistant});
 
-  /// The server whose harness is shown.
-  final SavedServer server;
+  /// The assistant whose Harness is shown.
+  final DshAssistant assistant;
 
   @override
   State<BrowserScreen> createState() => _BrowserScreenState();
@@ -95,7 +97,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
     final model = AppScope.of(context);
     final l10n = AppLocalizations.of(context);
     final colors = DshColors.of(context);
-    final live = model.sessionServer?.id == widget.server.id;
+    final live = model.sessionAssistant?.id == widget.assistant.id;
     final status = live
         ? model.status
         : const SessionStatus(phase: SessionPhase.idle);
@@ -116,7 +118,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       body: Column(
         children: [
           _BrowserBar(
-            server: widget.server,
+            assistant: widget.assistant,
             status: status,
             live: live,
             onBack: () => Navigator.of(context).maybePop(),
@@ -243,12 +245,43 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       );
     }
     if (status.phase == SessionPhase.failed) {
-      return EmptyState(
-        title: l10n.failureTitle,
-        body: failureSentence(l10n, status.failure),
-        action: FilledButton(
-          onPressed: () => model.retry(),
-          child: Text(l10n.retry),
+      final setup = status.failure == SessionFailure.localNotInstalled;
+      final hint = setup
+          ? l10n.localNotInstalledNote
+          : widget.assistant.kind == AssistantKind.direct
+          ? l10n.directServerHelp
+          : null;
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(DshSpace.xl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.failureTitle,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: DshSpace.md),
+                FailureNote(status: status, hint: hint),
+                const SizedBox(height: DshSpace.lg),
+                FilledButton(
+                  onPressed: setup
+                      ? () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (context) =>
+                                LocalSetupScreen(assistant: widget.assistant),
+                          ),
+                        )
+                      : () => model.retry(),
+                  child: Text(setup ? l10n.localSetup : l10n.retry),
+                ),
+              ],
+            ),
+          ),
         ),
       );
     }
@@ -256,7 +289,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       title: l10n.statusIdle,
       body: l10n.browserDisconnected,
       action: FilledButton(
-        onPressed: () => model.connect(widget.server),
+        onPressed: () => model.connect(widget.assistant),
         child: Text(l10n.connect),
       ),
     );
@@ -265,7 +298,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
 
 final class _BrowserBar extends StatelessWidget {
   const _BrowserBar({
-    required this.server,
+    required this.assistant,
     required this.status,
     required this.live,
     required this.onBack,
@@ -275,7 +308,7 @@ final class _BrowserBar extends StatelessWidget {
     this.onDisconnect,
   });
 
-  final SavedServer server;
+  final DshAssistant assistant;
   final SessionStatus status;
   final bool live;
   final VoidCallback onBack;
@@ -327,7 +360,7 @@ final class _BrowserBar extends StatelessWidget {
         tooltip: l10n.close,
         icon: const Icon(Icons.close_rounded, size: 22),
       ),
-      title: server.label,
+      title: assistant.label,
       subtitle: live
           ? pathCaption(l10n, status.phase, status.path)
           : l10n.statusIdle,

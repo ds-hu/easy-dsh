@@ -3,13 +3,15 @@
 
 import 'dart:async';
 
+import 'package:easy_dsh/src/connect/io_probe.dart';
+import 'package:easy_dsh/src/local/network.dart';
 import 'package:easy_dsh/src/state/app_model.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:easy_dsh_core/testing.dart';
 import 'package:libtailcat/libtailcat.dart';
 
 /// A book store that keeps everything in memory, so an integration run never
-/// reads or writes the user's real server file.
+/// reads or writes the user's real assistant file.
 final class MemoryBookStore implements BookStore {
   String? _contents;
 
@@ -25,8 +27,10 @@ final class MemoryBookStore implements BookStore {
 Future<({AppModel model, List<Uri> opened})> buildModel() async {
   final opened = <Uri>[];
   final model = AppModel(
-    library: ServerLibrary(store: MemoryBookStore()),
-    sessions: E2eWorld._session,
+    library: AssistantLibrary(store: MemoryBookStore()),
+    pluginSessions: E2eWorld._session,
+    directProbe: E2eWorld._probeDirect,
+    fetchText: fetchTextFromNetwork,
     openLink: (uri) async {
       opened.add(uri);
       return true;
@@ -76,8 +80,8 @@ final class E2eWorld {
     }
   }
 
-  static SessionDriver _session(SavedServer server) => TunnelSession(
-    server: server,
+  static SessionDriver _session(PluginLink link) => TunnelSession(
+    link: link,
     clientFactory: LiveTunnelClient.open,
     connectTimeout: const Duration(minutes: 2),
     probeTimeout: const Duration(seconds: 20),
@@ -85,6 +89,12 @@ final class E2eWorld {
     slowProbeInterval: const Duration(seconds: 1),
     relayPingInterval: const Duration(seconds: 2),
   );
+
+  static Future<DirectProbeResult> _probeDirect(DirectAddress address) =>
+      DirectProbe(
+        transport: const IoDirectProbeTransport(),
+        timeout: const Duration(seconds: 5),
+      ).check(address);
 
   /// The local DERP relay.
   final LocalRelay relay;

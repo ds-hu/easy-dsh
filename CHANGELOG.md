@@ -1,6 +1,33 @@
 # Changelog
 
-## 0.1.2
+## 0.2.0
+
+Three ways to a Harness, and one of them runs on the device.
+
+- **Assistants replace servers.** Adding a DSH now starts with where it runs:
+  local deployment or remote connection, and a remote one is reached through
+  the Tailcat plugin (the existing tunnel) or directly over HTTP(S). The old
+  `servers.json` is migrated into `assistants.json` on first read.
+- **Direct connection.** Paste the URL `dsh web` printed, launch token
+  included. The form probes the origin (reachability, whether it is a DSH,
+  latency) before saving, and the WebView uses the token once to get its
+  session cookie. No plugin, no tunnel.
+- **Local deployment.** Install a DSH that belongs to the device: PRoot +
+  Ubuntu on Android (64-bit; the LTS point release is picked at deploy time
+  and downloaded on demand with SHA-256 verification), iSH + Alpine on iOS,
+  and the host's Node or a portable Node LTS on macOS, Windows and Linux. No
+  admin rights, nothing system-wide.
+- **Local management.** Start, stop and reopen the local DSH; check and update
+  the npm package; browse, edit, upload and delete files in the one workspace
+  `/workspace`; manage the environment variables passed to DSH; read the
+  server log; reinstall or remove the environment.
+- **Open at launch.** Every assistant can be marked to open when the app
+  starts, exclusively.
+- **Clearer networking on mobile.** Android permits cleartext HTTP for
+  user-added direct origins (not only loopback), and iOS allows HTTP loads in
+  Web content only; the app's own metadata requests stay HTTPS.
+
+## 0.1.2## 0.1.2
 
 - The embedded Harness view now closes with an ✕ instead of a back arrow: the
   button leaves the page, it does not go back in the page's history.

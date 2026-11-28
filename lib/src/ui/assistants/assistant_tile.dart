@@ -5,29 +5,36 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../local/runtime.dart';
 import '../../theme/tokens.dart';
 import '../format.dart';
 import '../trace/signal_trace.dart';
 import '../widgets/surface.dart';
+import 'assistant_kind_badge.dart';
+import 'local_status.dart';
 
-/// One saved server in the list: its name, its address tail, and — when it is
-/// the live one — the wire and the last reading.
-final class ServerTile extends StatelessWidget {
+/// One saved assistant in the list: its name, its mode, where it points, and —
+/// when it is the live one — the wire and the last reading.
+final class AssistantTile extends StatelessWidget {
   /// Creates the tile.
-  const ServerTile({
+  const AssistantTile({
     super.key,
-    required this.server,
+    required this.assistant,
     required this.session,
+    required this.localPhase,
     required this.onTap,
     this.selected = false,
     this.showDivider = true,
   });
 
-  /// The saved server.
-  final SavedServer server;
+  /// The saved assistant.
+  final DshAssistant assistant;
 
-  /// The session status, when this server is the live one.
+  /// The session status, when this assistant is the live one.
   final SessionStatus? session;
+
+  /// The local environment's phase, for a local assistant.
+  final LocalPhase? localPhase;
 
   /// Called when the tile is tapped.
   final VoidCallback onTap;
@@ -56,6 +63,7 @@ final class ServerTile extends StatelessWidget {
             : colors.inkSecondary,
       _ => colors.inkMuted,
     };
+    final secondary = _secondary(context, l10n, colors);
     return Column(
       children: [
         InkWell(
@@ -81,33 +89,35 @@ final class ServerTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        server.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 3),
                       Row(
                         children: [
                           Flexible(
                             child: Text(
-                              shortAddress(server.address),
+                              assistant.label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: DshType.mono(
-                                size: 12,
+                              style: textTheme.titleMedium,
+                            ),
+                          ),
+                          if (assistant.autoOpen) ...[
+                            const SizedBox(width: DshSpace.xxs + 2),
+                            Tooltip(
+                              message: l10n.autoOpen,
+                              child: Icon(
+                                Icons.play_circle_outline,
+                                size: 13,
                                 color: colors.inkMuted,
                               ),
                             ),
-                          ),
-                          Text(
-                            ' · ${server.tunnelPort}',
-                            style: DshType.mono(
-                              size: 12,
-                              color: colors.inkMuted,
-                            ),
-                          ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          AssistantKindBadge(kind: assistant.kind),
+                          const SizedBox(width: DshSpace.xs - 2),
+                          Expanded(child: secondary),
                         ],
                       ),
                     ],
@@ -141,6 +151,33 @@ final class ServerTile extends StatelessWidget {
             child: Hairline(),
           ),
       ],
+    );
+  }
+
+  /// The quiet second line: the address a remote assistant points at, or the
+  /// local environment's state. Never a secret and never a raw path.
+  Widget _secondary(
+    BuildContext context,
+    AppLocalizations l10n,
+    DshColors colors,
+  ) {
+    if (assistant.kind == AssistantKind.local) {
+      return Text(
+        localStatusWord(l10n, localPhase),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: DshType.sans(
+          size: 12,
+          color: localStatusColor(colors, localPhase),
+        ),
+      );
+    }
+    final address = assistant.addressLabel;
+    return Text(
+      address.isEmpty ? l10n.notAvailable : shortAddress(address),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: DshType.mono(size: 12, color: colors.inkMuted),
     );
   }
 

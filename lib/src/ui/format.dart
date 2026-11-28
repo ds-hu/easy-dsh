@@ -56,5 +56,11 @@ String failureSentence(AppLocalizations l10n, SessionFailure? failure) =>
       SessionFailure.networkFailed => l10n.failureNetwork,
       SessionFailure.libraryMissing => l10n.failureLibrary,
       SessionFailure.cancelled => l10n.failureCancelled,
+      SessionFailure.hostUnreachable => l10n.failureHostUnreachable,
+      SessionFailure.hostTimeout => l10n.failureHostTimeout,
+      SessionFailure.tlsRejected => l10n.failureTls,
+      SessionFailure.localNotInstalled => l10n.failureLocalNotInstalled,
+      SessionFailure.localStartFailed => l10n.failureLocalStartFailed,
+      SessionFailure.localUnsupported => l10n.failureLocalUnsupported,
       SessionFailure.unknown || null => l10n.failureUnknown,
     };

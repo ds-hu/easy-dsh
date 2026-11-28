@@ -8,9 +8,9 @@ import '../l10n/generated/app_localizations.dart';
 import 'state/app_model.dart';
 import 'state/scope.dart';
 import 'theme/theme.dart';
-import 'ui/servers/servers_screen.dart';
+import 'ui/assistants/assistants_screen.dart';
 
-/// The application: one model, two themes, and the server list as home.
+/// The application: one model, two themes, and the book of assistants as home.
 final class EasyDshApp extends StatelessWidget {
   /// Creates the app over [model].
   const EasyDshApp({super.key, required this.model, this.home});
@@ -32,7 +32,7 @@ final class EasyDshApp extends StatelessWidget {
         darkTheme: EasyTheme.of(Brightness.dark),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: home ?? const ServersScreen(),
+        home: home ?? const AssistantsScreen(),
         builder: (context, child) {
           final dark = Theme.of(context).brightness == Brightness.dark;
           return AnnotatedRegion<SystemUiOverlayStyle>(

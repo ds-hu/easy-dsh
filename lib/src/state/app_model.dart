@@ -6,31 +6,55 @@ import 'dart:async';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/foundation.dart';
 
+import '../connect/direct_session.dart';
+import '../local/local_controller.dart';
+import '../local/network.dart';
+import '../local/runtime.dart';
 import '../platform/link_opener.dart';
 
-/// Builds the driver for one attempt at one server. The app uses a real
+/// Builds the tunnel driver for one plugin link. The app uses a real
 /// [TunnelSession]; tests use a fake that pushes statuses into streams.
-typedef SessionDriverFactory = SessionDriver Function(SavedServer server);
+typedef PluginSessionFactory = SessionDriver Function(PluginLink link);
 
-/// Reads an address's public metadata. The app uses the library's local
+/// Resolves the platform's local environment runtime, or null when this build
+/// cannot deploy DSH locally.
+typedef LocalRuntimeResolver = Future<LocalEnvironmentRuntime?> Function();
+
+/// Reads a tailcat address's public metadata. The app uses the library's local
 /// parser; tests answer without one.
 typedef AddressInspector = AddressInfo Function(String address);
 
-/// The app's single source of state: the saved servers, the one live session,
-/// its probes, and the intents the screens send to it.
+/// The app's single source of state: the book of assistants, the one live
+/// session, its probes, the local environment, and the intents the screens
+/// send to it.
 final class AppModel extends ChangeNotifier {
   /// Creates the model over a loaded or loadable [library].
   AppModel({
-    required this._library,
-    required this._sessions,
-    this._openLink = openInSystemBrowser,
+    required AssistantLibrary library,
+    required PluginSessionFactory pluginSessions,
+    required DirectProbeCheck directProbe,
+    LocalRuntimeResolver? localRuntime,
+    TextFetcher fetchText = fetchTextFromNetwork,
+    LinkOpener openLink = openInSystemBrowser,
     AddressInspector? inspector,
-  }) : _inspector = inspector ?? describeAddress;
+    DateTime Function()? clock,
+  }) : _library = library,
+       _pluginSessions = pluginSessions,
+       _directProbe = directProbe,
+       _localRuntime = localRuntime,
+       _fetchText = fetchText,
+       _openLink = openLink,
+       _inspector = inspector ?? describeAddress,
+       _clock = clock ?? DateTime.now;
 
-  final ServerLibrary _library;
-  final SessionDriverFactory _sessions;
+  final AssistantLibrary _library;
+  final PluginSessionFactory _pluginSessions;
+  final DirectProbeCheck _directProbe;
+  final LocalRuntimeResolver? _localRuntime;
+  final TextFetcher _fetchText;
   final LinkOpener _openLink;
   final AddressInspector _inspector;
+  final DateTime Function() _clock;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final Map<String, AddressInfo> _addresses = {};
@@ -42,15 +66,19 @@ final class AppModel extends ChangeNotifier {
   bool _loading = true;
   BookFormatException? _loadError;
   SessionDriver? _session;
-  String? _sessionServerId;
+  String? _sessionAssistantId;
   SessionStatus _status = const SessionStatus(phase: SessionPhase.idle);
   TunnelPath? _path;
   Duration? _relayPing;
   bool _busy = false;
   bool _disposed = false;
+  LocalController? _local;
+  DshAssistant? _autoOpenRequest;
+  bool _touchedThisSession = false;
+  List<LocalDistroOption>? _localDistros;
 
-  /// The saved servers.
-  ServerBook get book => _library.book;
+  /// The assistants the user saved.
+  AssistantBook get book => _library.book;
 
   /// Whether the stored book has been read yet.
   bool get loading => _loading;
@@ -58,9 +86,9 @@ final class AppModel extends ChangeNotifier {
   /// A damaged store, for the reset screen.
   BookFormatException? get loadError => _loadError;
 
-  /// The server whose session is being shown, if any.
-  SavedServer? get sessionServer {
-    final id = _sessionServerId;
+  /// The assistant whose session is being shown, if any.
+  DshAssistant? get sessionAssistant {
+    final id = _sessionAssistantId;
     return id == null ? null : book.byId(id);
   }
 
@@ -70,10 +98,10 @@ final class AppModel extends ChangeNotifier {
   /// Where the session is.
   SessionPhase get phase => _status.phase;
 
-  /// Whether the tunnel is up.
+  /// Whether the connection is up.
   bool get isOnline => _status.isOnline;
 
-  /// The URL the harness is reachable at, once online.
+  /// The URL the Harness is reachable at, once online.
   Uri? get localUri => _status.localUri;
 
   /// The latest accepted probe.
@@ -89,25 +117,48 @@ final class AppModel extends ChangeNotifier {
   /// view.
   bool get busy => _busy;
 
-  /// The server selected in the two-pane layout.
-  SavedServer? get selectedServer => book.selected;
+  /// The assistant selected in the two-pane layout.
+  DshAssistant? get selectedAssistant => book.selected;
 
-  /// Reads the stored book. Call once after construction.
+  /// The local environment controller, when this device has one.
+  LocalController? get local => _local;
+
+  /// Whether the app should open an assistant automatically, once; the home
+  /// screen consumes it.
+  DshAssistant? get autoOpenRequest => _autoOpenRequest;
+
+  /// Reads the stored book, attaches the local environment when there is one,
+  /// and arms auto-open. Call once after construction.
   Future<void> init() async {
     try {
       await _library.load();
     } on BookFormatException catch (error) {
       _loadError = error;
     }
+    final stored = book.local;
+    if (stored != null && _localRuntime != null) {
+      await _attachLocal(stored);
+    }
+    final auto = book.autoOpen;
+    if (auto != null) _autoOpenRequest = auto;
     _loading = false;
     _notify();
   }
 
+  /// Consumes the pending auto-open request; the home screen calls this once.
+  DshAssistant? takeAutoOpenRequest() {
+    final target = _autoOpenRequest;
+    _autoOpenRequest = null;
+    return target;
+  }
+
   /// Replaces the stored book with an empty one after a reset.
   Future<void> resetBook() async {
-    await _library.replaceAll(ServerBook.empty);
+    await _library.replaceAll(AssistantBook.empty);
     _loadError = null;
     _addresses.clear();
+    _autoOpenRequest = null;
+    await _detachLocal();
     _notify();
   }
 
@@ -116,86 +167,251 @@ final class AppModel extends ChangeNotifier {
   /// Throws [TunnelOpenException] when the address is not usable.
   AddressInfo inspect(String address) => _inspector(address);
 
-  /// The cached metadata of [server]'s address, or null when it cannot be
-  /// read on this build.
-  AddressInfo? addressInfoFor(SavedServer server) {
-    final cached = _addresses[server.id];
+  /// Parses and probes a direct address for the add form. Throws
+  /// [DirectAddressException] when it cannot be read as one.
+  Future<DirectProbeResult> probeDirect(String input) =>
+      _directProbe(parseDirectAddress(input.trim()));
+
+  /// The cached metadata of [assistant]'s tailcat address, or null when it
+  /// cannot be read on this build.
+  AddressInfo? addressInfoFor(DshAssistant assistant) {
+    final cached = _addresses[assistant.id];
     if (cached != null) return cached;
+    final link = assistant.plugin;
+    if (link == null) return null;
     try {
-      final info = _inspector(server.address);
-      _addresses[server.id] = info;
+      final info = _inspector(link.address);
+      _addresses[assistant.id] = info;
       return info;
     } on Object {
       return null;
     }
   }
 
-  /// Adds a server with a fresh client key and notifies.
-  Future<SavedServer> addServer({
+  /// Adds a plugin assistant with a fresh client key and notifies.
+  Future<DshAssistant> addPluginAssistant({
     required String address,
     required String label,
     int tunnelPort = defaultTunnelPort,
     int forwardedPort = defaultForwardedPort,
   }) async {
-    final server = await _library.addServer(
+    final assistant = await _library.addPluginAssistant(
       address: address,
       label: label,
       tunnelPort: tunnelPort,
       forwardedPort: forwardedPort,
     );
-    await _library.selectServer(server.id);
+    await _library.selectAssistant(assistant.id);
     _notify();
-    return server;
+    return assistant;
   }
 
-  /// Renames [server]; empty names are ignored.
-  Future<void> renameServer(SavedServer server, String label) async {
+  /// Adds a direct assistant and notifies.
+  Future<DshAssistant> addDirectAssistant({
+    required Uri origin,
+    required String label,
+    String? token,
+  }) async {
+    final assistant = await _library.addDirectAssistant(
+      origin: origin,
+      label: label,
+      token: token,
+    );
+    await _library.selectAssistant(assistant.id);
+    _notify();
+    return assistant;
+  }
+
+  /// Creates the one local assistant and its environment record, and attaches
+  /// the controller. Returns the existing assistant when there already is one.
+  ///
+  /// Throws [UnsupportedError] when this build has no local runtime.
+  Future<DshAssistant> addLocalAssistant({
+    required String label,
+    String? distroId,
+  }) async {
+    final existing = book.localAssistant;
+    if (existing != null) return existing;
+    final runtime = await _resolveRuntime();
+    if (runtime == null) {
+      throw const UnsupportedError('no local runtime on this build');
+    }
+    final config = LocalEnvironmentConfig(
+      runtime: runtime.kind,
+      distroId: distroId ?? runtime.defaultDistroId,
+      port: 0,
+      env: const <EnvVar>[],
+    );
+    final assistant = await _library.addLocalAssistant(
+      label: label,
+      config: config,
+    );
+    await _attachLocal(config, runtime: runtime);
+    await _library.selectAssistant(assistant.id);
+    await _local?.refresh();
+    _notify();
+    return assistant;
+  }
+
+  /// Whether a local deployment record exists.
+  bool get hasLocal => book.hasLocal;
+
+  /// Installs (or retries installing) the local environment.
+  Future<void> installLocal({String? distroId}) async {
+    final controller = await ensureLocal();
+    if (controller == null) return;
+    if (controller.distros.isEmpty && !controller.distrosLoaded) {
+      await controller.loadDistros();
+    }
+    await controller.install(distroId: distroId);
+    _notify();
+  }
+
+  /// The distributions the local setup screen can offer before any local record
+  /// exists (Android discovers Ubuntu releases; desktop and iOS return one).
+  /// Cached for the app session; an empty list means none could be read.
+  Future<List<LocalDistroOption>> availableLocalDistros() async {
+    final cached = _localDistros;
+    if (cached != null) return cached;
+    final controller = _local;
+    if (controller != null) {
+      if (!controller.distrosLoaded) await controller.loadDistros();
+      final options = controller.distros;
+      if (options.isNotEmpty) _localDistros = options;
+      return options;
+    }
+    final runtime = await _resolveRuntime();
+    if (runtime == null) return const <LocalDistroOption>[];
+    try {
+      final options = await runtime.distros();
+      _localDistros = options;
+      return options;
+    } on Object {
+      return const <LocalDistroOption>[];
+    }
+  }
+
+  /// The distribution a fresh deployment should preselect, when known.
+  String? get defaultLocalDistroId {
+    final options = _localDistros;
+    if (options == null || options.isEmpty) return null;
+    return options.first.id;
+  }
+
+  /// Resolves and attaches the local controller, creating it from the stored
+  /// config when needed.
+  Future<LocalController?> ensureLocal() async {
+    final existing = _local;
+    if (existing != null) return existing;
+    final config = book.local;
+    if (config == null) return null;
+    return _attachLocal(config);
+  }
+
+  /// Renames [assistant]; empty names are ignored.
+  Future<void> renameAssistant(DshAssistant assistant, String label) async {
     final trimmed = label.trim();
-    if (trimmed.isEmpty || trimmed == server.label) return;
-    await _library.updateServer(server.copyWith(label: trimmed));
+    if (trimmed.isEmpty || trimmed == assistant.label) return;
+    await _library.updateAssistant(assistant.copyWith(label: trimmed));
     _notify();
   }
 
-  /// Changes the two ports of [server].
+  /// Changes the two ports of a plugin [assistant].
   Future<void> updatePorts(
-    SavedServer server, {
+    DshAssistant assistant, {
     required int tunnelPort,
     required int forwardedPort,
   }) async {
-    await _library.updateServer(
-      server.copyWith(tunnelPort: tunnelPort, forwardedPort: forwardedPort),
+    final link = assistant.plugin;
+    if (link == null) return;
+    await _library.updateAssistant(
+      assistant.copyWith(
+        plugin: link.copyWith(
+          tunnelPort: tunnelPort,
+          forwardedPort: forwardedPort,
+        ),
+      ),
     );
     _notify();
   }
 
-  /// Marks [server] as the selected one in the two-pane layout.
-  Future<void> selectServer(SavedServer? server) async {
-    await _library.selectServer(server?.id);
+  /// Replaces a direct assistant's stored origin and token.
+  Future<void> updateDirect(
+    DshAssistant assistant, {
+    required Uri origin,
+    String? token,
+  }) async {
+    final link = assistant.direct;
+    if (link == null) return;
+    await _library.updateAssistant(
+      assistant.copyWith(
+        direct: DirectLink(
+          origin: DirectLink.normalizeOrigin(origin),
+          token: token == null || token.trim().isEmpty ? null : token.trim(),
+        ),
+      ),
+    );
     _notify();
   }
 
-  /// Deletes [server], disconnecting first when it is the live one.
-  Future<void> removeServer(SavedServer server) async {
-    if (_sessionServerId == server.id) await disconnect();
-    await _library.removeServer(server.id);
-    _addresses.remove(server.id);
+  /// Marks [assistant] as the selected one in the two-pane layout.
+  Future<void> selectAssistant(DshAssistant? assistant) async {
+    await _library.selectAssistant(assistant?.id);
     _notify();
   }
 
-  /// Starts a session to [server], replacing any current one.
-  Future<void> connect(SavedServer server) async {
+  /// Sets the open-at-launch switch on [assistant] and clears it elsewhere.
+  Future<void> setAutoOpen(DshAssistant assistant, {required bool open}) async {
+    await _library.setAutoOpen(assistant.id, open: open);
+    _notify();
+  }
+
+  /// Deletes [assistant], disconnecting first when it is the live one. The
+  /// local assistant's environment is left in place until the user asks the
+  /// local screen to remove it.
+  Future<void> removeAssistant(DshAssistant assistant) async {
+    if (_sessionAssistantId == assistant.id) await disconnect();
+    await _library.removeAssistant(assistant.id);
+    _addresses.remove(assistant.id);
+    if (assistant.kind == AssistantKind.local) {
+      await _detachLocal();
+    }
+    _notify();
+  }
+
+  /// Saves the local environment config and hands it to the controller.
+  Future<void> saveLocalConfig(LocalEnvironmentConfig config) async {
+    await _library.setLocalEnvironment(config);
+    await _local?.configure(config);
+    _notify();
+  }
+
+  /// Starts a session to [assistant], replacing any current one.
+  Future<void> connect(DshAssistant assistant) async {
     if (_busy) return;
     _busy = true;
     try {
       await _stopSession();
-      _sessionServerId = server.id;
+      _sessionAssistantId = assistant.id;
       _path = null;
       _relayPing = null;
       _pathHistory.clear();
       _latencyHistory.clear();
       _status = const SessionStatus(phase: SessionPhase.connecting);
-      await _library.selectServer(server.id);
-      final session = _sessions(server);
+      _touchedThisSession = false;
+      await _library.selectAssistant(assistant.id);
+      SessionDriver? session;
+      try {
+        session = await _sessionFor(assistant);
+      } on Object catch (error) {
+        _setFailure(SessionFailure.unknown, detail: error.toString());
+        _notify();
+        return;
+      }
+      if (session == null) {
+        _notify();
+        return;
+      }
       _session = session;
       _subscriptions
         ..add(session.statuses.listen(_onStatus))
@@ -215,7 +431,7 @@ final class AppModel extends ChangeNotifier {
     _busy = true;
     try {
       await _stopSession();
-      _sessionServerId = null;
+      _sessionAssistantId = null;
       _status = const SessionStatus(phase: SessionPhase.idle);
       _path = null;
       _relayPing = null;
@@ -227,25 +443,131 @@ final class AppModel extends ChangeNotifier {
     }
   }
 
-  /// Retries the live server after a failure.
+  /// Retries the live assistant after a failure.
   Future<void> retry() async {
-    final server = sessionServer;
-    if (server == null) return;
-    await connect(server);
+    final assistant = sessionAssistant;
+    if (assistant == null) return;
+    await connect(assistant);
   }
 
-  /// Opens [localUri] in the system browser; false when there is no tunnel.
+  /// Opens [localUri] in the system browser; false when there is no live URL.
   Future<bool> openExternally() async {
     final uri = localUri;
     if (uri == null) return false;
     return _openLink(uri);
   }
 
+  Future<SessionDriver?> _sessionFor(DshAssistant assistant) async {
+    switch (assistant.kind) {
+      case AssistantKind.plugin:
+        final link = assistant.plugin;
+        if (link == null) {
+          _setFailure(SessionFailure.addressRejected);
+          return null;
+        }
+        return _pluginSessions(link);
+      case AssistantKind.direct:
+        final link = assistant.direct;
+        if (link == null) {
+          _setFailure(SessionFailure.addressRejected);
+          return null;
+        }
+        return DirectSession(link: link, check: _directProbe);
+      case AssistantKind.local:
+        final controller = await ensureLocal();
+        if (controller == null) {
+          _setFailure(SessionFailure.localUnsupported);
+          return null;
+        }
+        if (controller.probe == null || !controller.installed) {
+          // An attached controller has only the stored config; ask the runtime
+          // once before assuming the environment was never installed.
+          await controller.refresh();
+        }
+        if (!controller.installed) {
+          _setFailure(SessionFailure.localNotInstalled);
+          return null;
+        }
+        try {
+          final server = await controller.ensureRunning();
+          return DirectSession(
+            link: DirectLink(origin: server.uri, token: server.launchToken),
+            check: _directProbe,
+          );
+        } on LocalRuntimeException catch (error) {
+          _setFailure(
+            SessionFailure.localStartFailed,
+            detail: [error.code, ?error.detail].join(': '),
+          );
+          return null;
+        }
+    }
+  }
+
+  Future<LocalEnvironmentRuntime?> _resolveRuntime() async {
+    final resolver = _localRuntime;
+    if (resolver == null) return null;
+    try {
+      return await resolver();
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<LocalController?> _attachLocal(
+    LocalEnvironmentConfig config, {
+    LocalEnvironmentRuntime? runtime,
+  }) async {
+    final resolved = runtime ?? await _resolveRuntime();
+    if (resolved == null) return null;
+    await _detachLocal();
+    // The stored runtime may name another platform (a book copied between
+    // devices); this device's runtime wins, and the record follows it.
+    final current = config.runtime == resolved.kind
+        ? config
+        : config.copyWith(runtime: resolved.kind);
+    if (!identical(current, config)) {
+      await _library.setLocalEnvironment(current);
+    }
+    final controller = LocalController(
+      config: current,
+      runtime: resolved,
+      fetchText: _fetchText,
+      persist: (next) => _library.setLocalEnvironment(next),
+      clock: _clock,
+    )..addListener(_onLocalChanged);
+    _local = controller;
+    _notify();
+    return controller;
+  }
+
+  Future<void> _detachLocal() async {
+    final controller = _local;
+    _local = null;
+    if (controller != null) {
+      controller
+        ..removeListener(_onLocalChanged)
+        ..dispose();
+    }
+  }
+
+  void _onLocalChanged() => _notify();
+
+  void _setFailure(SessionFailure failure, {String? detail}) {
+    _status = SessionStatus(
+      phase: SessionPhase.failed,
+      failure: failure,
+      detail: detail,
+    );
+    _notify();
+  }
+
   void _onStatus(SessionStatus status) {
     _status = status;
-    if (status.phase == SessionPhase.online) {
-      final id = _sessionServerId;
-      if (id != null) unawaited(_library.touchServer(id));
+    if (status.phase == SessionPhase.online && !_touchedThisSession) {
+      _touchedThisSession = true;
+      final id = _sessionAssistantId;
+      if (id != null) unawaited(_library.touchAssistant(id));
     }
     _notify();
   }
@@ -293,6 +615,7 @@ final class AppModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_stopSession());
+    unawaited(_detachLocal());
     super.dispose();
   }
 }

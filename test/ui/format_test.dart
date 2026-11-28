@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
+import 'package:easy_dsh/src/local/runtime.dart';
+import 'package:easy_dsh/src/theme/tokens.dart';
+import 'package:easy_dsh/src/ui/assistants/local_status.dart';
 import 'package:easy_dsh/src/ui/format.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
@@ -71,6 +74,50 @@ void main() {
     expect(
       failureSentence(en, SessionFailure.localPortBusy),
       contains('18080'),
+    );
+  });
+
+  test('direct and local failures become sentences', () {
+    expect(
+      failureSentence(en, SessionFailure.hostUnreachable),
+      contains('Nothing answered'),
+    );
+    expect(
+      failureSentence(en, SessionFailure.hostTimeout),
+      contains('too long'),
+    );
+    expect(
+      failureSentence(en, SessionFailure.tlsRejected),
+      contains('certificate'),
+    );
+    expect(
+      failureSentence(en, SessionFailure.localNotInstalled),
+      contains('not deployed'),
+    );
+    expect(
+      failureSentence(en, SessionFailure.localStartFailed),
+      contains('did not start'),
+    );
+    expect(
+      failureSentence(en, SessionFailure.localUnsupported),
+      contains('cannot deploy'),
+    );
+  });
+
+  test('local phases read as words with a live colour', () {
+    expect(localStatusWord(en, null), 'Not deployed');
+    expect(localStatusWord(en, LocalPhase.notInstalled), 'Not deployed');
+    expect(localStatusWord(en, LocalPhase.installing), 'Deploying');
+    expect(localStatusWord(en, LocalPhase.ready), 'Stopped');
+    expect(localStatusWord(en, LocalPhase.running), 'Running');
+    expect(localStatusWord(en, LocalPhase.failed), 'Needs attention');
+    expect(
+      localStatusColor(DshColors.dark, LocalPhase.running),
+      DshColors.dark.accent,
+    );
+    expect(
+      localStatusColor(DshColors.dark, LocalPhase.failed),
+      DshColors.dark.danger,
     );
   });
 

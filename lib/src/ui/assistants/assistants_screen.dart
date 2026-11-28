@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
@@ -10,21 +11,69 @@ import '../../state/app_model.dart';
 import '../../state/scope.dart';
 import '../../theme/tokens.dart';
 import '../about/about_screen.dart';
-import '../detail/server_detail_screen.dart';
-import '../detail/server_detail_view.dart';
+import '../detail/assistant_detail_screen.dart';
+import '../detail/assistant_detail_view.dart';
+import '../local/local_management_screen.dart';
+import '../local/local_setup_screen.dart';
 import '../widgets/brand.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/top_bar.dart';
-import 'add_server_sheet.dart';
-import 'server_tile.dart';
+import 'add_assistant_sheet.dart';
+import 'assistant_tile.dart';
+import 'direct_add_sheet.dart';
 
-/// The book of servers: one column on phones, a rail beside the instrument on
-/// wide windows.
-final class ServersScreen extends StatelessWidget {
+/// The book of assistants: one column on phones, a rail beside the instrument
+/// on wide windows. It also consumes the one auto-open request at launch.
+final class AssistantsScreen extends StatefulWidget {
   /// Creates the screen.
-  const ServersScreen({super.key});
+  const AssistantsScreen({super.key});
 
+  @override
+  State<AssistantsScreen> createState() => _AssistantsScreenState();
+}
+
+final class _AssistantsScreenState extends State<AssistantsScreen> {
   static const double _wideBreakpoint = 920;
+
+  bool _autoOpenHandled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_consumeAutoOpen());
+    });
+  }
+
+  /// Opens the one assistant the user said should open at launch. A local
+  /// environment that is not deployed yet lands on its management screen,
+  /// which owns installation; everything else goes to its detail route, which
+  /// connects and then opens the Harness.
+  Future<void> _consumeAutoOpen() async {
+    if (!mounted || _autoOpenHandled) return;
+    _autoOpenHandled = true;
+    final model = AppScope.read(context);
+    final target = model.takeAutoOpenRequest();
+    if (target == null || !mounted) return;
+    if (target.kind == AssistantKind.local &&
+        !(model.local?.installed ?? false)) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (context) => LocalManagementScreen(assistant: target),
+        ),
+      );
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (context) => AssistantDetailScreen(
+          assistant: target,
+          autoConnect: true,
+          openBrowserWhenOnline: true,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +95,7 @@ final class ServersScreen extends StatelessWidget {
   }
 
   Widget _buildNarrow(BuildContext context, AppModel model) {
-    final empty = model.book.servers.isEmpty;
+    final empty = model.book.isEmpty;
     return Column(
       children: [
         _RailBar(subtitle: null, onAbout: () => _openAbout(context)),
@@ -62,9 +111,10 @@ final class ServersScreen extends StatelessWidget {
 
   Widget _buildWide(BuildContext context, AppModel model) {
     final colors = DshColors.of(context);
-    final servers = model.book.byRecent();
+    final assistants = model.book.byRecent();
     final selected =
-        model.selectedServer ?? (servers.isEmpty ? null : servers.first);
+        model.selectedAssistant ??
+        (assistants.isEmpty ? null : assistants.first);
     return Row(
       children: [
         SizedBox(
@@ -76,11 +126,11 @@ final class ServersScreen extends StatelessWidget {
                 onAbout: () => _openAbout(context),
               ),
               Expanded(
-                child: servers.isEmpty
+                child: assistants.isEmpty
                     ? _EmptyBook(onAdd: () => _add(context, model, wide: true))
                     : _list(context, model, wide: true),
               ),
-              if (servers.isNotEmpty) _addBar(context, model, wide: true),
+              if (assistants.isNotEmpty) _addBar(context, model, wide: true),
             ],
           ),
         ),
@@ -88,7 +138,7 @@ final class ServersScreen extends StatelessWidget {
         Expanded(
           child: selected == null
               ? const _BrandPane()
-              : ServerDetailView(server: selected, embedded: true),
+              : AssistantDetailView(assistant: selected, embedded: true),
         ),
       ],
     );
@@ -96,8 +146,8 @@ final class ServersScreen extends StatelessWidget {
 
   Widget _list(BuildContext context, AppModel model, {required bool wide}) {
     final l10n = AppLocalizations.of(context);
-    final servers = model.book.byRecent();
-    final selected = model.selectedServer ?? servers.first;
+    final assistants = model.book.byRecent();
+    final selected = model.selectedAssistant ?? assistants.first;
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(
         DshSpace.xs,
@@ -105,7 +155,7 @@ final class ServersScreen extends StatelessWidget {
         DshSpace.xs,
         DshSpace.md,
       ),
-      itemCount: servers.length + 1,
+      itemCount: assistants.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
@@ -131,21 +181,25 @@ final class ServersScreen extends StatelessWidget {
             ),
           );
         }
-        final server = servers[index - 1];
-        final live = model.sessionServer?.id == server.id;
-        return ServerTile(
-          server: server,
+        final assistant = assistants[index - 1];
+        final live = model.sessionAssistant?.id == assistant.id;
+        return AssistantTile(
+          assistant: assistant,
           session: live ? model.status : null,
-          selected: wide && selected.id == server.id,
-          showDivider: index < servers.length,
+          localPhase: assistant.kind == AssistantKind.local
+              ? model.local?.phase
+              : null,
+          selected: wide && selected.id == assistant.id,
+          showDivider: index < assistants.length,
           onTap: () {
-            if (wide) {
-              unawaited(model.selectServer(server));
-            } else {
-              unawaited(model.selectServer(server));
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (context) => ServerDetailScreen(server: server),
+            unawaited(model.selectAssistant(assistant));
+            if (!wide) {
+              unawaited(
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (context) =>
+                        AssistantDetailScreen(assistant: assistant),
+                  ),
                 ),
               );
             }
@@ -180,23 +234,56 @@ final class ServersScreen extends StatelessWidget {
     AppModel model, {
     required bool wide,
   }) async {
-    final result = await showModalBottomSheet<AddedServer>(
+    final outcome = await showModalBottomSheet<AddAssistantOutcome>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 560),
-      builder: (context) => AddServerSheet(model: model),
+      builder: (context) => AddAssistantSheet(model: model),
     );
-    if (result == null || !context.mounted) return;
-    await model.selectServer(result.server);
-    if (result.connect) unawaited(model.connect(result.server));
-    if (!wide && context.mounted) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (context) => ServerDetailScreen(server: result.server),
-        ),
-      );
+    if (outcome == null || !context.mounted) return;
+    switch (outcome) {
+      case AddLocalRequested():
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (context) => LocalSetupScreen()),
+        );
+      case AddDirectRequested():
+        final assistant = await showModalBottomSheet<DshAssistant>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          constraints: const BoxConstraints(maxWidth: 560),
+          builder: (context) => DirectAddSheet(model: model),
+        );
+        if (assistant == null || !context.mounted) return;
+        await _afterAdd(context, model, assistant, connect: true, wide: wide);
+      case AddedPluginAssistant(:final assistant, :final connect):
+        await _afterAdd(
+          context,
+          model,
+          assistant,
+          connect: connect,
+          wide: wide,
+        );
     }
+  }
+
+  /// Selects a freshly added assistant and, on phones, opens its detail route.
+  Future<void> _afterAdd(
+    BuildContext context,
+    AppModel model,
+    DshAssistant assistant, {
+    required bool connect,
+    required bool wide,
+  }) async {
+    await model.selectAssistant(assistant);
+    if (connect) unawaited(model.connect(assistant));
+    if (wide || !context.mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (context) => AssistantDetailScreen(assistant: assistant),
+      ),
+    );
   }
 
   void _openAbout(BuildContext context) {
