@@ -154,7 +154,8 @@ jobs:
           meson --version
           ninja --version
       - name: Restore the iSH sandbox artifacts
-        uses: actions/cache@v4
+        id: ish-artifacts
+        uses: actions/cache/restore@v4
         with:
           path: |
             ios/sandbox/build
@@ -170,6 +171,18 @@ jobs:
         run: ios/sandbox/ensure_artifacts.sh
         env:
           EASY_DSH_ISH_SDK: iphoneos
+      # Save the artifacts as soon as they exist, not in the job epilogue. A
+      # compile or link error in the Flutter build then costs one round instead
+      # of rebuilding 15-30 minutes of iSH on the next attempt.
+      - name: Save the iSH sandbox artifacts
+        if: steps.ish-artifacts.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ios/sandbox/build
+            ios/sandbox/resources
+          key: ${{ steps.ish-artifacts.outputs.cache-primary-key }}
       - name: Build (unsigned)
         run: flutter build ios --release --no-codesign
       - name: Package

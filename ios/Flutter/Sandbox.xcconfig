@@ -12,19 +12,37 @@
 // The headers are C, from the pinned iSH source. ISH_INTERNAL unlocks the
 // fakefs API that they guard; it is not a feature switch.
 //
+// GUEST_ARM64 must match the meson build of the libraries exactly (meson adds
+// it from -Dguest_arch=arm64). It is not cosmetic: the iSH headers use it to
+// pick the guest ABI, and `struct cpu_state` sits at the front of `struct
+// task`, so with the flag missing the bridge would compute every task field
+// offset against the x86 layout. `struct siginfo_` and the arm64 statfs/sysinfo
+// structs change with it too. ENGINE_ASBESTOS and LOG_HANDLER_NSLOG are the
+// other two configuration defines meson bakes into the libraries. No header in
+// the bridge's include closure branches on them, so they are only recorded
+// here to document the library configuration; GUEST_ARM64 is the one that
+// must match for the ABI to line up.
+//
 // libish_all.a is the three iSH libraries combined into one archive by
 // ios/sandbox/build_ish.sh, because the kernel and the emulator call into each
 // other and ld64 does not rescan separate archives.
 //
-// sqlite3 and z are the system libraries iSH's fakefs metadata database and
-// its ELF/compression paths need; both are stable iOS system libraries, so
-// they are linked directly rather than bundled.
+// sqlite3 is iSH's fakefs metadata database (meson only wires that one, plus
+// libSystem members). zlib is kept as a stable system library for the same
+// reason: it costs nothing and avoids a link round if a source addition starts
+// using it. Foundation is needed by the library itself, not by the bridge:
+// kernel/log.c is compiled with -DLOG_HANDLER_NSLOG=1 and calls
+// NSLog(CFSTR(...)), so the link line must resolve symbols from both
+// Foundation and CoreFoundation. Naming the frameworks explicitly keeps the
+// link independent of clang autolinking, which the meson-built objects do not
+// participate in. libresolv resolves the BIND9 resolver symbols (res_9_*) the
+// guest's name-service code calls through <resolv.h> on Apple platforms.
 
 HEADER_SEARCH_PATHS = $(inherited) "$(SRCROOT)/sandbox/build/include" "$(SRCROOT)/sandbox/build/include/ish"
 
 LIBRARY_SEARCH_PATHS = $(inherited) "$(SRCROOT)/sandbox/build/$(PLATFORM_NAME)"
 
-OTHER_LDFLAGS = $(inherited) -lish_all -lsqlite3 -lz
+OTHER_LDFLAGS = $(inherited) -lish_all -lsqlite3 -lz -lresolv -framework Foundation -framework CoreFoundation
 
-GCC_PREPROCESSOR_DEFINITIONS = $(inherited) ISH_INTERNAL=1
+GCC_PREPROCESSOR_DEFINITIONS = $(inherited) ISH_INTERNAL=1 GUEST_ARM64=1 ENGINE_ASBESTOS=1 LOG_HANDLER_NSLOG=1
 GCC_C_LANGUAGE_STANDARD = gnu11

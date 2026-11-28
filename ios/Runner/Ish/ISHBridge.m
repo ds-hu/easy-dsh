@@ -18,6 +18,8 @@
 
 #import "ISHBridge.h"
 
+#import <dispatch/dispatch.h>
+
 #import "ISHRuntime.h"
 
 static NSString *const ISHChannelName = @"easy_dsh/ish";
@@ -87,6 +89,23 @@ static NSString *ISHStringArgument(NSDictionary *arguments, NSString *key) {
 @interface ISHBridge ()
 @property(nonatomic, strong) FlutterMethodChannel *channel;
 @property(nonatomic, strong) dispatch_queue_t workQueue;
+
+- (void)handleMethodCall:(FlutterMethodCall *)call result:(FlutterResult)result;
+- (void)replyResult:(FlutterResult)result value:(id)value;
+- (void)replyError:(FlutterResult)result error:(NSError *)error;
+
+- (void)handleProbeWithResult:(FlutterResult)result;
+- (void)handleBundlePath:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleBoot:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleRun:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleCancel:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleFsList:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleFsReadText:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleFsWriteText:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleFsMkdir:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleFsRename:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleFsDelete:(NSDictionary *)arguments result:(FlutterResult)result;
+- (void)handleFsImport:(NSDictionary *)arguments result:(FlutterResult)result;
 @end
 
 static ISHBridge *gBridge = nil;
@@ -281,7 +300,10 @@ static ISHBridge *gBridge = nil;
                     if (error != nil) {
                         [self replyError:result error:error];
                     } else {
-                        [self replyResult:result value:@{@"runId" : @(runId)}];
+                        // The Dart side declares this Future<void>; the run id
+                        // is known to it already. Output and exit arrive on the
+                        // event channel.
+                        [self replyResult:result value:nil];
                     }
                 }];
     });

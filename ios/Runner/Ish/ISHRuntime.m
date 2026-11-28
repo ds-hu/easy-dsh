@@ -35,6 +35,7 @@
 #import "ISHRuntime.h"
 
 #import <Foundation/Foundation.h>
+#import <TargetConditionals.h>
 #import <mach/mach.h>
 #import <mach/task_info.h>
 #import <dispatch/dispatch.h>
@@ -111,7 +112,11 @@ static const size_t ISHWorkspacePathLength = 10;
 #define ISHMaxRuns 8
 static const NSTimeInterval ISHExitGrace = 0.25;
 static const NSTimeInterval ISHForceFinish = 5.0;
-static const size_t ISHMaxPath = MAX_PATH;
+// MAX_PATH (4096) is iSH's own limit and the minimum size path_normalize()
+// accepts for its output buffer, so every guest path buffer is MAX_PATH + 1.
+// A macro rather than a const: the C buffers below are sized with it, and an
+// integer constant expression keeps them off the VLA path.
+#define ISHMaxPath MAX_PATH
 static const size_t ISHMaxCommandBytes = 60 * 1024;
 
 #pragma mark - Errors
@@ -286,7 +291,9 @@ static void ish_fault_handler(int signalNumber, siginfo_t *info, void *context) 
         jit_crash_count++;
 
         *(uint64_t *)(cpuPointer + CPU_segfault_addr) = guestAddress;
-        *(int *)(cpuPointer + CPU_segfault_was_write) = ((esr & 0x40) != 0);
+        // bool, not int: the field is one byte and an int store would spill
+        // into the padding before trapno.
+        *(bool *)(cpuPointer + CPU_segfault_was_write) = (esr & 0x40) != 0;
         *(uint64_t *)(cpuPointer + CPU_pc) = (uint64_t)jit_saved_pc;
 
         // Hand control back to fiber_exit through the assembly trampoline so
@@ -386,12 +393,12 @@ static int ish_fork_guard(void) {
     while (waited < 2000 * 1000) {
         usleep((useconds_t)waitStepMicroseconds);
         waited += waitStepMicroseconds;
-        uint64_t current = ish_phys_footprint();
-        if (current <= ceiling) {
+        uint64_t footprintNow = ish_phys_footprint();
+        if (footprintNow <= ceiling) {
             return 0;
         }
         if (atomic_load_explicit(&g_memoryPressure, memory_order_relaxed) == 0 &&
-            current <= ceiling * 2) {
+            footprintNow <= ceiling * 2) {
             return 0;
         }
     }
@@ -693,14 +700,7 @@ static NSString *ish_posix_timezone(void) {
 
 #pragma mark - ISHRuntime
 
-@interface ISHRuntime () {
-    dispatch_queue_t _execQueue;
-    dispatch_queue_t _controlQueue;
-    NSMutableDictionary<NSNumber *, ISHRunState *> *_runs;
-    NSObject *_runsLock;
-    dispatch_source_t _monitorTimer;
-    int _nextSlotHint;
-}
+@interface ISHRuntime ()
 
 - (NSError *)startRunState:(ISHRunState *)state
                    command:(NSString *)command
@@ -717,7 +717,14 @@ static NSString *ish_posix_timezone(void) {
 - (void)finishRunState:(ISHRunState *)state exitStatus:(int)status;
 @end
 
-@implementation ISHRuntime
+@implementation ISHRuntime {
+    dispatch_queue_t _execQueue;
+    dispatch_queue_t _controlQueue;
+    NSMutableDictionary<NSNumber *, ISHRunState *> *_runs;
+    NSObject *_runsLock;
+    dispatch_source_t _monitorTimer;
+    int _nextSlotHint;
+}
 
 + (ISHRuntime *)shared {
     static ISHRuntime *shared = nil;
@@ -954,6 +961,11 @@ static NSString *ish_posix_timezone(void) {
     const char *shell = "/bin/sh";
     const char *loginOption = "-lc";
     const char *commandUTF8 = command.UTF8String;
+    if (commandUTF8 == NULL) {
+        // UTF8String is NULL for strings with unpaired surrogates; nothing
+        // sensible can be handed to the guest then.
+        return ISHError(ISHErrorCommandStartFailed, @"the command is not valid UTF-8");
+    }
     size_t commandLength = strlen(commandUTF8);
     size_t argvLength = strlen(shell) + 1 + strlen(loginOption) + 1 + commandLength + 1;
     char *argv = (char *)calloc(1, argvLength + 1);
@@ -1044,7 +1056,13 @@ static NSString *ish_posix_timezone(void) {
             failure = ISHError(ISHErrorCommandStartFailed, @"cannot allocate stdout");
             break;
         }
-        stdoutFd->real_fd = dup(stdoutPipe[1]);
+        int stdoutRealFd = dup(stdoutPipe[1]);
+        if (stdoutRealFd < 0) {
+            failure = ISHErrorErrno(ISHErrorCommandStartFailed, @"cannot duplicate stdout pipe",
+                                    errno);
+            break;
+        }
+        stdoutFd->real_fd = stdoutRealFd;
         task->files->files[1] = stdoutFd;
 
         struct fd *stderrFd = adhoc_fd_create(&realfs_fdops);
@@ -1052,7 +1070,13 @@ static NSString *ish_posix_timezone(void) {
             failure = ISHError(ISHErrorCommandStartFailed, @"cannot allocate stderr");
             break;
         }
-        stderrFd->real_fd = dup(stderrPipe[1]);
+        int stderrRealFd = dup(stderrPipe[1]);
+        if (stderrRealFd < 0) {
+            failure = ISHErrorErrno(ISHErrorCommandStartFailed, @"cannot duplicate stderr pipe",
+                                    errno);
+            break;
+        }
+        stderrFd->real_fd = stderrRealFd;
         task->files->files[2] = stderrFd;
 
         NSString *workingDirectory = (cwd.length > 0) ? cwd : ISHWorkspacePath;
@@ -1225,7 +1249,7 @@ static NSString *ish_posix_timezone(void) {
     lock(&pids_lock);
     struct task *root = pid_get_task((dword_t)pid);
     if (root != NULL) {
-        struct task_group *rootGroup = root->group;
+        struct tgroup *rootGroup = root->group;
         for (int candidate = 2; candidate < MAX_PID; candidate++) {
             struct task *task = pid_get_task((dword_t)candidate);
             if (task == NULL || task->zombie) {
@@ -1380,15 +1404,26 @@ static NSString *ish_posix_timezone(void) {
         if (generic_statat(AT_PWD, child, &childStat, true) < 0) {
             continue;
         }
+        // Names are arbitrary bytes in the guest; a name that is not valid
+        // UTF-8 has no Dart string form (and a nil dictionary value would
+        // throw), so leave it out rather than crash the listing.
+        NSString *entryName = [NSString stringWithUTF8String:entry.name];
+        if (entryName == nil) {
+            continue;
+        }
         // Hide anything that escapes the workspace through a symlink.
         NSString *childPath = [NSString stringWithUTF8String:child];
         char canonical[ISHMaxPath + 1];
         if (ish_resolve_workspace_path(childPath, YES, canonical) < 0) {
             continue;
         }
+        NSString *canonicalPath = [NSString stringWithUTF8String:canonical];
+        if (canonicalPath == nil) {
+            continue;
+        }
         [entries addObject:@{
-            ISHEntryNameKey : [NSString stringWithUTF8String:entry.name],
-            ISHEntryPathKey : [NSString stringWithUTF8String:canonical],
+            ISHEntryNameKey : entryName,
+            ISHEntryPathKey : canonicalPath,
             ISHEntryIsDirectoryKey : @(S_ISDIR(childStat.mode) != 0),
             ISHEntrySizeKey : @((long long)childStat.size),
             ISHEntryModifiedKey : @((long long)childStat.mtime * 1000LL +
@@ -1634,7 +1669,9 @@ static NSString *ish_posix_timezone(void) {
         }
     }
     if (writeError >= 0 && target != NULL) {
-        uint8_t buffer[256 * 1024];
+        // 64 KiB, not the file size: this runs on a GCD worker thread whose
+        // stack is much smaller than the main thread's.
+        uint8_t buffer[64 * 1024];
         while (true) {
             ssize_t count = read(source, buffer, sizeof(buffer));
             if (count < 0) {
