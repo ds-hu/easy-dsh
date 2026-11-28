@@ -118,15 +118,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('i/o timeout'), findsOneWidget);
 
+    expect(harness.model.sessionServer?.id, server.id);
     final retry = find.widgetWithText(FilledButton, l10n.retry);
-    await tester.ensureVisible(retry);
-    await tester.pump();
+    expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
     await tester.tap(retry);
     await tester.pump();
     expect(
-      harness.model.phase,
-      isNot(SessionPhase.failed),
-      reason: 'the tap must start a retry',
+      harness.model.busy,
+      isTrue,
+      reason: 'the tap must reach the retry callback',
     );
     await settle(tester);
     expect(harness.tunnel.sessions, hasLength(2));
