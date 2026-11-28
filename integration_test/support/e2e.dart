@@ -26,7 +26,7 @@ Future<({AppModel model, List<Uri> opened})> buildModel() async {
   final opened = <Uri>[];
   final model = AppModel(
     library: ServerLibrary(store: MemoryBookStore()),
-    sessions: _session,
+    sessions: E2eWorld._session,
     openLink: (uri) async {
       opened.add(uri);
       return true;

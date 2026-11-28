@@ -82,6 +82,9 @@ void main() {
       shortAddress(address),
       endsWith(address.substring(address.length - 6)),
     );
-    expect(shortKey('nodekey:abc123def456'), contains('…'));
+    expect(
+      shortKey('nodekey:9f2c41ab77de03c5e8b6a1d4f70c928e5b3a6d1c8f4e2a7b'),
+      contains('…'),
+    );
   });
 }

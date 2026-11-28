@@ -30,7 +30,6 @@ final class EasyDshApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: EasyTheme.of(Brightness.light),
         darkTheme: EasyTheme.of(Brightness.dark),
-        themeMode: ThemeMode.system,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: home ?? const ServersScreen(),

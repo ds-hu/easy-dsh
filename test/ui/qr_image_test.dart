@@ -4,8 +4,8 @@
 import 'dart:typed_data';
 
 import 'package:easy_dsh/src/ui/servers/qr_image.dart';
-import 'package:image/image.dart' as img;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:zxing2/qrcode.dart';
 
 void main() {

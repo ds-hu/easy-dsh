@@ -15,7 +15,7 @@ void main() {
           testServer(
             id: 'b',
             label: 'Study',
-            lastOpenedAt: DateTime.utc(2026, 2, 1),
+            lastOpenedAt: DateTime.utc(2026, 2),
           ),
         ],
       );
@@ -157,7 +157,7 @@ void main() {
       expect(harness.opened, isEmpty);
 
       await harness.model.connect(server);
-      harness.tunnel.last.becomeOnline(localPort: 18080);
+      harness.tunnel.last.becomeOnline();
       expect(await harness.model.openExternally(), isTrue);
       expect(harness.opened.single.toString(), 'http://127.0.0.1:18080');
     });

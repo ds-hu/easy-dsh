@@ -20,9 +20,11 @@ Two layers, both hermetic: no public relay, no real Harness, no test account.
 
 The relay has to speak to the native library that is actually installed, so
 `packages/easy_dsh_core/tool/testrelay/build.dart` reads the pin out of the
-installed libtailcat (`native/UPSTREAM`), clones that tailcat commit, and
-compiles the relay from this repository's `main.go` into that checkout with
-`go build -overlay`. Nothing is written into the checkout.
+installed libtailcat (`native/UPSTREAM`), clones that tailcat commit under
+`.dart_tool/e2e/`, puts this repository's `main.go` into the clone as
+`cmd/libtailcat-testrelay` (upstream has no such command, but its `go.mod`
+already depends on the `tailscale.com` version the native library was built
+from), and builds it there.
 
 ```sh
 cd packages/easy_dsh_core

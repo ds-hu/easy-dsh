@@ -12,8 +12,6 @@
   "statusOnline": "已连接",
   "statusStopping": "正在断开",
   "statusFailed": "连接失败",
-  "pathDirect": "直连",
-  "pathRelayed": "中继",
   "latencyDirect": "{latency} · 直连",
   "@latencyDirect": {
     "placeholders": {
@@ -45,9 +43,7 @@
   "save": "保存",
   "copy": "复制",
   "copied": "已复制",
-  "paste": "粘贴",
   "close": "关闭",
-  "details": "详情",
   "more": "更多",
   "sectionKey": "公钥",
   "keyHelp": "如果服务器设置了白名单，请把这段公钥交给服务器主人。",
@@ -67,7 +63,6 @@
   "fieldSent": "上行",
   "fieldReceived": "下行",
   "fieldConnections": "活动连接",
-  "trafficEmpty": "暂无数据",
   "sectionProbes": "探测",
   "fieldLastProbe": "最近探测",
   "fieldRelayPing": "中继延迟",
@@ -115,8 +110,6 @@
   "scanTorch": "手电筒",
   "scanNoCamera": "这个平台没有相机扫码，请改用粘贴。",
   "scanPermission": "扫码需要相机权限。",
-  "scanOpenSettings": "打开设置",
-  "browserLoading": "正在载入界面…",
   "browserFailed": "页面没有加载出来。",
   "browserOpenExternal": "在浏览器中打开",
   "browserOpenFailed": "没能打开浏览器。",
@@ -124,7 +117,6 @@
   "browserCopyUrl": "复制本地地址",
   "externalTitle": "在浏览器中打开界面",
   "externalBody": "Android、iOS、macOS 与 Windows 会把界面显示在应用内。Linux 上隧道在应用内运行，界面在系统浏览器中打开。",
-  "externalOpen": "打开",
   "browserDisconnected": "通道已断开，请重新连接后再打开界面。",
   "deleteTitle": "删除这个服务器？",
   "deleteBody": "保存的公钥也会一起删除，服务器本身不受影响。",
@@ -143,20 +135,8 @@
   "aboutLicenses": "开源许可",
   "aboutProject": "项目主页",
   "aboutDiagnostics": "隧道库",
-  "diagnosticsValue": "ABI {abi} · {go}",
-  "@diagnosticsValue": {
-    "placeholders": {
-      "abi": {
-        "type": "String"
-      },
-      "go": {
-        "type": "String"
-      }
-    }
-  },
   "copyAddress": "复制地址",
   "addressCopied": "地址已复制。",
-  "localAddress": "本地地址",
   "notAvailable": "不可用",
   "relayEmbedded": "内嵌",
   "relayRegion": "区域 {id}",
@@ -167,7 +147,6 @@
       }
     }
   },
-  "deleteServer": "删除服务器",
   "renameTitle": "重命名服务器",
   "storageErrorTitle": "无法读取已保存的服务器",
   "storageErrorBody": "可以先清空列表继续使用，损坏的文件不会被覆盖。",
@@ -175,14 +154,11 @@
   "renameFieldLabel": "服务器名称",
   "invalidPort": "端口无效（1–65535，0 表示自动）。",
   "saveFailed": "服务器没有保存成功。",
-  "selectServerTitle": "选择一个服务器",
-  "selectServerBody": "它的通道、公钥和实时路径会显示在这里。",
   "connectNow": "开始连接",
   "later": "稍后",
   "copyKeyShort": "复制公钥",
   "traceThisDevice": "本机",
   "traceHarness": "服务器",
-  "sectionConnection": "连接",
   "probesOverTime": "最近 {count} 次探测",
   "@probesOverTime": {
     "placeholders": {

@@ -3,7 +3,6 @@
 
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
 import 'package:easy_dsh/src/theme/tokens.dart';
-import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,7 +49,7 @@ void main() {
 
     harness.tunnel.last
       ..becomeOnline()
-      ..reportPath(latency: const Duration(milliseconds: 12));
+      ..reportPath();
     await settle(tester);
     expect(find.text(l10n.openHarness), findsOneWidget);
     expect(find.text('12 ms · direct'), findsOneWidget);
@@ -72,9 +71,7 @@ void main() {
   });
 
   testWidgets('list rows carry name, address tail and status', (tester) async {
-    final harness = await Harness.create(
-      servers: [testServer(label: 'Study Mac')],
-    );
+    final harness = await Harness.create(servers: [testServer()]);
     await harness.pump(tester);
     expect(find.text('Study Mac'), findsOneWidget);
     expect(find.textContaining('· 13080'), findsOneWidget);
@@ -94,9 +91,9 @@ void main() {
     expect(find.text(l10n.serversTitle), findsOneWidget);
     expect(find.text(l10n.sectionKey), findsOneWidget);
 
-    await tester.tap(find.text('Home'));
+    await tester.tap(find.text('Study'));
     await tester.pumpAndSettle();
-    expect(harness.model.selectedServer?.id, 'a');
+    expect(harness.model.selectedServer?.id, 'b');
     expect(find.text(l10n.sectionKey), findsOneWidget);
   });
 

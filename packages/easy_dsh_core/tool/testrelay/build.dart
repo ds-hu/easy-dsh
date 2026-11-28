@@ -5,8 +5,11 @@
 ///
 /// The relay must speak to the native library that is actually installed, so
 /// this script clones the tailcat commit pinned by the *installed* libtailcat
-/// package (`native/UPSTREAM` in its pub cache) and compiles `main.go` into
-/// that checkout with `go build -overlay`. Nothing is written to the checkout.
+/// package (`native/UPSTREAM` in its pub cache), puts `main.go` into the
+/// clone as `cmd/libtailcat-testrelay` (upstream has no such command, but its
+/// `go.mod` already depends on the `tailscale.com` version the native library
+/// was built from), and builds it there. The clone lives under `.dart_tool/`,
+/// so the package itself is never modified.
 ///
 /// ```sh
 /// dart run tool/testrelay/build.dart            # prints the binary path
@@ -71,30 +74,17 @@ Future<void> main(List<String> arguments) async {
     }
   }
 
-  final overlay = File.fromUri(work.uri.resolve('overlay.json'));
-  await overlay.writeAsString(
-    jsonEncode({
-      'Replace': {
-        checkout.uri
-            .resolve('cmd/libtailcat-testrelay/main.go')
-            .toFilePath(): File('tool/testrelay/main.go')
-            .absolute
-            .path,
-      },
-    }),
+  final packageDirectory = Directory.fromUri(
+    checkout.uri.resolve('cmd/libtailcat-testrelay/'),
   );
+  await packageDirectory.create(recursive: true);
+  await File.fromUri(packageDirectory.uri.resolve('main.go'))
+      .writeAsString(await File('tool/testrelay/main.go').readAsString());
 
-  log('go build -overlay … ./cmd/libtailcat-testrelay');
+  log('go build ./cmd/libtailcat-testrelay');
   final result = await Process.run(
     'go',
-    [
-      'build',
-      '-overlay',
-      overlay.absolute.path,
-      '-o',
-      output.absolute.path,
-      './cmd/libtailcat-testrelay',
-    ],
+    ['build', '-o', output.absolute.path, './cmd/libtailcat-testrelay'],
     workingDirectory: checkout.path,
     environment: {
       'GOTOOLCHAIN': 'go${pin.goVersion}+auto',

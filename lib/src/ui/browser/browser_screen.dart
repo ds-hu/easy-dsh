@@ -167,12 +167,9 @@ final class _BrowserScreenState extends State<BrowserScreen> {
           key: ValueKey('${uri.toString()}#$_generation'),
           initialUrlRequest: URLRequest(url: WebUri(uri.toString())),
           initialSettings: InAppWebViewSettings(
-            javaScriptEnabled: true,
-            domStorageEnabled: true,
             mediaPlaybackRequiresUserGesture: false,
             supportZoom: false,
             disableContextMenu: false,
-            useShouldOverrideUrlLoading: false,
           ),
           onWebViewCreated: (controller) => _webView = controller,
           onLoadStart: (controller, url) {

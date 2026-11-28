@@ -7,9 +7,9 @@
 //
 // Command testrelay runs a DERP relay and STUN server on 127.0.0.1 for the
 // tests. It prints {"region": <tailcfg.DERPRegion>} and serves until stdin
-// closes. It is compiled with -overlay inside a checkout of the tailcat
-// upstream pinned by the installed libtailcat, so it uses the very tailscale
-// version the bundled native library was built from.
+// closes. It is put into a checkout of the tailcat upstream pinned by the
+// installed libtailcat as cmd/libtailcat-testrelay, so it builds against the
+// very tailscale version the bundled native library was built from.
 package main
 
 import (

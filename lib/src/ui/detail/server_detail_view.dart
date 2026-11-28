@@ -44,7 +44,6 @@ final class ServerDetailView extends StatelessWidget {
     final status = live
         ? model.status
         : const SessionStatus(phase: SessionPhase.idle);
-    final path = status.path;
     final info = model.addressInfoFor(current);
     final samples = live ? model.latencyHistory : const <Duration>[];
 
@@ -332,7 +331,6 @@ final class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = DshColors.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final path = status.path;
     final traceState = live
         ? traceStateOf(status.phase, path)
         : TraceState.idle;
@@ -520,7 +518,7 @@ final class _Actions extends StatelessWidget {
             ),
             const SizedBox(width: DshSpace.xs),
             OutlinedButton(
-              onPressed: () => model.disconnect(),
+              onPressed: model.disconnect,
               child: Text(l10n.cancel),
             ),
           ],
@@ -540,7 +538,7 @@ final class _Actions extends StatelessWidget {
             ),
             const SizedBox(width: DshSpace.xs),
             OutlinedButton(
-              onPressed: () => model.disconnect(),
+              onPressed: model.disconnect,
               child: Text(l10n.disconnect),
             ),
           ],
@@ -550,13 +548,13 @@ final class _Actions extends StatelessWidget {
           children: [
             Expanded(
               child: FilledButton(
-                onPressed: () => model.retry(),
+                onPressed: model.retry,
                 child: Text(l10n.retry),
               ),
             ),
             const SizedBox(width: DshSpace.xs),
             OutlinedButton(
-              onPressed: () => model.disconnect(),
+              onPressed: model.disconnect,
               child: Text(l10n.disconnect),
             ),
           ],

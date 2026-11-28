@@ -28,7 +28,7 @@ SavedServer testServer({
   publicKey: 'nodekey:${id.padRight(32, '0')}',
   tunnelPort: tunnelPort,
   forwardedPort: forwardedPort,
-  createdAt: DateTime.utc(2026, 1, 1),
+  createdAt: DateTime.utc(2026),
   lastOpenedAt: lastOpenedAt,
 );
 
@@ -64,7 +64,7 @@ final class Harness {
         store: store,
         generator: () => (privateKey: 'priv-new', publicKey: 'nodekey:new'),
         idGenerator: () => 'srv-${store.writes + 1}',
-        clock: () => DateTime.utc(2026, 6, 1),
+        clock: () => DateTime.utc(2026, 6),
       ),
       sessions: tunnel.call,
       openLink: (uri) async {

@@ -45,7 +45,7 @@ void main() {
       dark: true,
       size: const Size(1280, 820),
       servers: [
-        _server(id: 'a', label: 'Studio Mac mini'),
+        _server(id: 'a'),
         _server(id: 'b', label: 'Travel laptop', lastOpened: true),
       ],
       live: const _Live(
@@ -126,7 +126,7 @@ SavedServer _server({
   address: 'tc4f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d',
   privateKey: 'priv-demo-$id',
   publicKey: 'nodekey:9f2c41ab77de03c5e8b6a1d4f70c928e5b3a6d1c8f4e2a7b',
-  createdAt: DateTime.utc(2026, 10, 1),
+  createdAt: DateTime.utc(2026, 10),
   lastOpenedAt: lastOpened ? DateTime.utc(2026, 11, 20) : null,
 );
 
@@ -145,7 +145,7 @@ final class _Live {
   final int probes;
 
   void drive(FakeSession session) {
-    session.becomeOnline(localPort: 18080);
+    session.becomeOnline();
     for (var index = 0; index < probes; index++) {
       final jitter = index % 4 == 0 ? 2 : 0;
       session.reportPath(
@@ -224,10 +224,14 @@ Future<_Built> _book(
 Future<void> _capture(WidgetTester tester, String name) async {
   final boundary =
       _shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  final image = await boundary.toImage(pixelRatio: 2);
-  final data = await image.toByteData(format: ui.ImageByteFormat.png);
-  image.dispose();
-  final bytes = data!.buffer.asUint8List();
+  // Rasterizing waits on the engine's raster thread, which only runs outside
+  // the fake-async zone a widget test normally lives in.
+  final bytes = (await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return data!.buffer.asUint8List();
+  }))!;
   expect(bytes.length, greaterThan(10 * 1024), reason: 'blank screenshot');
   expect(bytes.sublist(1, 4), equals(<int>[0x50, 0x4E, 0x47]));
   await File('$_output/$name').writeAsBytes(bytes);

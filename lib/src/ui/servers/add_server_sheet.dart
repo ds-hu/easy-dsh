@@ -224,7 +224,6 @@ final class _AddServerSheetState extends State<AddServerSheet> {
           label: l10n.fieldAddress,
           child: TextField(
             controller: _address,
-            autofocus: false,
             minLines: 1,
             maxLines: 3,
             keyboardType: TextInputType.visiblePassword,

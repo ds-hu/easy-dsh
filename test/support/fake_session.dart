@@ -18,6 +18,8 @@ final class FakeSession implements SessionDriver {
       StreamController<Duration>.broadcast(sync: true);
 
   SessionStatus _status = const SessionStatus(phase: SessionPhase.idle);
+  TunnelPath? _path;
+  int? _localPort;
 
   /// Whether [start] ran.
   bool started = false;
@@ -55,21 +57,36 @@ final class FakeSession implements SessionDriver {
 
   /// Reports a tunnel that came up.
   void becomeOnline({int localPort = 18080}) {
-    _emit(SessionStatus(phase: SessionPhase.online, localPort: localPort));
+    _localPort = localPort;
+    _emit(
+      SessionStatus(
+        phase: SessionPhase.online,
+        localPort: localPort,
+        path: _path,
+      ),
+    );
   }
 
-  /// Reports one probe.
+  /// Reports one probe, the way a real session does: as a path event and as
+  /// an online snapshot that carries it.
   void reportPath({
     bool direct = true,
     Duration latency = const Duration(milliseconds: 12),
   }) {
-    _paths.add(
-      TunnelPath(
-        latency: latency,
-        direct: direct,
-        endpoint: direct ? '203.0.113.7:41641' : null,
-        relayCode: direct ? null : 'hkg',
-        relayRegionId: direct ? 0 : 1,
+    final path = TunnelPath(
+      latency: latency,
+      direct: direct,
+      endpoint: direct ? '203.0.113.7:41641' : null,
+      relayCode: direct ? null : 'hkg',
+      relayRegionId: direct ? 0 : 1,
+    );
+    _path = path;
+    _paths.add(path);
+    _emit(
+      SessionStatus(
+        phase: SessionPhase.online,
+        localPort: _localPort,
+        path: path,
       ),
     );
   }

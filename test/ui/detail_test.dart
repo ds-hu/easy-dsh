@@ -119,7 +119,7 @@ void main() {
     expect(find.textContaining('i/o timeout'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, l10n.retry));
-    await tester.pump();
+    await settle(tester);
     expect(harness.tunnel.sessions, hasLength(2));
   });
 

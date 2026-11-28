@@ -12,8 +12,6 @@
   "statusOnline": "Connected",
   "statusStopping": "Disconnecting",
   "statusFailed": "Failed",
-  "pathDirect": "Direct",
-  "pathRelayed": "Relayed",
   "latencyDirect": "{latency} · direct",
   "@latencyDirect": {
     "placeholders": {
@@ -45,9 +43,7 @@
   "save": "Save",
   "copy": "Copy",
   "copied": "Copied",
-  "paste": "Paste",
   "close": "Close",
-  "details": "Details",
   "more": "More",
   "sectionKey": "Public key",
   "keyHelp": "If the server keeps an allowlist, its owner adds this key.",
@@ -67,7 +63,6 @@
   "fieldSent": "Sent",
   "fieldReceived": "Received",
   "fieldConnections": "Connections",
-  "trafficEmpty": "No data yet",
   "sectionProbes": "Probes",
   "fieldLastProbe": "Last probe",
   "fieldRelayPing": "Relay ping",
@@ -115,8 +110,6 @@
   "scanTorch": "Torch",
   "scanNoCamera": "This platform has no camera scanner. Paste the address instead.",
   "scanPermission": "Camera access is needed to scan.",
-  "scanOpenSettings": "Open settings",
-  "browserLoading": "Loading the harness…",
   "browserFailed": "The page did not load.",
   "browserOpenExternal": "Open in browser",
   "browserOpenFailed": "The browser could not be opened.",
@@ -124,7 +117,6 @@
   "browserCopyUrl": "Copy local address",
   "externalTitle": "Open the harness in your browser",
   "externalBody": "Android, iOS, macOS and Windows show the harness inside the app. On Linux the tunnel runs here and the harness opens in your default browser.",
-  "externalOpen": "Open",
   "browserDisconnected": "The tunnel is off. Connect again to open the harness.",
   "deleteTitle": "Delete this server?",
   "deleteBody": "Its saved key is deleted too. The harness itself keeps running.",
@@ -143,20 +135,8 @@
   "aboutLicenses": "Open-source licenses",
   "aboutProject": "Project page",
   "aboutDiagnostics": "Tunnel library",
-  "diagnosticsValue": "ABI {abi} · {go}",
-  "@diagnosticsValue": {
-    "placeholders": {
-      "abi": {
-        "type": "String"
-      },
-      "go": {
-        "type": "String"
-      }
-    }
-  },
   "copyAddress": "Copy address",
   "addressCopied": "Address copied.",
-  "localAddress": "Local address",
   "notAvailable": "Unavailable",
   "relayEmbedded": "Embedded",
   "relayRegion": "Region {id}",
@@ -167,7 +147,6 @@
       }
     }
   },
-  "deleteServer": "Delete server",
   "renameTitle": "Rename server",
   "storageErrorTitle": "The saved servers could not be read",
   "storageErrorBody": "You can start with an empty list; the damaged file is left where it is.",
@@ -175,14 +154,11 @@
   "renameFieldLabel": "Server name",
   "invalidPort": "That port is not valid (1–65535, or 0 for automatic).",
   "saveFailed": "The server could not be saved.",
-  "selectServerTitle": "Select a server",
-  "selectServerBody": "Its tunnel, key and live path show up here.",
   "connectNow": "Connect now",
   "later": "Later",
   "copyKeyShort": "Copy key",
   "traceThisDevice": "THIS DEVICE",
   "traceHarness": "HARNESS",
-  "sectionConnection": "Connection",
   "probesOverTime": "Last {count} probes",
   "@probesOverTime": {
     "placeholders": {

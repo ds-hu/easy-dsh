@@ -92,7 +92,7 @@ final class SectionLabel extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(text, style: sectionLabelStyle(colors))),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );
@@ -139,11 +139,7 @@ final class DetailRow extends StatelessWidget {
     final colors = DshColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final style = mono
-        ? DshType.mono(
-            size: 13,
-            weight: FontWeight.w400,
-            color: valueColor ?? colors.ink,
-          )
+        ? DshType.mono(size: 13, color: valueColor ?? colors.ink)
         : textTheme.bodyMedium!.copyWith(color: valueColor ?? colors.ink);
     return InkWell(
       onTap: onTap,

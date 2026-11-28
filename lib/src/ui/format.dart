@@ -41,10 +41,10 @@ String meterReading(SessionPhase phase, TunnelPath? path) {
 }
 
 /// A long address or key, shown with both ends intact.
-String shortAddress(String address) => shorten(address, head: 9, tail: 6);
+String shortAddress(String address) => shorten(address, head: 9);
 
 /// A long public key, shown with both ends intact.
-String shortKey(String key) => shorten(key, head: 13, tail: 6);
+String shortKey(String key) => shorten(key, head: 13);
 
 /// The one-sentence explanation of [failure].
 String failureSentence(AppLocalizations l10n, SessionFailure? failure) =>

@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:easy_dsh/app.dart';
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
 import 'package:easy_dsh/src/platform/capabilities.dart';
-import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:easy_dsh_core/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

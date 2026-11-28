@@ -39,7 +39,6 @@ final class EmptyState extends StatelessWidget {
         padding: const EdgeInsets.all(DshSpace.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Row(
               mainAxisSize: MainAxisSize.min,

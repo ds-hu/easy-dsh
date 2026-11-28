@@ -21,14 +21,11 @@ typedef AddressInspector = AddressInfo Function(String address);
 final class AppModel extends ChangeNotifier {
   /// Creates the model over a loaded or loadable [library].
   AppModel({
-    required ServerLibrary library,
-    required SessionDriverFactory sessions,
-    required LinkOpener openLink,
+    required this._library,
+    required this._sessions,
+    this._openLink = openInSystemBrowser,
     AddressInspector? inspector,
-  }) : _library = library,
-       _sessions = sessions,
-       _openLink = openLink,
-       _inspector = inspector ?? describeAddress;
+  }) : _inspector = inspector ?? describeAddress;
 
   final ServerLibrary _library;
   final SessionDriverFactory _sessions;

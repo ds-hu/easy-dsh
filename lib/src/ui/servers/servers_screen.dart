@@ -300,7 +300,7 @@ final class _StorageError extends StatelessWidget {
       child: Column(
         children: [
           TopBar(
-            leading: const Center(child: WhaleMark(size: 22)),
+            leading: const Center(child: WhaleMark()),
             title: l10n.appName,
           ),
           Expanded(
@@ -310,7 +310,7 @@ final class _StorageError extends StatelessWidget {
               action: Column(
                 children: [
                   FilledButton(
-                    onPressed: () => model.resetBook(),
+                    onPressed: model.resetBook,
                     child: Text(l10n.resetStorage),
                   ),
                   if (error != null) ...[

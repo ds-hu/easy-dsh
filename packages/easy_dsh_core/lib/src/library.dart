@@ -31,7 +31,8 @@ typedef IdGenerator = String Function();
 /// The stored servers, with the mutations the app needs. Every mutation is
 /// persisted before it returns.
 final class ServerLibrary {
-  /// Creates a library over [store].
+  /// Creates a library over a book store, with injectable identity, clock and
+  /// id sources for tests.
   ServerLibrary({
     required this._store,
     KeyPairGenerator? generator,

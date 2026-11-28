@@ -20,7 +20,6 @@ final class _ScanScreenState extends State<ScanScreen> {
   final MobileScannerController _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode],
     detectionSpeed: DetectionSpeed.noDuplicates,
-    autoStart: true,
   );
   bool _handled = false;
   bool _torch = false;
