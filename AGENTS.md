@@ -33,6 +33,10 @@ Read [README.md](README.md) for the product view and
 - Never log a `tc…` address or a client private key. Addresses are
   capabilities; the UI shows them shortened and copies them, it does not print
   them.
+- `docs/screenshots/` is generated, not drawn by hand: dispatch `screenshots`
+  and copy the artifact over the committed files. `screenshots.yml` runs
+  `tool/screenshots/screens_test.dart --update-goldens` against fakes and a
+  made-up book, so the images never show a real address or a live tunnel.
 
 ## Localization
 
@@ -68,3 +72,7 @@ dot and the relay probe marching, both of which mean something.
   (a few explicit pumps) or `pumpUntil` from `integration_test/support/e2e.dart`.
 - The native tunnel is never exercised in unit tests: `FakeSession` drives the
   model, and only the e2e tests load the native library.
+- `e2e.yml` runs one `flutter test` invocation per integration file; a second
+  desktop launch from the same invocation loses the debug connection on Linux.
+  macOS debug builds drop the App Sandbox (see `DebugProfile.entitlements`)
+  because the tests start the relay as a child process.
