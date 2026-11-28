@@ -194,7 +194,7 @@ static struct tty_driver_ops ish_console_ops = {
     .cleanup = ish_console_cleanup,
 };
 
-DEFINE_TTY_DRIVER(ish_console_driver, &ish_console_ops, TTY_CONSOLE_MAJOR, 8)
+DEFINE_TTY_DRIVER(ish_console_driver, &ish_console_ops, TTY_CONSOLE_MAJOR, 8);
 
 #pragma mark - Exit hook
 
