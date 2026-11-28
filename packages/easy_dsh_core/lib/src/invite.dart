@@ -22,13 +22,6 @@ final class Invite {
   /// Creates an invite.
   const Invite({required this.address, this.label});
 
-  /// The `tc…` address the server printed. Secret.
-  final String address;
-
-  /// A name the offer carried, when the QR or paste was a richer payload.
-  /// The official panel encodes the bare address, so this is usually null.
-  final String? label;
-
   /// Reads an invite out of [input]: a bare address, a QR payload that wraps
   /// one in JSON or an `easydsh://` link, or text that merely contains one.
   ///
@@ -47,6 +40,13 @@ final class Invite {
     }
     return Invite(address: candidate);
   }
+
+  /// The `tc…` address the server printed. Secret.
+  final String address;
+
+  /// A name the offer carried, when the QR or paste was a richer payload.
+  /// The official panel encodes the bare address, so this is usually null.
+  final String? label;
 
   /// Like [Invite.parse], but returns null instead of throwing.
   static Invite? tryParse(String input) {

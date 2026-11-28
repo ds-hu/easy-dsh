@@ -166,8 +166,11 @@ final class ServerBook {
     if (rawServers != null && rawServers is! List<Object?>) {
       throw const FormatException('"servers" must be a list');
     }
+    final rawEntries = rawServers is List<Object?>
+        ? rawServers
+        : const <Object?>[];
     final servers = <SavedServer>[];
-    for (final entry in rawServers ?? const <Object?>[]) {
+    for (final entry in rawEntries) {
       try {
         servers.add(SavedServer.fromJson(entry));
       } on FormatException {

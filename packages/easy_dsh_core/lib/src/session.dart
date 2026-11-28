@@ -134,14 +134,14 @@ final class TunnelSession implements SessionDriver {
   /// Creates a session for [server].
   TunnelSession({
     required this.server,
-    required TunnelClientFactory clientFactory,
+    required this._clientFactory,
     this.connectTimeout = const Duration(seconds: 30),
     this.probeTimeout = const Duration(seconds: 10),
     this.fastProbeInterval = const Duration(seconds: 1),
     this.slowProbeInterval = const Duration(seconds: 5),
     this.relayPingInterval = const Duration(seconds: 5),
     this.probeFailureLimit = 3,
-  }) : _clientFactory = clientFactory;
+  });
 
   /// The server this session dials.
   final SavedServer server;

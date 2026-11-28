@@ -173,7 +173,7 @@ final class _ScanOverlayPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final side = size.shortestSide.clamp(0.0, 420.0) * 0.68;
+    final side = size.shortestSide.clamp(0.0, 420.0).toDouble() * 0.68;
     final rect = Rect.fromCenter(
       center: size.center(Offset.zero),
       width: side,

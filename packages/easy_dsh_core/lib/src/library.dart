@@ -33,12 +33,11 @@ typedef IdGenerator = String Function();
 final class ServerLibrary {
   /// Creates a library over [store].
   ServerLibrary({
-    required BookStore store,
+    required this._store,
     KeyPairGenerator? generator,
     IdGenerator? idGenerator,
     DateTime Function()? clock,
-  }) : _store = store,
-       _generator = generator ?? _generateIdentity,
+  }) : _generator = generator ?? _generateIdentity,
        _idGenerator = idGenerator ?? _randomId,
        _clock = clock ?? DateTime.now;
 
@@ -58,8 +57,7 @@ final class ServerLibrary {
   Future<ServerBook> load() async {
     final raw = await _store.read();
     if (raw == null || raw.trim().isEmpty) {
-      _book = ServerBook.empty;
-      return _book;
+      return _book = ServerBook.empty;
     }
     final Object? json;
     try {
@@ -78,7 +76,7 @@ final class ServerLibrary {
   }
 
   /// Adds a server with a fresh client identity. The address must already
-  /// have been read by [Invite.parse].
+  /// have been read by `Invite.parse`.
   Future<SavedServer> addServer({
     required String address,
     required String label,

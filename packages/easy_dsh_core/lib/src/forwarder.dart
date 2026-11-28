@@ -33,6 +33,9 @@ final class LocalForwarder {
   final Set<Completer<void>> _idle = {};
 
   ServerSocket? _listener;
+
+  // Cancelled by stop(), which the lint cannot see from here.
+  // ignore: cancel_subscriptions
   StreamSubscription<Socket>? _accepting;
   int? _port;
   int _connections = 0;

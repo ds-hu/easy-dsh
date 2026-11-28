@@ -43,7 +43,7 @@ void main() {
     });
 
     test('leaves short strings alone', () {
-      expect(shorten('tc1234567890', head: 8, tail: 6), 'tc1234567890');
+      expect(shorten('tc1234567890'), 'tc1234567890');
     });
   });
 }

@@ -82,7 +82,7 @@ final class _WaitingTracePainter extends CustomPainter {
       line.color = Color.lerp(start, dash, t)!;
       canvas.drawLine(
         Offset(x, y),
-        Offset((x + dashLength).clamp(0, size.width), y),
+        Offset((x + dashLength).clamp(0.0, size.width).toDouble(), y),
         line,
       );
       x += dashLength + gap;

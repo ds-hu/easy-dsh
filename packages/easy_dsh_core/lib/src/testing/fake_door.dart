@@ -24,7 +24,7 @@ final class FakeDoor {
   /// Starts a door on [server]'s virtual port 13080.
   static Future<FakeDoor> start(TailcatServer server) async {
     final listener = await server.listen(port: 13080);
-    final http = await HttpServer.listenOn(listener);
+    final http = HttpServer.listenOn(listener);
     final door = FakeDoor._(http);
     http.listen(door._handle);
     return door;
@@ -32,7 +32,11 @@ final class FakeDoor {
 
   /// The cookie name the door mints, in the spirit of the Harness session.
   static const String cookieName = 'dsh_smoke';
+
+  /// The value every minted cookie carries.
   static const String cookieValue = 'minted-by-the-door';
+
+  /// The page title the door returns, which the tests look for.
   static const String pageTitle = 'Easy DSH E2E';
 
   final HttpServer _http;

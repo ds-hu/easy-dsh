@@ -299,7 +299,7 @@ final class _TracePainter extends CustomPainter {
       ..strokeWidth = state == TraceState.direct ? 1.6 : 1.4
       ..strokeCap = StrokeCap.round;
 
-    final drawn = left + (right - left) * progress.clamp(0.0, 1.0);
+    final drawn = left + (right - left) * progress.clamp(0.0, 1.0).toDouble();
     canvas.save();
     canvas.clipRect(Rect.fromLTRB(0, 0, drawn, size.height));
     if (dashed) {
@@ -328,7 +328,7 @@ final class _TracePainter extends CustomPainter {
     canvas.restore();
 
     // The ends are part of the wire, but only once it has started to draw.
-    final endAlpha = (progress * 1.6).clamp(0.0, 1.0);
+    final endAlpha = (progress * 1.6).clamp(0.0, 1.0).toDouble();
     if (endAlpha > 0.02) {
       final dot = Paint()..color = color.withValues(alpha: endAlpha);
       canvas.drawCircle(Offset(left, y), 3, dot);

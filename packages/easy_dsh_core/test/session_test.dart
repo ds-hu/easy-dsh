@@ -11,7 +11,8 @@ import 'package:test/test.dart';
 import 'support/fake_tunnel.dart';
 
 const String _address = 'tc4f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3';
-const String _privateKey = 'privkey:${'0' * 64}';
+const String _privateKey =
+    'privkey:0000000000000000000000000000000000000000000000000000000000000000';
 
 SavedServer _server({int forwardedPort = 0}) => SavedServer(
   id: 's1',
@@ -132,10 +133,7 @@ void main() {
     );
     final session = _session(client);
     await session.start();
-    await _until(
-      () => session.status.failure == SessionFailure.networkFailed,
-      timeout: const Duration(seconds: 5),
-    );
+    await _until(() => session.status.failure == SessionFailure.networkFailed);
     expect(session.status.phase, SessionPhase.failed);
     expect(session.status.detail, contains('relay dropped'));
     expect(client.closed, isTrue);

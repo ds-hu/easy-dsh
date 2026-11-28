@@ -31,7 +31,7 @@ enum SessionFailure {
   unknown,
 }
 
-/// Thrown by a [TunnelClient] factory when it can already tell why the
+/// Thrown by a `TunnelClient` factory when it can already tell why the
 /// connection cannot be attempted.
 final class TunnelOpenException implements Exception {
   /// Creates the exception.
