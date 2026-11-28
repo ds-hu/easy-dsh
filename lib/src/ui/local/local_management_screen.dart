@@ -698,7 +698,7 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
   static String _distroValue(LocalController controller) {
     final label =
         controller.probe?.distroLabel ??
-        controller.versions.distro ??
+        controller.versions.rootfs ??
         (controller.config.distroId.isEmpty ||
                 controller.config.distroId == 'host'
             ? null

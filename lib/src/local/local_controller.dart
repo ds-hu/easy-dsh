@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/foundation.dart';
 
-import 'network.dart';
 import 'runtime.dart';
 
 /// Reads one metadata document (the npm registry, a release index).

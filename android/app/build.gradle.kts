@@ -101,7 +101,7 @@ val fetchProot = tasks.register<Exec>("fetchProot") {
         if (missing.isNotEmpty()) {
             throw GradleException(
                 "PRoot runtime libraries are missing after tool/fetch_proot.sh: " +
-                    missing.joinToString()),
+                    missing.joinToString(),
             )
         }
     }

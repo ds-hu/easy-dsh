@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Thrown when a small metadata document cannot be read.
 final class TextFetchException implements Exception {

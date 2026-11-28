@@ -234,7 +234,7 @@ final class AppModel extends ChangeNotifier {
     if (existing != null) return existing;
     final runtime = await _resolveRuntime();
     if (runtime == null) {
-      throw const UnsupportedError('no local runtime on this build');
+      throw UnsupportedError('no local runtime on this build');
     }
     final config = LocalEnvironmentConfig(
       runtime: runtime.kind,

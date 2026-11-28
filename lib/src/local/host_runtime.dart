@@ -436,7 +436,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     final fallbackOrigin = Uri.parse('http://127.0.0.1:$boundPort');
     final stopwatch = Stopwatch()..start();
     var healthy = false;
-    String? problem = 'dsh web did not print its URL';
+    var problem = 'dsh web did not print its URL';
     while (stopwatch.elapsed < const Duration(seconds: _startTimeoutSeconds)) {
       final exitCode = _serverExitCode;
       if (exitCode != null) {

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: MIT
 
+import 'dart:ui' show Color;
+
 import '../../../l10n/generated/app_localizations.dart';
 import '../../local/runtime.dart';
 import '../../theme/tokens.dart';

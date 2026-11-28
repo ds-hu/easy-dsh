@@ -104,7 +104,7 @@ final class IshNative {
   Future<void> dispose() async {
     if (!_listening) return;
     _listening = false;
-    await _channel.setMethodCallHandler(null);
+    _channel.setMethodCallHandler(null);
     await _events.close();
   }
 

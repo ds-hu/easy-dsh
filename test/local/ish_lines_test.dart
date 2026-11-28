@@ -43,12 +43,9 @@ void main() {
 
     test('strips a trailing carriage return but keeps empty lines', () {
       final buffer = IshLineBuffer();
-      expect(buffer.add(_bytes('first\r\n\r\nthird\r')), <String>[
-        'first',
-        '',
-        'third',
-      ]);
-      expect(buffer.flush(), isEmpty);
+      // A bare trailing CR is not a line ending; the line arrives with flush.
+      expect(buffer.add(_bytes('first\r\n\r\nthird\r')), <String>['first', '']);
+      expect(buffer.flush(), <String>['third']);
     });
 
     test('decodes malformed bytes instead of throwing', () {
