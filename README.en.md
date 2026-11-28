@@ -41,6 +41,9 @@ The theme follows the system; here is the empty book in light mode:
 | Windows 10+ | in app (WebView2) | — | yes |
 | Linux | system browser (tunnel in app) | — | yes |
 
+Android ships one APK per ABI: `arm64` for almost every phone, `armv7` for
+older devices, `x86_64` for emulators.
+
 Linux has no embeddable WebView in the Flutter ecosystem, so the tunnel stays in the app and the page opens in the default browser. Details and build requirements are in [docs/platforms.md](docs/platforms.md).
 
 ## From source

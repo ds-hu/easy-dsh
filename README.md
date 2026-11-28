@@ -41,6 +41,8 @@ Easy DSH 是一个**非官方**客户端，与 DeepSeek 没有隶属或背书关
 | Windows 10+ | 应用内（WebView2） | — | 是 |
 | Linux | 系统浏览器（隧道在应用内） | — | 是 |
 
+Android 安装包按 ABI 分成三个：绝大多数手机用 `arm64`，老设备用 `armv7`，模拟器用 `x86_64`。
+
 Linux 上没有可嵌入的 WebView，所以隧道留在应用里，页面交给默认浏览器打开。细节和构建要求见 [docs/platforms.md](docs/platforms.md)。
 
 ## 从源码跑

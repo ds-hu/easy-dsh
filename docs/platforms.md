@@ -8,6 +8,13 @@ What each build can do, why, and what it needs installed.
 - The harness opens in an in-app WebView (`flutter_inappwebview`).
 - Camera scanning uses `mobile_scanner`; the `CAMERA` permission is requested
   at scan time, and a denied permission is explained rather than crashing.
+- The harness page is plain HTTP on the device's loopback, which Android
+  blocks by default since 9. `res/xml/network_security_config.xml` re-permits
+  cleartext for `127.0.0.1` and `localhost` only; the manifest points at it.
+  Without it WebView fails with `net::ERR_CLEARTEXT_NOT_PERMITTED`.
+- Release APKs are split per ABI (`arm64`, `armv7`, `x86_64`), because the
+  native tunnel library is large and every ABI would otherwise carry all
+  copies. Use `arm64` for phones, `x86_64` for emulators.
 - Release builds in CI are signed with the debug key. A store build needs its
   own signing config in `android/app/build.gradle.kts`.
 - The Android Gradle Plugin is pinned to 8.13 (settings.gradle.kts) because

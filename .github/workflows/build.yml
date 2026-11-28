@@ -110,13 +110,23 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter gen-l10n
-      - run: flutter build apk --release
+      # The native tunnel is a large per-ABI library, so ship one APK per ABI
+      # instead of a fat package that carries all of them.
+      - run: flutter build apk --release --split-per-abi
       - name: Package
-        run: cp build/app/outputs/flutter-apk/app-release.apk easy-dsh-android.apk
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+            dist/easy-dsh-android-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
+            dist/easy-dsh-android-armv7.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk \
+            dist/easy-dsh-android-x86_64.apk
+          ls -l dist
       - uses: actions/upload-artifact@v4
         with:
           name: easy-dsh-android
-          path: easy-dsh-android.apk
+          path: dist/*.apk
           if-no-files-found: error
 
   ios:

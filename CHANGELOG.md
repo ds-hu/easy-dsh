@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+- Fix: on Android the embedded Harness page was refused with
+  `net::ERR_CLEARTEXT_NOT_PERMITTED`, because Android blocks plain HTTP by
+  default. The app now allows cleartext for `127.0.0.1` and `localhost` only,
+  which is where the tunnel serves the page.
+- The Android release is split per ABI (arm64, armv7, x86_64) instead of one
+  fat APK carrying every copy of the native tunnel library.
+
 ## 0.1.0
 
 The first release: a DeepSeek Harness client for phones, tablets and desktops.
