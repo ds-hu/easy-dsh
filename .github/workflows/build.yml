@@ -113,10 +113,12 @@ jobs:
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: flutter build apk --release
+      - name: Package
+        run: cp build/app/outputs/flutter-apk/app-release.apk easy-dsh-android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: easy-dsh-android
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: easy-dsh-android.apk
           if-no-files-found: error
 
   ios:
