@@ -67,12 +67,16 @@ jobs:
         run: |
           cd packages/easy_dsh_core
           EASY_DSH_TEST_RELAY='${{ steps.relay.outputs.path }}' dart test -t native
-      - name: App integration tests (real tunnel)
+      # Each file runs in its own tool invocation: launching a second desktop
+      # app from the same `flutter test` run races the debug connection.
+      - name: App shell integration
         env:
           EASY_DSH_TEST_RELAY: ${{ steps.relay.outputs.path }}
-        run: |
-          xvfb-run -a flutter test integration_test/app_test.dart \
-            integration_test/tunnel_test.dart -d linux
+        run: xvfb-run -a flutter test integration_test/app_test.dart -d linux
+      - name: Tunnel integration (real libtailcat)
+        env:
+          EASY_DSH_TEST_RELAY: ${{ steps.relay.outputs.path }}
+        run: xvfb-run -a flutter test integration_test/tunnel_test.dart -d linux
 
   macos:
     name: macos tunnel and WebView
@@ -106,8 +110,16 @@ jobs:
         run: |
           cd packages/easy_dsh_core
           EASY_DSH_TEST_RELAY='${{ steps.relay.outputs.path }}' dart test -t native
-      - name: App integration tests (real tunnel and embedded WebView)
+      # One tool invocation per file, for the same reason as on Linux.
+      - name: App shell integration
         env:
           EASY_DSH_TEST_RELAY: ${{ steps.relay.outputs.path }}
-        run: |
-          flutter test integration_test -d macos
+        run: flutter test integration_test/app_test.dart -d macos
+      - name: Tunnel integration (real libtailcat)
+        env:
+          EASY_DSH_TEST_RELAY: ${{ steps.relay.outputs.path }}
+        run: flutter test integration_test/tunnel_test.dart -d macos
+      - name: Embedded WebView integration
+        env:
+          EASY_DSH_TEST_RELAY: ${{ steps.relay.outputs.path }}
+        run: flutter test integration_test/webview_test.dart -d macos
