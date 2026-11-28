@@ -1,0 +1,50 @@
+# End-to-end tests
+
+Two layers, both hermetic: no public relay, no real Harness, no test account.
+
+## What they prove
+
+- `packages/easy_dsh_core/test/e2e/tunnel_e2e_test.dart`: the native client
+  dials a server over a locally built DERP relay; the forwarder binds a loopback
+  port; a door that behaves like the Harness one mints a cookie, serves a page,
+  answers JSON and echoes a WebSocket — all through the real splice.
+- `integration_test/tunnel_test.dart`: the same thing driven through the UI
+  (paste the address, add, confirm the key, connect), then an `HttpClient`
+  fetches the door's page through the port the app bound.
+- `integration_test/webview_test.dart` (macOS): the embedded WebView really
+  asks the door for the page, which is checked by the door's own request count.
+- `integration_test/app_test.dart`: the app launches with the real native
+  library and refuses a malformed address without crashing.
+
+## The relay
+
+The relay has to speak to the native library that is actually installed, so
+`packages/easy_dsh_core/tool/testrelay/build.dart` reads the pin out of the
+installed libtailcat (`native/UPSTREAM`), clones that tailcat commit, and
+compiles the relay from this repository's `main.go` into that checkout with
+`go build -overlay`. Nothing is written into the checkout.
+
+```sh
+cd packages/easy_dsh_core
+dart pub get
+RELAY=$(dart run tool/testrelay/build.dart)   # needs go and network
+EASY_DSH_TEST_RELAY=$RELAY dart test -t native
+```
+
+`EASY_DSH_TEST_RELAY` is how the tests find the binary. Without it they skip
+with a message and the rest of the suite still runs.
+
+## The app tests
+
+They need a display, so Linux runs under Xvfb and macOS uses its own window
+server:
+
+```sh
+RELAY=$(cd packages/easy_dsh_core && dart run tool/testrelay/build.dart)
+EASY_DSH_TEST_RELAY=$RELAY xvfb-run -a flutter test integration_test -d linux
+EASY_DSH_TEST_RELAY=$RELAY flutter test integration_test -d macos
+```
+
+CI wiring: `.github/workflows/e2e.yml`. The relay build caches its checkout and
+binary under `packages/easy_dsh_core/.dart_tool/e2e/`, so a local rerun is
+fast; delete that directory to force a rebuild.

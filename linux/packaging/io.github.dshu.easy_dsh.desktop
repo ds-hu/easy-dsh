@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Easy DSH
+Comment=Unofficial client for DeepSeek Harness over a tailcat tunnel
+Exec=easy_dsh
+Icon=io.github.dshu.easy_dsh
+Terminal=false
+Categories=Development;Network;
+StartupWMClass=io.github.dshu.easy_dsh

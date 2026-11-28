@@ -1,0 +1,4 @@
+tags:
+  # Needs the native library and a locally built DERP relay.
+  native:
+    timeout: 3m

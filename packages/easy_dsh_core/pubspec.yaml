@@ -1,0 +1,18 @@
+name: easy_dsh_core
+description: >-
+  The tunnel session, the loopback forwarder and the persisted server book
+  behind Easy DSH. Pure Dart, no Flutter: it runs under `dart test`, so the
+  forwarding path can be tested against a real tunnel.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  # Adds a native code asset (a Go build of Tailcat); see its README.
+  libtailcat: ^1.0.2
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

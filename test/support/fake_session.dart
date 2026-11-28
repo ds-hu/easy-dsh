@@ -1,0 +1,121 @@
+// Copyright (c) 2026 the Easy DSH authors.
+// SPDX-License-Identifier: MIT
+
+import 'dart:async';
+
+import 'package:easy_dsh_core/easy_dsh_core.dart';
+
+/// A [SessionDriver] the test drives by hand. Nothing here touches the
+/// network or the native tunnel.
+final class FakeSession implements SessionDriver {
+  FakeSession();
+
+  final StreamController<SessionStatus> _statuses =
+      StreamController<SessionStatus>.broadcast(sync: true);
+  final StreamController<TunnelPath> _paths =
+      StreamController<TunnelPath>.broadcast(sync: true);
+  final StreamController<Duration> _relay =
+      StreamController<Duration>.broadcast(sync: true);
+
+  SessionStatus _status = const SessionStatus(phase: SessionPhase.idle);
+
+  /// Whether [start] ran.
+  bool started = false;
+
+  /// Whether [stop] ran.
+  bool stopped = false;
+
+  @override
+  Stream<SessionStatus> get statuses => _statuses.stream;
+
+  @override
+  SessionStatus get status => _status;
+
+  @override
+  Stream<TunnelPath> get paths => _paths.stream;
+
+  @override
+  Stream<Duration> get relayPings => _relay.stream;
+
+  @override
+  Future<void> start() async {
+    started = true;
+    _emit(const SessionStatus(phase: SessionPhase.connecting));
+  }
+
+  @override
+  Future<void> stop() async {
+    stopped = true;
+    _emit(const SessionStatus(phase: SessionPhase.stopping));
+    _emit(const SessionStatus(phase: SessionPhase.idle));
+    await _statuses.close();
+    await _paths.close();
+    await _relay.close();
+  }
+
+  /// Reports a tunnel that came up.
+  void becomeOnline({int localPort = 18080}) {
+    _emit(SessionStatus(phase: SessionPhase.online, localPort: localPort));
+  }
+
+  /// Reports one probe.
+  void reportPath({
+    bool direct = true,
+    Duration latency = const Duration(milliseconds: 12),
+  }) {
+    _paths.add(
+      TunnelPath(
+        latency: latency,
+        direct: direct,
+        endpoint: direct ? '203.0.113.7:41641' : null,
+        relayCode: direct ? null : 'hkg',
+        relayRegionId: direct ? 0 : 1,
+      ),
+    );
+  }
+
+  /// Reports a relay round trip.
+  void reportRelayPing(Duration latency) => _relay.add(latency);
+
+  /// Reports a failure.
+  void fail(SessionFailure failure, {String? detail}) {
+    _emit(
+      SessionStatus(
+        phase: SessionPhase.failed,
+        failure: failure,
+        detail: detail,
+        bytesUp: 2048,
+        bytesDown: 4096,
+        activeConnections: 1,
+      ),
+    );
+  }
+
+  void _emit(SessionStatus status) {
+    _status = status;
+    if (!_statuses.isClosed) _statuses.add(status);
+  }
+}
+
+/// Hands out [FakeSession]s and keeps them for the test to drive.
+final class FakeTunnel {
+  /// Creates a tunnel factory.
+  FakeTunnel();
+
+  /// Every session the app asked for, in order.
+  final List<FakeSession> sessions = <FakeSession>[];
+
+  /// The servers the app dialled.
+  final List<SavedServer> servers = <SavedServer>[];
+
+  /// The most recent session.
+  FakeSession get last => sessions.last;
+
+  /// The session factory to hand to `AppModel`.
+  SessionDriver call(SavedServer server) {
+    servers.add(server);
+    final session = FakeSession();
+    sessions.add(session);
+    return session;
+  }
+}

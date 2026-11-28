@@ -1,0 +1,48 @@
+# Notices
+
+Easy DSH is MIT licensed. It is an unofficial client for DeepSeek Harness: it
+is not affiliated with, endorsed by, or supported by DeepSeek.
+
+## The mark and the app icon
+
+The whale mark and the app icon are taken from DeepSeek Harness's desktop app
+icon (`apps/desktop/resources/icon.png`, `icon-macos.png`) and the whale path in
+`icon.svg`, used under the MIT license:
+
+    MIT License
+
+    Copyright (c) 2026 DeepSeek
+
+The master image every platform icon is generated from is
+`tool/icons/icon-master.png`; `python3 tool/generate_icons.py` derives the
+Android, iOS, macOS, Windows and Linux icons from it, and
+`assets/brand/whale.svg` is the same whale tinted by the app's theme.
+
+DeepSeek Harness: https://github.com/deepseek-ai/deepseek-harness
+
+## The tunnel
+
+The tunnel is Tailcat, reached through libtailcat's Dart bindings. Both are
+BSD 3-Clause:
+
+    BSD 3-Clause License
+
+    Copyright (c) 2026, Velzosoft and the libtailcat Dart package authors
+    All rights reserved.
+
+libtailcat: https://github.com/cuplivo/libtailcat
+Tailcat: https://github.com/tailscale/tailcat
+
+libtailcat also ships a small DERP/STUN relay tool that the end-to-end tests
+build locally (`tool/testrelay/`). The copy is BSD 3-Clause and keeps its
+header and license file (`LICENSE.libtailcat`).
+
+## Typefaces
+
+IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1, are bundled in
+`assets/fonts/` with their license files (`OFL-PlexSans.txt`,
+`OFL-PlexMono.txt`).
+
+    Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+
+IBM Plex: https://github.com/IBM/plex

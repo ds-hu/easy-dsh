@@ -1,0 +1,145 @@
+name: build
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.6
+
+jobs:
+  linux:
+    name: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Install the Linux desktop toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev libblkid-dev liblzma-dev
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: flutter build linux --release
+      - name: Package
+        run: |
+          cd build/linux/x64/release
+          tar -czf "$GITHUB_WORKSPACE/easy-dsh-linux-x64.tar.gz" bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easy-dsh-linux-x64
+          path: easy-dsh-linux-x64.tar.gz
+          if-no-files-found: error
+
+  windows:
+    name: windows
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: flutter build windows --release
+      - name: Package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath easy-dsh-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easy-dsh-windows-x64
+          path: easy-dsh-windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    name: macos
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - name: Build (unsigned)
+        run: flutter build macos --release
+      - name: Package
+        run: |
+          cd build/macos/Build/Products/Release
+          ditto -c -k --sequesterRsrc --keepParent ./*.app "$GITHUB_WORKSPACE/easy-dsh-macos.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easy-dsh-macos
+          path: easy-dsh-macos.zip
+          if-no-files-found: error
+
+  android:
+    name: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easy-dsh-android
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  ios:
+    name: ios
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - name: Build (unsigned)
+        run: flutter build ios --release --no-codesign
+      - name: Package
+        run: |
+          cd build/ios/iphoneos
+          ditto -c -k --sequesterRsrc --keepParent Runner.app "$GITHUB_WORKSPACE/easy-dsh-ios-unsigned.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easy-dsh-ios-unsigned
+          path: easy-dsh-ios-unsigned.zip
+          if-no-files-found: error

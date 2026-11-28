@@ -1,0 +1,113 @@
+name: e2e
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - lib/**
+      - packages/**
+      - integration_test/**
+      - test/**
+      - .github/workflows/e2e.yml
+  pull_request:
+    paths:
+      - lib/**
+      - packages/**
+      - integration_test/**
+      - test/**
+      - .github/workflows/e2e.yml
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.6
+
+jobs:
+  linux:
+    name: linux tunnel
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Install the Linux desktop toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev libblkid-dev \
+            liblzma-dev xvfb
+      - name: Resolve packages
+        run: |
+          flutter pub get
+          cd packages/easy_dsh_core && dart pub get
+      - name: Generate localizations
+        run: flutter gen-l10n
+      - name: Build the local DERP relay
+        id: relay
+        run: |
+          cd packages/easy_dsh_core
+          RELAY=$(dart run tool/testrelay/build.dart)
+          echo "path=$RELAY" >> "$GITHUB_OUTPUT"
+          test -x "$RELAY"
+      - name: Core tunnel end-to-end
+        run: |
+          cd packages/easy_dsh_core
+          EASY_DSH_TEST_RELAY='${{ steps.relay.outputs.path }}' dart test -t native
+      - name: App integration tests (real tunnel)
+        env:
+          EASY_DSH_TEST_RELAY: ${{ steps.relay.outputs.path }}
+        run: |
+          xvfb-run -a flutter test integration_test/app_test.dart \
+            integration_test/tunnel_test.dart -d linux
+
+  macos:
+    name: macos tunnel and WebView
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Resolve packages
+        run: |
+          flutter pub get
+          cd packages/easy_dsh_core && dart pub get
+      - name: Generate localizations
+        run: flutter gen-l10n
+      - name: Build the local DERP relay
+        id: relay
+        run: |
+          cd packages/easy_dsh_core
+          RELAY=$(dart run tool/testrelay/build.dart)
+          echo "path=$RELAY" >> "$GITHUB_OUTPUT"
+          test -x "$RELAY"
+      - name: Core tunnel end-to-end
+        run: |
+          cd packages/easy_dsh_core
+          EASY_DSH_TEST_RELAY='${{ steps.relay.outputs.path }}' dart test -t native
+      - name: App integration tests (real tunnel and embedded WebView)
+        env:
+          EASY_DSH_TEST_RELAY: ${{ steps.relay.outputs.path }}
+        run: |
+          flutter test integration_test -d macos

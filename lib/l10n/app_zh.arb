@@ -1,0 +1,195 @@
+{
+  "@@locale": "zh",
+  "appName": "Easy DSH",
+  "appTagline": "你自己的 DeepSeek Harness，一条私密通道就到。",
+  "serversTitle": "服务器",
+  "serversSubtitle": "选一台 Harness，打开它的通道。",
+  "addServer": "添加服务器",
+  "emptyTitle": "还没有服务器",
+  "emptyBody": "在 DeepSeek Harness 打开「远程访问」面板，然后粘贴地址或扫描二维码。",
+  "statusIdle": "未连接",
+  "statusConnecting": "正在连接",
+  "statusOnline": "已连接",
+  "statusStopping": "正在断开",
+  "statusFailed": "连接失败",
+  "pathDirect": "直连",
+  "pathRelayed": "中继",
+  "latencyDirect": "{latency} · 直连",
+  "@latencyDirect": {
+    "placeholders": {
+      "latency": {
+        "type": "String"
+      }
+    }
+  },
+  "latencyRelayed": "{latency} · 中继 {relay}",
+  "@latencyRelayed": {
+    "placeholders": {
+      "latency": {
+        "type": "String"
+      },
+      "relay": {
+        "type": "String"
+      }
+    }
+  },
+  "probing": "正在测速",
+  "neverMeasured": "尚未探测",
+  "connect": "连接",
+  "disconnect": "断开",
+  "openHarness": "打开界面",
+  "cancel": "取消",
+  "retry": "重试",
+  "delete": "删除",
+  "rename": "重命名",
+  "save": "保存",
+  "copy": "复制",
+  "copied": "已复制",
+  "paste": "粘贴",
+  "close": "关闭",
+  "details": "详情",
+  "more": "更多",
+  "sectionKey": "公钥",
+  "keyHelp": "如果服务器设置了白名单，请把这段公钥交给服务器主人。",
+  "copyKey": "复制公钥",
+  "sectionServer": "服务器",
+  "fieldAddress": "地址",
+  "fieldServerKey": "服务器公钥",
+  "fieldRelay": "中继",
+  "fieldPreshared": "预共享密钥",
+  "valuePresent": "有",
+  "valueAbsent": "无",
+  "sectionPorts": "端口",
+  "fieldTunnelPort": "隧道端口",
+  "fieldLocalPort": "本地端口",
+  "valueAutomatic": "自动",
+  "sectionTraffic": "流量",
+  "fieldSent": "上行",
+  "fieldReceived": "下行",
+  "fieldConnections": "活动连接",
+  "trafficEmpty": "暂无数据",
+  "sectionProbes": "探测",
+  "fieldLastProbe": "最近探测",
+  "fieldRelayPing": "中继延迟",
+  "probeEmpty": "等待第一次探测",
+  "notePorts": "「远程访问」面板默认把 18080 转发到 13080。",
+  "failureTitle": "通道没有建立",
+  "failureAddress": "这不是有效的 tailcat 地址，请重新扫描或粘贴。",
+  "failureKey": "保存的客户端密钥已损坏，请删除这个服务器后重新添加。",
+  "failurePort": "本地端口被占用了，请释放 18080 或换一个本地端口。",
+  "failureRelay": "中继没有及时响应，请检查网络后重试。",
+  "failureNetwork": "通道中断了，请检查网络后重试。",
+  "failureLibrary": "这个构建缺少隧道库。",
+  "failureCancelled": "连接已取消。",
+  "failureUnknown": "通道出错了，请重试或查看详情。",
+  "failureDetailLabel": "详情",
+  "addTitle": "添加服务器",
+  "addBody": "粘贴「远程访问」面板里的地址，或扫描它的二维码。",
+  "addHint": "tc…",
+  "fieldName": "名称",
+  "nameHint": "书房的 Mac",
+  "scanQr": "扫描二维码",
+  "pasteClipboard": "从剪贴板粘贴",
+  "importImage": "导入二维码图片",
+  "advanced": "高级",
+  "addAndConnect": "添加并连接",
+  "validating": "正在校验地址…",
+  "inviteEmpty": "请先粘贴或扫描地址。",
+  "inviteNoAddress": "没有在这段文字里找到 tailcat 地址。",
+  "inviteMalformed": "地址看起来不完整，请重试。",
+  "serverKeyRecognised": "已识别服务器公钥：{key}",
+  "@serverKeyRecognised": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "keyTitle": "这台设备的公钥",
+  "keyBody": "如果服务器有白名单，把它加进去再连接。这段公钥只保存在本机。",
+  "clipboardEmpty": "剪贴板是空的。",
+  "imageNoAddress": "图片里没有找到地址。",
+  "imageUnreadable": "无法读取这张图片。",
+  "scanTitle": "扫描地址",
+  "scanHint": "把二维码放进框内。",
+  "scanTorch": "手电筒",
+  "scanNoCamera": "这个平台没有相机扫码，请改用粘贴。",
+  "scanPermission": "扫码需要相机权限。",
+  "scanOpenSettings": "打开设置",
+  "browserLoading": "正在载入界面…",
+  "browserFailed": "页面没有加载出来。",
+  "browserOpenExternal": "在浏览器中打开",
+  "browserOpenFailed": "没能打开浏览器。",
+  "browserRefresh": "刷新",
+  "browserCopyUrl": "复制本地地址",
+  "externalTitle": "在浏览器中打开界面",
+  "externalBody": "Android、iOS、macOS 与 Windows 会把界面显示在应用内。Linux 上隧道在应用内运行，界面在系统浏览器中打开。",
+  "externalOpen": "打开",
+  "browserDisconnected": "通道已断开，请重新连接后再打开界面。",
+  "deleteTitle": "删除这个服务器？",
+  "deleteBody": "保存的公钥也会一起删除，服务器本身不受影响。",
+  "deleteConfirm": "删除",
+  "aboutTitle": "关于",
+  "aboutVersion": "版本 {version}",
+  "@aboutVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutBuiltOn": "隧道由 libtailcat 提供——Tailcat 的 Dart 绑定。",
+  "aboutDisclaimer": "Easy DSH 是非官方客户端，与 DeepSeek 没有隶属关系。",
+  "aboutLicenses": "开源许可",
+  "aboutProject": "项目主页",
+  "aboutDiagnostics": "隧道库",
+  "diagnosticsValue": "ABI {abi} · {go}",
+  "@diagnosticsValue": {
+    "placeholders": {
+      "abi": {
+        "type": "String"
+      },
+      "go": {
+        "type": "String"
+      }
+    }
+  },
+  "copyAddress": "复制地址",
+  "addressCopied": "地址已复制。",
+  "localAddress": "本地地址",
+  "notAvailable": "不可用",
+  "relayEmbedded": "内嵌",
+  "relayRegion": "区域 {id}",
+  "@relayRegion": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteServer": "删除服务器",
+  "renameTitle": "重命名服务器",
+  "storageErrorTitle": "无法读取已保存的服务器",
+  "storageErrorBody": "可以先清空列表继续使用，损坏的文件不会被覆盖。",
+  "resetStorage": "清空后继续",
+  "renameFieldLabel": "服务器名称",
+  "invalidPort": "端口无效（1–65535，0 表示自动）。",
+  "saveFailed": "服务器没有保存成功。",
+  "selectServerTitle": "选择一个服务器",
+  "selectServerBody": "它的通道、公钥和实时路径会显示在这里。",
+  "connectNow": "开始连接",
+  "later": "稍后",
+  "copyKeyShort": "复制公钥",
+  "traceThisDevice": "本机",
+  "traceHarness": "服务器",
+  "sectionConnection": "连接",
+  "probesOverTime": "最近 {count} 次探测",
+  "@probesOverTime": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "browserFailedBody": "检查通道后重试，也可以在浏览器里打开这个地址。"
+}

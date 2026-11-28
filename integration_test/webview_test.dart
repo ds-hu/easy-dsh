@@ -1,0 +1,66 @@
+// Copyright (c) 2026 the Easy DSH authors.
+// SPDX-License-Identifier: MIT
+
+import 'dart:io';
+
+import 'package:easy_dsh/app.dart';
+import 'package:easy_dsh/l10n/generated/app_localizations.dart';
+import 'package:easy_dsh_core/easy_dsh_core.dart';
+import 'package:easy_dsh_core/testing.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+
+import 'support/e2e.dart';
+
+/// The embedded WebView, on the platforms that have one: the harness page has
+/// to arrive through the tunnel and be requested from the app itself. Skips
+/// on Linux, where the tunnel is real but the page opens in the system
+/// browser, and when no local relay was provided.
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final l10n = lookupAppLocalizations(const Locale('en'));
+  final supported = Platform.isMacOS && testRelayPath != null;
+
+  testWidgets('the embedded WebView loads the harness through the tunnel', (
+    tester,
+  ) async {
+    final world = (await E2eWorld.start())!;
+    addTearDown(world.dispose);
+
+    await tester.pumpWidget(EasyDshApp(model: world.model));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    await tester.tap(find.widgetWithText(FilledButton, l10n.addServer));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, world.address);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.widgetWithText(FilledButton, l10n.addAndConnect));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, l10n.connectNow));
+    await tester.pump();
+
+    await pumpUntil(
+      (duration) => tester.pump(duration),
+      () => world.model.isOnline,
+      timeout: const Duration(minutes: 3),
+      reason: 'the tunnel did not come up',
+    );
+
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text(l10n.openHarness));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(InAppWebView), findsOneWidget);
+
+    await pumpUntil(
+      (duration) => tester.pump(duration),
+      () => world.door.requests >= 2,
+      timeout: const Duration(minutes: 1),
+      reason: 'the WebView never asked the door for the page',
+    );
+  }, skip: !supported);
+}

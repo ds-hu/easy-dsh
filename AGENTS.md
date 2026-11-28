@@ -1,0 +1,70 @@
+# Working on Easy DSH
+
+An unofficial Flutter client for DeepSeek Harness: scan or paste a `tc…`
+address, open a tailcat tunnel, show the live path, and render the Harness UI.
+Read [README.md](README.md) for the product view and
+[docs/platforms.md](docs/platforms.md) for per-platform facts.
+
+## Layout
+
+- `lib/` — the app: `src/state` (the one model), `src/ui` (screens and
+  widgets), `src/theme` (tokens and themes), `src/platform` (capability
+  switches and the link opener), `src/storage` (the book file).
+- `packages/easy_dsh_core/` — pure Dart, no Flutter: the saved-server model,
+  the tunnel session, the loopback forwarder, invite parsing, error
+  classification, plus `lib/testing.dart` (local relay and fake door).
+- `test/` — app unit and widget tests, with fakes in `test/support/`.
+- `integration_test/` — real tunnel and real WebView tests (need a local relay,
+  see [docs/e2e.md](docs/e2e.md)).
+- `tool/` — icon generation, the README screenshots, and (under
+  `packages/easy_dsh_core/tool`) the relay builder.
+
+## Rules for this repository
+
+- All analysis, tests, builds, e2e runs and screenshots happen in GitHub
+  Actions. Push and read the workflow result; do not run `flutter analyze`,
+  `flutter test`, `flutter build`, `dart analyze` or `dart test` locally.
+- Scaffolding is allowed locally: `flutter pub get`, `flutter gen-l10n`,
+  `dart format`, and asset/icon generation.
+- Keep generated localizations out of git (`lib/l10n/generated/`); CI generates
+  them before analyzing and testing.
+- Format before pushing: `dart format lib test integration_test tool
+  packages/easy_dsh_core`.
+- Never log a `tc…` address or a client private key. Addresses are
+  capabilities; the UI shows them shortened and copies them, it does not print
+  them.
+
+## Localization
+
+`lib/l10n/app_en.arb` is the template; `app_zh.arb` mirrors it. Add a key to
+both, run `flutter gen-l10n`, and use `AppLocalizations.of(context)`. Keys are
+compared by `test/l10n_test.dart`, including placeholders. No user-facing
+string is written inline in a widget.
+
+## Fonts and icons
+
+- IBM Plex Sans/Mono live in `assets/fonts/` with their OFL licences, and are
+  registered in `pubspec.yaml` as `PlexSans` and `PlexMono`. Text goes through
+  `DshType.sans`/`DshType.mono` so figures stay tabular and CJK falls back to a
+  platform face.
+- App icons are generated, never hand-edited: `python3 tool/generate_icons.py`
+  reads `tool/icons/icon-master.png` (the DeepSeek Harness mark, MIT, see
+  NOTICE) and writes every platform icon.
+
+## Design
+
+Dark first: a graphite desk (`#0B110F`), one teal accent spent only on what is
+live (`#3ED3B8`), amber for a relayed path, red for a broken one. Hairlines
+instead of shadows, nested radii, 4-pixel spacing. The signature element is the
+wire in `src/ui/trace/signal_trace.dart`: solid when direct, dashed with an
+amber relay when relayed, and the latency written on it. Keep motion to state
+transitions and one entrance; the only forever-running animations are the live
+dot and the relay probe marching, both of which mean something.
+
+## Testing notes
+
+- Live states animate forever on purpose, so `pumpAndSettle` never returns once
+  a session is online. Use `settle(tester)` from `test/support/harness.dart`
+  (a few explicit pumps) or `pumpUntil` from `integration_test/support/e2e.dart`.
+- The native tunnel is never exercised in unit tests: `FakeSession` drives the
+  model, and only the e2e tests load the native library.
