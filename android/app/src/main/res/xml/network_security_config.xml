@@ -6,8 +6,8 @@
      Android blocks cleartext by default since 9, so it is re-permitted here;
      without this the WebView fails with net::ERR_CLEARTEXT_NOT_PERMITTED for
      LAN origins. The app itself only sends HTTP to origins the user added,
-     and the direct form's help text recommends TLS (`--tls-cert` or a reverse
-     proxy) for anything beyond a trusted network. -->
+     and the direct form's help text recommends a TLS certificate or a reverse
+     proxy for anything beyond a trusted network. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>
