@@ -63,6 +63,11 @@
 #define ISH_INTERNAL 1
 #endif
 
+// iSH's C headers use C11 `static_assert`, which assert.h defines as the
+// `_Static_assert` keyword when compiling as Objective-C (Xcode does not
+// include assert.h for us, and C17 has no static_assert keyword).
+#include <assert.h>
+
 #include "ish/misc.h"
 #include "ish/debug.h"
 #include "ish/kernel/init.h"
