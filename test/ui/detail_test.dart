@@ -118,7 +118,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('i/o timeout'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, l10n.retry));
+    final retry = find.widgetWithText(FilledButton, l10n.retry);
+    await tester.ensureVisible(retry);
+    await tester.pump();
+    await tester.tap(retry);
+    await tester.pump();
+    expect(
+      harness.model.phase,
+      isNot(SessionPhase.failed),
+      reason: 'the tap must start a retry',
+    );
     await settle(tester);
     expect(harness.tunnel.sessions, hasLength(2));
   });
