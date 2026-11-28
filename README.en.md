@@ -27,6 +27,10 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 
 ![Adding a server: the device key](docs/screenshots/add-server.png)
 
+The theme follows the system; here is the empty book in light mode:
+
+![Light theme: the empty book](docs/screenshots/empty-light.png)
+
 ## Platforms
 
 | Platform | Harness UI | Camera scan | QR image import |

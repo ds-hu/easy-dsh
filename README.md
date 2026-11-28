@@ -27,6 +27,10 @@ Easy DSH 是一个**非官方**客户端，与 DeepSeek 没有隶属或背书关
 
 ![添加服务器：出示本机公钥](docs/screenshots/add-server.png)
 
+默认跟随系统的深色与浅色主题，下面是浅色下的空状态：
+
+![浅色主题：空状态](docs/screenshots/empty-light.png)
+
 ## 平台
 
 | 平台 | Harness 界面 | 扫码 | 从图片导入二维码 |
