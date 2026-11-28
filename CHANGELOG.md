@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- The embedded Harness view now closes with an ✕ instead of a back arrow: the
+  button leaves the page, it does not go back in the page's history.
+
 ## 0.1.1
 
 - Fix: on Android the embedded Harness page was refused with

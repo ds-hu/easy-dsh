@@ -1,7 +1,7 @@
 name: easy_dsh
 description: "Easy DSH — a client for a DeepSeek Harness host that is reachable through a tailcat tunnel."
 publish_to: 'none'
-version: 0.1.1+2
+version: 0.1.2+3
 
 environment:
   sdk: ^3.13.0

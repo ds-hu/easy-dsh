@@ -324,8 +324,8 @@ final class _BrowserBar extends StatelessWidget {
     return TopBar(
       leading: IconButton(
         onPressed: onBack,
-        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        icon: const Icon(Icons.arrow_back_rounded, size: 22),
+        tooltip: l10n.close,
+        icon: const Icon(Icons.close_rounded, size: 22),
       ),
       title: server.label,
       subtitle: live
