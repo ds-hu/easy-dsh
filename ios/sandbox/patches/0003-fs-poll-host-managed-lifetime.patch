@@ -1,0 +1,17 @@
+--- a/fs/poll.c
++++ b/fs/poll.c
+@@ -408,7 +408,13 @@
+             //   - pid 1 (init): legitimately idles, killing halts the system
+             //   - processes with a controlling TTY: interactive shells idle
+             //     waiting for user input and must not be killed
+-            if (current->pid != 1 && current->group->tty == NULL) {
++            //   - process groups with a host-assigned fs_context: Easy DSH
++            //     stamps every command it starts through the bridge, so a
++            //     long-running host service such as `dsh web` (idle event
++            //     loop waiting for a browser) is not treated as a hang and
++            //     killed after 60 seconds. fs_context is opaque to iSH.
++            if (current->pid != 1 && current->group->tty == NULL &&
++                    current->group->fs_context == 0) {
+                 struct timespec _now;
+                 clock_gettime(CLOCK_MONOTONIC, &_now);
+                 uint64_t now_ns = (uint64_t)_now.tv_sec * 1000000000ULL + _now.tv_nsec;

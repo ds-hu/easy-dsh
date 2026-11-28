@@ -1,0 +1,142 @@
+Easy DSH iOS sandbox: third-party notices and source pin
+=========================================================
+
+This repository's own source code is MIT (see /LICENSE and /NOTICE).
+The iOS app built from this repository is different: when the iSH sandbox is
+linked in (the default for iOS builds), the Runner binary is a combined work
+that includes GPLv3 software and is distributed under the GNU General Public
+License version 3. The MIT licence continues to apply to Easy DSH's own files
+where they are used on their own; it does not replace the GPLv3 obligations of
+the combined iOS application.
+
+The full licence texts shipped with this directory are:
+
+  LICENSE-GPL-3.0          GNU General Public License version 3
+  LICENSE-IOS-EXCEPTION    the additional iSH App Store exception (verbatim
+                           from the iSH source tree, see below)
+
+----------------------------------------------------------------------------
+1. iSH (GPLv3 with the iOS App Store exception)
+----------------------------------------------------------------------------
+
+Easy DSH's iOS local Harness runs in-process inside iSH, a Linux user-mode
+emulator. The app links these static libraries built from it:
+
+  libish.a        iSH kernel (processes, memory, syscalls, fakefs plumbing)
+  libish_emu.a    the asbestos CPU emulator (threaded interpreter, no JIT)
+  libfakefs.a     the SQLite-metadata virtual filesystem
+
+Pinned source, fetched and built at CI/build time into gitignored
+ios/sandbox/ish/ and ios/sandbox/build/ (never committed to this repository):
+
+  Project:  https://github.com/OpenMinis/ish-arm64
+  Commit:   19c690c3b979c3addef38318231b93a2dcdbe990
+  Licence:  GPLv3 (LICENSE.md) plus the App Store exception (LICENSE.IOS)
+  Upstream: https://github.com/ish-app/ish (architecture and API reference)
+
+The OpenMinis fork was chosen because it is the maintained aarch64 port of
+iSH with an App Store-safe execution engine (asbestos: an interpreter, no
+JIT-permission requirement) and a host-controllable kernel (VTABLE of hooks
+used by this bridge). Its `deps/ish` gitlink in
+https://github.com/OpenMinis/OpenMinis at commit
+09fc199928de0f26685e766c34e6d541c7a69e5a points at the same iSH commit; the
+build scripts here were adapted from that project's GPL-3.0
+deps/build_ish.sh and deps/prepare_alpine_rootfs.sh.
+
+Patches applied to the pinned iSH source live in ios/sandbox/patches/ and are
+GPLv3-derived modifications of it. Each patch is documented there. Together
+with the pinned upstream commit they are the complete corresponding source of
+the iSH libraries this app links; the build scripts reproduce the binaries
+from a clean checkout.
+
+iSH's App Store exception is reproduced in LICENSE-IOS-EXCEPTION. It means the
+iSH copyright holders will not pursue a GPL violation that results solely from
+distribution through the App Store, provided the GPL is otherwise complied
+with, including source and licence availability.
+
+----------------------------------------------------------------------------
+2. iSH Node.js compatibility shims (GPLv3)
+----------------------------------------------------------------------------
+
+The pinned iSH tree ships two JavaScript files that its kernel injects into
+every Node.js process:
+
+  app/RootfsPatch.bundle/files/lib/wasm-polyfill.js
+  app/RootfsPatch.bundle/files/lib/fetch-polyfill.js
+
+They are GPLv3, part of the iSH combined work, and are copied at build time by
+ios/sandbox/prepare_alpine_rootfs.sh into the Alpine image's /lib; they are not
+edited. They provide a pure-JS WebAssembly stand-in (undici's llhttp parser)
+and a lazy fetch() over native http/https, which the jitless Node build needs
+because the emulator does not expose native WebAssembly.
+
+----------------------------------------------------------------------------
+3. Alpine Linux root filesystem
+----------------------------------------------------------------------------
+
+ios/sandbox/prepare_alpine_rootfs.sh downloads and converts this pinned image;
+the resulting alpine-rootfs.zip is a build artifact (gitignored) bundled into
+the app:
+
+  Alpine Linux minirootfs 3.24.4 aarch64
+  https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.4-aarch64.tar.gz
+  SHA-256 4b14c18f7e90a063b61462ea1462a5732c154bf6adad594974fe6487cd98a8de
+
+The image is provisioned at build time with Alpine packages from
+v3.24/main and v3.24/community: nodejs 24.22.3-r0 (main), npm 11.12.1-r0
+(community), bash 5.3.9-r1,
+coreutils 9.11-r0, ca-certificates, plus their dependencies (musl, busybox,
+ssl_client, and so on). Each Alpine package carries its own licence in the
+image's /usr/share/licenses or /lib/apk/db/installed metadata; that metadata
+is preserved in the shipped rootfs, and the full Alpine package licence set is
+available from https://gitlab.alpinelinux.org/alpine/aports. Notable ones:
+
+  Node.js                 MIT and bundled third-party licences (see node's
+                          LICENSE in the image)
+  npm                     Artistic License 2.0
+  bash, coreutils         GPLv3-or-later
+  busybox, musl           GPLv2 / MIT respectively
+
+Easy DSH does not modify these packages; it installs them into an image with
+the guest's own apk and preserves apk's database.
+
+----------------------------------------------------------------------------
+4. Files in this repository that are adapted from GPLv3 upstream sources
+----------------------------------------------------------------------------
+
+  ios/sandbox/build_ish.sh                    adapted from OpenMinis
+                                              deps/build_ish.sh
+  ios/sandbox/prepare_alpine_rootfs.sh        adapted from OpenMinis
+                                              deps/prepare_alpine_rootfs.sh
+  ios/sandbox/patches/*.patch                 modifications of the pinned iSH
+                                              source (GPLv3)
+  ios/Runner/Ish/ISHBridge.{h,m},
+  ios/Runner/Ish/ISHRuntime.{h,m}             written for Easy DSH against the
+                                              iSH C API, following the shape of
+                                              OpenMinis src/ios/iSH/ISHKernel.m
+                                              and ISHShellExecutor.m (GPLv3);
+                                              no Cuplivo (AGPL-3.0) code was
+                                              copied or consulted for code
+  ios/Runner/Ish/ISHRuntime.m (Node shim     iSH's RootfsPatch bundle is copied
+  handling and signals)                       unmodified at build time; see 2.
+
+Everything under ios/Runner/Ish/ is therefore also offered under GPLv3 as part
+of the combined work, while the repository's other files remain MIT.
+
+----------------------------------------------------------------------------
+5. What a distributor must do
+----------------------------------------------------------------------------
+
+An iOS build that includes the sandbox is a GPLv3 combined work. Distributing
+it (TestFlight, App Store, ad-hoc) requires, at minimum:
+
+  - the complete corresponding source of the iSH build (this repository's
+    scripts + patches + the pinned upstream commit, which the build fetches),
+    made available to recipients;
+  - the GPLv3 text and this notice, surfaced in the app (About/legal screen)
+    and alongside the binary;
+  - no additional restrictions on the GPLv3 rights of recipients.
+
+CI's unsigned build.yml artifact is an internal test build; it is not a store
+distribution. The App Store exception in LICENSE-IOS-EXCEPTION is the reason
+an App Store build is intended to be permissible; it is not legal advice.

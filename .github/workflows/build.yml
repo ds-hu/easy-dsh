@@ -132,7 +132,11 @@ jobs:
   ios:
     name: ios
     runs-on: macos-latest
-    timeout-minutes: 50
+    # The iSH aarch64 kernel, the emulator and the static iSH libraries are
+    # compiled from source on the first run (about 15-30 minutes for the device
+    # slice plus the small host tools build); the Flutter/Xcode build adds a
+    # few more. Later runs restore the cached artifacts and take minutes.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -140,8 +144,32 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Install the iSH build toolchain
+        run: |
+          brew install meson ninja llvm lld libarchive pkg-config
+          # `brew install llvm` links `llvm-config` but the cross file calls
+          # clang/lld by absolute path; keep them visible for meson too.
+          echo "$(brew --prefix llvm)/bin" >>"$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >>"$GITHUB_PATH"
+          meson --version
+          ninja --version
+      - name: Restore the iSH sandbox artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/sandbox/build
+            ios/sandbox/resources
+          # Any edit to a script or a patch invalidates the compiled slices and
+          # the provisioned Alpine image together: both are built from them.
+          key: ish-sandbox-${{ runner.os }}-${{ hashFiles('ios/sandbox/build_ish.sh', 'ios/sandbox/prepare_alpine_rootfs.sh', 'ios/sandbox/patches/*.patch') }}
       - run: flutter pub get
       - run: flutter gen-l10n
+      - name: Build the iSH sandbox artifacts
+        # Same entry point the Xcode script phase runs; doing it as its own
+        # step keeps the first-run cost visible instead of buried in the build.
+        run: ios/sandbox/ensure_artifacts.sh
+        env:
+          EASY_DSH_ISH_SDK: iphoneos
       - name: Build (unsigned)
         run: flutter build ios --release --no-codesign
       - name: Package

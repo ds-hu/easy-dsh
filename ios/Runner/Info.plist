@@ -26,6 +26,14 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- A direct connection may be a plain-HTTP dsh web on the LAN; the
+		     WebView is the only HTTP client and it only loads origins the
+		     user added. The app's own metadata requests stay HTTPS. -->
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Easy DSH uses the camera to scan a server's QR code.</string>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -1,0 +1,63 @@
+// Copyright (c) 2026 the Easy DSH authors.
+// SPDX-License-Identifier: MIT
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// Thrown when a small metadata document cannot be read.
+final class TextFetchException implements Exception {
+  /// Creates the exception.
+  const TextFetchException(this.uri, this.problem);
+
+  /// The document that could not be read.
+  final Uri uri;
+
+  /// A short technical reason.
+  final String problem;
+
+  @override
+  String toString() => 'TextFetchException($uri: $problem)';
+}
+
+/// Reads a small UTF-8 document (registry metadata, a release index) with a
+/// timeout and a size cap. Used for update checks, never for installers — those
+/// stream to disk through [downloadToFile].
+Future<String> fetchText(
+  Uri uri, {
+  Duration timeout = const Duration(seconds: 20),
+  int maximumBytes = 4 * 1024 * 1024,
+}) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final request = await client.getUrl(uri).timeout(timeout);
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json, text/*');
+    final response = await request.close().timeout(timeout);
+    if (response.statusCode != HttpStatus.ok) {
+      await response.drain<void>();
+      throw TextFetchException(uri, 'HTTP ${response.statusCode}');
+    }
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in response.timeout(timeout)) {
+      builder.add(chunk);
+      if (builder.length > maximumBytes) {
+        throw TextFetchException(
+          uri,
+          'document is larger than $maximumBytes bytes',
+        );
+      }
+    }
+    return utf8.decode(builder.takeBytes(), allowMalformed: true);
+  } on TimeoutException {
+    throw TextFetchException(uri, 'timed out after ${timeout.inSeconds}s');
+  } on SocketException catch (error) {
+    throw TextFetchException(uri, error.message);
+  } on HttpException catch (error) {
+    throw TextFetchException(uri, error.message);
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// The app's default [TextFetcher]: one small document over HTTPS.
+Future<String> fetchTextFromNetwork(Uri url) => fetchText(url);

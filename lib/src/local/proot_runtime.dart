@@ -1,0 +1,1541 @@
+// Copyright (c) 2026 the Easy DSH authors.
+// SPDX-License-Identifier: MIT
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:easy_dsh_core/easy_dsh_core.dart';
+import 'package:path/path.dart' as p;
+
+import 'android_native.dart';
+import 'directory_files.dart';
+import 'download.dart';
+// The `dsh web: <url>` announcement parser and its log redaction are shared
+// with the desktop runtime: the token in that URL is a process credential and
+// must not reach a log line on any platform.
+import 'host_process.dart'
+    show DshWebAnnouncement, parseDshWebAnnouncement, redactDshWebLaunchToken;
+import 'network.dart';
+import 'proot_command.dart';
+import 'runtime.dart';
+import 'ubuntu_release.dart';
+
+/// The Android local deployment: a pinned Termux PRoot tracer over an Ubuntu
+/// base root filesystem, with Node.js and `@deepseek-ai/dsh` installed inside.
+///
+/// Everything the app needs is in the APK already except the Ubuntu image and
+/// the Node tarball, which are downloaded on demand into
+/// `<app support>/downloads/`. PRoot itself is a third-party GPL binary in
+/// `jniLibs/`; this class only executes it with `dart:io`'s `Process.start`
+/// from the app's native library directory, which is why no extra native code
+/// or plugin is involved.
+///
+/// Failures are thrown as [LocalRuntimeException] with stable codes the UI
+/// localizes: `unsupported_platform`, `unsupported_arch`, `proot_missing`,
+/// `proot_exec_denied`, `disk_full`, `release_index_failed`,
+/// `rootfs_download_failed`, `rootfs_extract_failed`, `rootfs_missing`,
+/// `apt_failed`, `node_download_failed`, `npm_failed`, `dsh_start_timeout`,
+/// `distro_unknown`, `remove_failed`.
+final class ProotRuntime implements LocalEnvironmentRuntime {
+  /// Creates the runtime over [supportDirectory] (the app support directory,
+  /// injectable for tests).
+  ProotRuntime({
+    required Directory supportDirectory,
+    AndroidNative native = const ChannelAndroidNative(),
+    HttpClient? httpClient,
+  }) : _support = Directory(p.normalize(p.absolute(supportDirectory.path))),
+       _native = native,
+       _httpClient = httpClient;
+
+  /// The Ubuntu LTS series offered, newest first. The point release inside a
+  /// series is discovered from the publisher, never hardcoded.
+  static const List<String> _ltsSeries = <String>['26.04', '24.04', '22.04'];
+
+  /// `https://cdimage.ubuntu.com/ubuntu-base/releases`.
+  static const String _ubuntuReleasesBase =
+      'https://cdimage.ubuntu.com/ubuntu-base/releases';
+
+  /// `https://nodejs.org/dist`.
+  static const String _nodeDistBase = 'https://nodejs.org/dist';
+
+  /// DSH's own Node.js floor; the newest LTS line must still meet it.
+  static const String _minimumNodeVersion = '24.9.0';
+
+  /// A first install downloads and extracts a lot; below this the runtime
+  /// refuses before touching the network so the user sees `disk_full`, not a
+  /// half-written rootfs.
+  static const int _requiredFreeBytes = 600 * 1024 * 1024;
+
+  final Directory _support;
+  final AndroidNative _native;
+  final HttpClient? _httpClient;
+
+  AndroidNativeInfo? _nativeInfo;
+  List<LocalDistroOption>? _cachedOptions;
+  final Map<String, _UbuntuTarget> _releases = <String, _UbuntuTarget>{};
+
+  Process? _serverProcess;
+  int? _serverExitCode;
+  int? _serverPort;
+
+  Directory get _rootfs => Directory(p.join(_support.path, 'rootfs'));
+  Directory get _workspaceGuestDir =>
+      Directory(p.join(_rootfs.path, 'workspace'));
+  Directory get _tmpDir => Directory(p.join(_support.path, 'tmp'));
+  Directory get _downloadsDir => Directory(p.join(_support.path, 'downloads'));
+  Directory get _stagingDir => Directory(p.join(_support.path, 'staging'));
+  File get _readyMarker => File(p.join(_rootfs.path, '.easy-dsh-ready'));
+  File get _baseMarker => File(p.join(_rootfs.path, '.easy-dsh-base'));
+
+  @override
+  LocalRuntimeKind get kind => LocalRuntimeKind.proot;
+
+  @override
+  String get platformLabel => 'Android';
+
+  /// The newest discovered option, or the newest LTS series id before
+  /// [distros] has run (the controller calls [distros] for the picker first).
+  @override
+  String get defaultDistroId => _cachedOptions?.first.id ?? 'ubuntu-26.04';
+
+  @override
+  Future<List<LocalDistroOption>> distros() async {
+    final cached = _cachedOptions;
+    if (cached != null) return cached;
+    final native = await _nativeInfoOrNull();
+    if (!Platform.isAndroid || native == null || !native.isComplete) {
+      throw const LocalRuntimeException(
+        'unsupported_platform',
+        'Android native library directory is not available',
+      );
+    }
+    final arch = UbuntuBaseArch.forAbi(native.abi!);
+    if (arch == null) {
+      throw LocalRuntimeException(
+        'unsupported_arch',
+        'Android ABI ${native.abi} has no Ubuntu base image',
+      );
+    }
+    final targets = <_UbuntuTarget>[];
+    Object? firstFailure;
+    for (final series in _ltsSeries) {
+      try {
+        final target = await _discoverSeries(series, arch);
+        if (target == null) continue;
+        targets.add(target);
+      } catch (error) {
+        firstFailure ??= error;
+      }
+    }
+    if (targets.isEmpty) {
+      final detail = firstFailure is LocalRuntimeException
+          ? firstFailure.detail
+          : '$firstFailure';
+      throw LocalRuntimeException('release_index_failed', detail);
+    }
+    targets.sort((a, b) {
+      final bySeries = _compareVersions(b.release.series, a.release.series);
+      if (bySeries != 0) return bySeries;
+      return _compareVersions(b.release.version, a.release.version);
+    });
+    for (final target in targets) {
+      _releases[target.id] = target;
+    }
+    final options = <LocalDistroOption>[
+      for (final target in targets)
+        LocalDistroOption(
+          id: target.id,
+          label: target.label,
+          detail: target.detail,
+          downloadBytes: target.release.bytes,
+        ),
+    ];
+    _cachedOptions = List<LocalDistroOption>.unmodifiable(options);
+    return _cachedOptions!;
+  }
+
+  @override
+  Future<LocalProbe> probe() async {
+    final native = await _nativeInfoOrNull();
+    if (!Platform.isAndroid) {
+      return const LocalProbe(
+        supported: false,
+        unsupportedReason: 'unsupported_platform',
+      );
+    }
+    if (native == null || (native.nativeLibraryDir ?? '').isEmpty) {
+      return const LocalProbe(
+        supported: false,
+        unsupportedReason: 'proot_missing',
+      );
+    }
+    final arch = UbuntuBaseArch.forAbi(native.abi ?? '');
+    if (arch == null) {
+      return const LocalProbe(
+        supported: false,
+        unsupportedReason: 'unsupported_arch',
+      );
+    }
+    if (arch == UbuntuBaseArch.armhf) {
+      // Node.js has no 32-bit ARM Linux build since v24, so the provisioning
+      // could never satisfy DSH's >= 24.9 requirement. Say so instead of
+      // downloading an image that cannot be used.
+      return const LocalProbe(
+        supported: false,
+        unsupportedReason: 'unsupported_arch',
+        arch: 'armhf',
+      );
+    }
+    final missingLibraries = ProotLibraries.all
+        .where(
+          (name) => !File(p.join(native.nativeLibraryDir!, name)).existsSync(),
+        )
+        .toList();
+    if (missingLibraries.isNotEmpty) {
+      return LocalProbe(
+        supported: false,
+        unsupportedReason: 'proot_missing',
+        arch: arch.label,
+      );
+    }
+    final marker = await _readMarker();
+    return LocalProbe(
+      supported: true,
+      rootfsReady: marker != null,
+      distroLabel: _stringField(marker, 'label'),
+      arch: arch.label,
+      diskBytes: await _diskFreeBytes(),
+      workspacePath: '/workspace',
+    );
+  }
+
+  @override
+  Future<void> install({
+    required String distroId,
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    var step = LocalStep.runtime;
+    try {
+      final native = await _requireNative();
+      final arch = _archFor(native);
+      _emitStep(
+        onEvent,
+        LocalStep.runtime,
+        LocalStepState.running,
+        detail: 'Termux PRoot 5.1.107.92',
+      );
+      _verifyProotLibraries(native);
+      ProotCommand.stageTalloc(native.nativeLibraryDir!, _tmpDir.path);
+      await _ensureFreeSpace();
+      _emitStep(
+        onEvent,
+        LocalStep.runtime,
+        LocalStepState.done,
+        detail: '${arch.label} · PRoot ready',
+      );
+
+      step = LocalStep.rootfs;
+      final release = await _resolveRelease(distroId);
+      final installedId = await _installedDistroId();
+      final freshRootfs = installedId != release.id;
+      if (freshRootfs) {
+        _emitStep(
+          onEvent,
+          LocalStep.rootfs,
+          LocalStepState.running,
+          detail: release.fileName,
+        );
+        await _provisionRootfs(release, onEvent);
+        _emitStep(
+          onEvent,
+          LocalStep.rootfs,
+          LocalStepState.done,
+          detail: '${release.label} · ${release.release.arch}',
+        );
+      } else {
+        _emitStep(
+          onEvent,
+          LocalStep.rootfs,
+          LocalStepState.skipped,
+          detail: '${release.label} already installed',
+        );
+      }
+
+      step = LocalStep.base;
+      if (await _baseMarker.exists()) {
+        _emitStep(
+          onEvent,
+          LocalStep.base,
+          LocalStepState.skipped,
+          detail: 'base packages already installed',
+        );
+      } else {
+        _emitStep(
+          onEvent,
+          LocalStep.base,
+          LocalStepState.running,
+          detail: 'apt-get ca-certificates libstdc++6',
+        );
+        await _provisionBase(native, onEvent);
+        _emitStep(
+          onEvent,
+          LocalStep.base,
+          LocalStepState.done,
+          detail: 'ca-certificates, libstdc++6',
+        );
+      }
+
+      step = LocalStep.node;
+      final installedNode = await _installedNodeVersion(native);
+      if (installedNode != null &&
+          nodeVersionIsUsable(installedNode, minimum: _minimumNodeVersion)) {
+        _emitStep(
+          onEvent,
+          LocalStep.node,
+          LocalStepState.skipped,
+          detail: 'Node.js $installedNode already installed',
+        );
+      } else {
+        _emitStep(
+          onEvent,
+          LocalStep.node,
+          LocalStepState.running,
+          detail: 'Node.js LTS (>= $_minimumNodeVersion)',
+        );
+        final version = await _provisionNode(arch, native, onEvent);
+        _emitStep(
+          onEvent,
+          LocalStep.node,
+          LocalStepState.done,
+          detail: 'Node.js $version',
+        );
+      }
+
+      step = LocalStep.dsh;
+      final existingDsh = freshRootfs
+          ? null
+          : await _installedDshVersion(native);
+      if (existingDsh != null) {
+        _emitStep(
+          onEvent,
+          LocalStep.dsh,
+          LocalStepState.skipped,
+          detail: '@deepseek-ai/dsh $existingDsh already installed',
+        );
+      } else {
+        _emitStep(
+          onEvent,
+          LocalStep.dsh,
+          LocalStepState.running,
+          detail: '@deepseek-ai/dsh@latest',
+        );
+        final version = await _provisionDsh(native, onEvent);
+        _emitStep(
+          onEvent,
+          LocalStep.dsh,
+          LocalStepState.done,
+          detail: '@deepseek-ai/dsh $version',
+        );
+      }
+
+      step = LocalStep.check;
+      _emitStep(onEvent, LocalStep.check, LocalStepState.running);
+      final version = await _installedDshVersion(native);
+      if (version == null) {
+        throw const LocalRuntimeException(
+          'npm_failed',
+          'dsh --version did not answer after install',
+        );
+      }
+      _emitStep(
+        onEvent,
+        LocalStep.check,
+        LocalStepState.done,
+        detail: 'dsh $version',
+      );
+    } on LocalRuntimeException catch (error) {
+      _emitStep(
+        onEvent,
+        step,
+        LocalStepState.failed,
+        detail: error.detail ?? error.code,
+      );
+      rethrow;
+    } catch (error) {
+      final mapped = _asRuntimeError(error, _fallbackCode(step));
+      _emitStep(
+        onEvent,
+        step,
+        LocalStepState.failed,
+        detail: mapped.detail ?? mapped.code,
+      );
+      throw mapped;
+    }
+  }
+
+  @override
+  Future<void> updateDsh({
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    final native = await _requireNative();
+    if (!await _rootfsReady()) {
+      throw const LocalRuntimeException(
+        'rootfs_missing',
+        'install the local deployment first',
+      );
+    }
+    _emitStep(
+      onEvent,
+      LocalStep.dsh,
+      LocalStepState.running,
+      detail: '@deepseek-ai/dsh@latest',
+    );
+    try {
+      final version = await _provisionDsh(native, onEvent);
+      _emitStep(
+        onEvent,
+        LocalStep.dsh,
+        LocalStepState.done,
+        detail: '@deepseek-ai/dsh $version',
+      );
+    } on LocalRuntimeException catch (error) {
+      _emitStep(
+        onEvent,
+        LocalStep.dsh,
+        LocalStepState.failed,
+        detail: error.detail ?? error.code,
+      );
+      rethrow;
+    } catch (error) {
+      final mapped = _asRuntimeError(error, 'npm_failed');
+      _emitStep(
+        onEvent,
+        LocalStep.dsh,
+        LocalStepState.failed,
+        detail: mapped.detail ?? mapped.code,
+      );
+      throw mapped;
+    }
+  }
+
+  @override
+  Future<LocalServer> start({
+    required int port,
+    required Map<String, String> environment,
+    required void Function(String line) onLog,
+  }) async {
+    // A second start must not leave a second dsh web holding the port.
+    await stop();
+    final native = await _requireNative();
+    if (!await _rootfsReady()) {
+      throw const LocalRuntimeException(
+        'rootfs_missing',
+        'install the local deployment first',
+      );
+    }
+    await _workspaceGuestDir.create(recursive: true);
+    await _tmpDir.create(recursive: true);
+    ProotCommand.stageTalloc(native.nativeLibraryDir!, _tmpDir.path);
+    final guestEnvironment = <String, String>{
+      // Keep DSH's data inside the guest root, not on the host.
+      'DSH_HOME': '/root/.dsh',
+      ...environment,
+    };
+    // Port 0 means "pick one": reserve a free loopback port ourselves and pass
+    // the concrete number, which every `dsh web` version understands.
+    final startPort = port > 0 ? port : await _reserveLoopbackPort();
+    // Bind loopback only: the WebView is the only client, and the guest shares
+    // the device's network namespace, so an all-interfaces bind would expose
+    // the Harness on the LAN.
+    final command =
+        '/opt/dsh/bin/dsh web --no-open --port $startPort --host 127.0.0.1';
+    final launch = ProotCommand.build(
+      nativeLibraryDir: native.nativeLibraryDir!,
+      rootfsDir: _rootfs.path,
+      tmpDir: _tmpDir.path,
+      guestCwd: '/workspace',
+      command: command,
+      environment: guestEnvironment,
+    );
+    final Process process;
+    try {
+      process = await Process.start(
+        launch.argv.first,
+        launch.argv.sublist(1),
+        environment: launch.processEnvironment,
+        workingDirectory: launch.workingDirectory,
+      );
+    } on ProcessException catch (error) {
+      throw _prootProcessError(error);
+    }
+    _serverProcess = process;
+    _serverExitCode = null;
+    _serverPort = startPort;
+
+    DshWebAnnouncement? announcement;
+    void handleLine(String line) {
+      // Redact before the line reaches the controller's in-memory log: the
+      // printed URL carries the launch token, a process credential.
+      onLog(redactDshWebLaunchToken(line));
+      if (announcement != null) return;
+      final parsed = parseDshWebAnnouncement(line);
+      if (parsed == null) return;
+      announcement = parsed;
+      _serverPort = parsed.port;
+    }
+
+    _pipeLines(process, handleLine);
+    unawaited(_watchServerExit(process, onLog));
+
+    final stopwatch = Stopwatch()..start();
+    String? problem = 'dsh web did not print a port';
+    var healthy = false;
+    while (stopwatch.elapsed < const Duration(seconds: 90)) {
+      final exitCode = _serverExitCode;
+      if (exitCode != null) {
+        problem = 'dsh web exited with code $exitCode before answering';
+        break;
+      }
+      final candidate = _serverPort;
+      if (candidate != null) {
+        final health = await _probeHealth(candidate);
+        if (health.healthy) {
+          healthy = true;
+          break;
+        }
+        problem = health.problem;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (!healthy) {
+      await stop();
+      throw LocalRuntimeException('dsh_start_timeout', problem);
+    }
+    final announced = announcement;
+    final boundPort = announced?.port ?? startPort;
+    return LocalServer(
+      port: boundPort,
+      uri: announced?.uri ?? Uri.parse('http://127.0.0.1:$boundPort'),
+      launchToken: announced?.token,
+    );
+  }
+
+  @override
+  Future<void> stop() async {
+    final process = _serverProcess;
+    _serverProcess = null;
+    _serverExitCode = null;
+    _serverPort = null;
+    if (process == null) return;
+    try {
+      // The default signal is SIGTERM: let PRoot stop its traced tree.
+      process.kill();
+    } on ProcessException {
+      // Already gone.
+    }
+    try {
+      await process.exitCode.timeout(const Duration(seconds: 5));
+      return;
+    } on TimeoutException {
+      // PRoot did not stop the traced tree politely; force it.
+    }
+    try {
+      process.kill(ProcessSignal.sigkill);
+    } on ProcessException {
+      return;
+    }
+    try {
+      await process.exitCode.timeout(const Duration(seconds: 3));
+    } on TimeoutException {
+      // Nothing else Dart can do; the orphan check happens on next start.
+    }
+  }
+
+  @override
+  Future<LocalVersions> versions() async {
+    final native = await _nativeInfoOrNull();
+    final arch = UbuntuBaseArch.forAbi(native?.abi ?? '');
+    if (native == null || !native.isComplete || !await _rootfsReady()) {
+      return LocalVersions(arch: arch?.label);
+    }
+    final marker = await _readMarker();
+    return LocalVersions(
+      node: await _installedNodeVersion(native),
+      npm: await _guestValue(
+        native,
+        '/opt/node/bin/npm --version',
+        failureCode: 'npm_failed',
+      ),
+      dsh: await _installedDshVersion(native),
+      rootfs: _stringField(marker, 'label'),
+      arch: arch?.label,
+    );
+  }
+
+  @override
+  Future<LocalFileSystem> files() async {
+    if (!await _rootfsReady()) {
+      throw const LocalRuntimeException(
+        'rootfs_missing',
+        'install the local deployment first',
+      );
+    }
+    await _workspaceGuestDir.create(recursive: true);
+    // DirectoryFileSystem already defaults guestRoot to '/workspace'; it also
+    // refuses '..' and symlink escapes, so the workspace maps one-to-one.
+    return DirectoryFileSystem(root: _workspaceGuestDir);
+  }
+
+  @override
+  Future<void> remove() async {
+    await stop();
+    FileSystemException? failure;
+    for (final directory in <Directory>[
+      _rootfs,
+      // An interrupted rootfs swap may leave the previous tree behind.
+      Directory('${_rootfs.path}.old'),
+      _tmpDir,
+      _downloadsDir,
+      _stagingDir,
+    ]) {
+      try {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      } on FileSystemException catch (error) {
+        failure ??= error;
+      }
+    }
+    if (failure != null) {
+      throw LocalRuntimeException('remove_failed', failure.message);
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    await stop();
+  }
+
+  // ---------------------------------------------------------------- discovery
+
+  Future<AndroidNativeInfo?> _nativeInfoOrNull() async {
+    final cached = _nativeInfo;
+    if (cached != null) return cached;
+    try {
+      final info = await _native.resolve();
+      _nativeInfo = info;
+      return info;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<AndroidNativeInfo> _requireNative() async {
+    final info = await _nativeInfoOrNull();
+    if (!Platform.isAndroid || info == null || !info.isComplete) {
+      throw const LocalRuntimeException(
+        'unsupported_platform',
+        'the PRoot runtime only exists in the Android build',
+      );
+    }
+    final arch = UbuntuBaseArch.forAbi(info.abi!);
+    if (arch == null) {
+      throw LocalRuntimeException(
+        'unsupported_arch',
+        'Android ABI ${info.abi} has no Ubuntu base image',
+      );
+    }
+    if (arch == UbuntuBaseArch.armhf) {
+      throw const LocalRuntimeException(
+        'unsupported_arch',
+        'Node.js has no 32-bit ARM Linux build since v24, so a local '
+            'deployment needs a 64-bit device',
+      );
+    }
+    _verifyProotLibraries(info);
+    return info;
+  }
+
+  UbuntuBaseArch _archFor(AndroidNativeInfo native) {
+    final arch = UbuntuBaseArch.forAbi(native.abi ?? '');
+    if (arch == null) {
+      throw LocalRuntimeException(
+        'unsupported_arch',
+        'Android ABI ${native.abi} has no Ubuntu base image',
+      );
+    }
+    return arch;
+  }
+
+  void _verifyProotLibraries(AndroidNativeInfo native) {
+    final directory = native.nativeLibraryDir;
+    if (directory == null || directory.isEmpty) {
+      throw const LocalRuntimeException(
+        'proot_missing',
+        'the native library directory is not available',
+      );
+    }
+    final missing = <String>[
+      for (final name in ProotLibraries.all)
+        if (!File(p.join(directory, name)).existsSync()) name,
+    ];
+    if (missing.isNotEmpty) {
+      throw LocalRuntimeException(
+        'proot_missing',
+        'missing ${missing.join(', ')}',
+      );
+    }
+  }
+
+  Future<_UbuntuTarget?> _discoverSeries(
+    String series,
+    UbuntuBaseArch arch,
+  ) async {
+    final releaseBase = Uri.parse('$_ubuntuReleasesBase/$series/release/');
+    final listingHtml = await _fetchText(releaseBase, 'release_index_failed');
+    final sha256Sums = await _fetchText(
+      releaseBase.resolve('SHA256SUMS'),
+      'release_index_failed',
+    );
+    final sums = parseSha256Sums(sha256Sums);
+    final releases = parseUbuntuBaseDirectory(
+      listingHtml,
+      arch: arch.label,
+      series: series,
+    )..sort((a, b) => _compareVersions(b.version, a.version));
+    for (final release in releases) {
+      final fileName = release.download.pathSegments.last;
+      final digest = sums[fileName];
+      if (digest == null) continue;
+      return _UbuntuTarget(
+        release: release,
+        fileName: fileName,
+        sha256: digest,
+      );
+    }
+    return null;
+  }
+
+  Future<_UbuntuTarget> _resolveRelease(String distroId) async {
+    final cached = _releases[distroId];
+    if (cached != null) return cached;
+    await distros();
+    final exact = _releases[distroId];
+    if (exact != null) return exact;
+    // Before discovery `defaultDistroId` names a series (`ubuntu-26.04`);
+    // accept that form and any point release inside the series.
+    const prefix = 'ubuntu-';
+    if (distroId.startsWith(prefix)) {
+      final wanted = distroId.substring(prefix.length);
+      final matches =
+          _releases.values
+              .where(
+                (target) =>
+                    target.release.series == wanted ||
+                    target.release.version == wanted,
+              )
+              .toList()
+            ..sort(
+              (a, b) => _compareVersions(b.release.version, a.release.version),
+            );
+      if (matches.isNotEmpty) return matches.first;
+      // The stored default is a series id; if that series was not published
+      // today, use the newest option that was discovered instead of failing.
+      final options = _cachedOptions;
+      if (options != null && options.isNotEmpty) {
+        final fallback = _releases[options.first.id];
+        if (fallback != null) return fallback;
+      }
+    }
+    throw LocalRuntimeException('distro_unknown', distroId);
+  }
+
+  Future<String> _fetchText(
+    Uri uri,
+    String failureCode, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    try {
+      return await fetchText(uri, timeout: timeout);
+    } on TextFetchException catch (error) {
+      throw LocalRuntimeException(failureCode, error.problem);
+    }
+  }
+
+  /// Orders two release versions (`26.04.1`, `26.04`) newest last.
+  int _compareVersions(String a, String b) {
+    final left = SemanticVersion.tryParse(a);
+    final right = SemanticVersion.tryParse(b);
+    if (left != null && right != null) return left.compareTo(right);
+    return a.compareTo(b);
+  }
+
+  // ------------------------------------------------------------- provisioning
+
+  Future<void> _ensureFreeSpace() async {
+    final free = await _diskFreeBytes();
+    if (free == null || free >= _requiredFreeBytes) return;
+    throw LocalRuntimeException(
+      'disk_full',
+      '${approximateSize(free)} free, '
+          '${approximateSize(_requiredFreeBytes)} needed',
+    );
+  }
+
+  Future<int?> _diskFreeBytes() async {
+    try {
+      final result = await Process.run('df', <String>[
+        '-P',
+        '-k',
+        _support.path,
+      ]).timeout(const Duration(seconds: 5));
+      if (result.exitCode != 0) return null;
+      final Object? output = result.stdout;
+      if (output is! String) return null;
+      final lines = const LineSplitter().convert(output);
+      if (lines.length < 2) return null;
+      final fields = lines.last.trim().split(RegExp(r'\s+'));
+      if (fields.length < 4) return null;
+      final availableKilobytes = int.tryParse(fields[3]);
+      return availableKilobytes == null ? null : availableKilobytes * 1024;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _provisionRootfs(
+    _UbuntuTarget release,
+    void Function(LocalDeployEvent event) onEvent,
+  ) async {
+    await _downloadsDir.create(recursive: true);
+    final archive = File(
+      p.join(
+        _downloadsDir.path,
+        '${release.id}-${release.release.arch}.tar.gz',
+      ),
+    );
+    var verified = false;
+    if (await archive.exists()) {
+      verified = await verifySha256(archive, release.sha256);
+      if (!verified) await archive.delete();
+    }
+    if (!verified) {
+      var lastEmit = 0;
+      try {
+        await downloadToFile(
+          release.release.download,
+          archive,
+          expectedSha256: release.sha256,
+          client: _httpClient,
+          onProgress: (received, total) {
+            final now = DateTime.now().millisecondsSinceEpoch;
+            if (now - lastEmit < 250) return;
+            lastEmit = now;
+            final fraction = total == null || total <= 0
+                ? null
+                : (received / total).clamp(0.0, 1.0).toDouble();
+            _emitStep(
+              onEvent,
+              LocalStep.rootfs,
+              LocalStepState.running,
+              fraction: fraction,
+              detail:
+                  '${_megabytes(received)} / '
+                  '${total == null ? '?' : _megabytes(total)}',
+            );
+          },
+        );
+      } on DownloadChecksumException catch (error) {
+        throw LocalRuntimeException(
+          'rootfs_download_failed',
+          'SHA-256 mismatch for ${release.fileName}: '
+              'expected ${error.expected}',
+        );
+      } on SocketException catch (error) {
+        throw LocalRuntimeException('rootfs_download_failed', error.message);
+      } on HttpException catch (error) {
+        throw LocalRuntimeException('rootfs_download_failed', error.message);
+      } on FileSystemException catch (error) {
+        throw _asRuntimeError(error, 'rootfs_download_failed');
+      }
+    }
+
+    final staging = Directory(p.join(_stagingDir.path, 'rootfs'));
+    await _deleteIfExists(staging);
+    try {
+      await staging.create(recursive: true);
+      await extractTarGz(archive, staging);
+    } catch (error) {
+      await _deleteIfExists(staging);
+      throw _asRuntimeError(error, 'rootfs_extract_failed');
+    }
+    final shell = File(p.join(staging.path, 'bin', 'sh'));
+    if (!await shell.exists()) {
+      await _deleteIfExists(staging);
+      throw const LocalRuntimeException(
+        'rootfs_extract_failed',
+        'the Ubuntu base archive did not contain /bin/sh',
+      );
+    }
+    await _writeResolvConf(staging);
+    for (final name in <String>['workspace', 'dev', 'proc', 'sys']) {
+      await Directory(p.join(staging.path, name)).create(recursive: true);
+    }
+    // The ready marker is written only after the extraction, resolv.conf and
+    // directories all succeeded; probe() trusts it, so a partial extraction
+    // must never produce it.
+    await File(p.join(staging.path, '.easy-dsh-ready')).writeAsString(
+      jsonEncode(<String, String>{
+        'id': release.id,
+        'label': release.label,
+        'series': release.release.series,
+        'arch': release.release.arch,
+        'installedAt': utcNow().toIso8601String(),
+      }),
+      flush: true,
+    );
+
+    final backup = Directory('${_rootfs.path}.old');
+    await _deleteIfExists(backup);
+    if (await _rootfs.exists()) await _rootfs.rename(backup.path);
+    try {
+      await staging.rename(_rootfs.path);
+    } catch (error) {
+      // Put the previous environment back; a failed swap must not leave the
+      // user without a rootfs when one existed.
+      if (await backup.exists() && !await _rootfs.exists()) {
+        await backup.rename(_rootfs.path);
+      }
+      await _deleteIfExists(staging);
+      throw _asRuntimeError(error, 'rootfs_extract_failed');
+    }
+    await _deleteIfExists(backup);
+    await _deleteIfExists(_stagingDir);
+  }
+
+  Future<void> _writeResolvConf(Directory rootfs) async {
+    final resolvConf = File(p.join(rootfs.path, 'etc', 'resolv.conf'));
+    if (await resolvConf.exists()) return;
+    await resolvConf.parent.create(recursive: true);
+    await resolvConf.writeAsString(
+      'nameserver 1.1.1.1\nnameserver 8.8.8.8\n',
+      flush: true,
+    );
+  }
+
+  Future<void> _provisionBase(
+    AndroidNativeInfo native,
+    void Function(LocalDeployEvent event) onEvent,
+  ) async {
+    const command =
+        'set -e\n'
+        'export DEBIAN_FRONTEND=noninteractive\n'
+        'apt-get -o DPkg::Lock::Timeout=60 -o Acquire::Retries=3 update\n'
+        'apt-get -o DPkg::Lock::Timeout=60 -o Acquire::Retries=3 '
+        'install -y --no-install-recommends ca-certificates libstdc++6\n';
+    final result = await _runGuest(
+      native,
+      command: command,
+      failureCode: 'apt_failed',
+      timeout: const Duration(minutes: 15),
+      onLine: (line) => _emitLog(onEvent, LocalStep.base, line),
+    );
+    if (result.exitCode != 0) {
+      throw LocalRuntimeException('apt_failed', result.tail);
+    }
+    await _baseMarker.writeAsString(
+      'ca-certificates libstdc++6\n${utcNow().toIso8601String()}\n',
+      flush: true,
+    );
+  }
+
+  Future<String> _provisionNode(
+    UbuntuBaseArch arch,
+    AndroidNativeInfo native,
+    void Function(LocalDeployEvent event) onEvent,
+  ) async {
+    final nodeArch = arch.nodeArch;
+    if (nodeArch == null) {
+      throw const LocalRuntimeException(
+        'node_download_failed',
+        'Node.js has no 32-bit ARM Linux build since v24',
+      );
+    }
+    final indexJson = await _fetchText(
+      Uri.parse('$_nodeDistBase/index.json'),
+      'node_download_failed',
+      timeout: const Duration(seconds: 30),
+    );
+    final release = pickLatestLtsNode(
+      indexJson,
+      platform: 'linux',
+      arch: nodeArch,
+    );
+    if (release == null ||
+        !nodeVersionIsUsable(release.version, minimum: _minimumNodeVersion)) {
+      throw LocalRuntimeException(
+        'node_download_failed',
+        'no Node.js LTS >= $_minimumNodeVersion for linux-$nodeArch',
+      );
+    }
+    final shasums = await _fetchText(release.checksums, 'node_download_failed');
+    final fileName = release.download.pathSegments.last;
+    final digest = parseSha256Sums(shasums)[fileName];
+    if (digest == null) {
+      throw LocalRuntimeException(
+        'node_download_failed',
+        '$fileName is missing from SHASUMS256.txt',
+      );
+    }
+    await _downloadsDir.create(recursive: true);
+    final archive = File(p.join(_downloadsDir.path, fileName));
+    var verified = false;
+    if (await archive.exists()) {
+      verified = await verifySha256(archive, digest);
+      if (!verified) await archive.delete();
+    }
+    if (!verified) {
+      var lastEmit = 0;
+      try {
+        await downloadToFile(
+          release.download,
+          archive,
+          expectedSha256: digest,
+          client: _httpClient,
+          onProgress: (received, total) {
+            final now = DateTime.now().millisecondsSinceEpoch;
+            if (now - lastEmit < 250) return;
+            lastEmit = now;
+            final fraction = total == null || total <= 0
+                ? null
+                : (received / total).clamp(0.0, 1.0).toDouble();
+            _emitStep(
+              onEvent,
+              LocalStep.node,
+              LocalStepState.running,
+              fraction: fraction,
+              detail:
+                  'Node.js ${release.version} · '
+                  '${_megabytes(received)} / '
+                  '${total == null ? '?' : _megabytes(total)}',
+            );
+          },
+        );
+      } on DownloadChecksumException {
+        throw LocalRuntimeException(
+          'node_download_failed',
+          'SHA-256 mismatch for $fileName',
+        );
+      } on SocketException catch (error) {
+        throw LocalRuntimeException('node_download_failed', error.message);
+      } on HttpException catch (error) {
+        throw LocalRuntimeException('node_download_failed', error.message);
+      } on FileSystemException catch (error) {
+        throw _asRuntimeError(error, 'node_download_failed');
+      }
+    }
+
+    final staging = Directory(p.join(_stagingDir.path, 'node'));
+    await _deleteIfExists(staging);
+    try {
+      await staging.create(recursive: true);
+      await extractTarGz(archive, staging);
+    } catch (error) {
+      await _deleteIfExists(staging);
+      throw _asRuntimeError(error, 'node_download_failed');
+    }
+    final top = await _onlyDirectory(staging);
+    if (top == null) {
+      await _deleteIfExists(staging);
+      throw const LocalRuntimeException(
+        'node_download_failed',
+        'the Node.js archive layout is not the expected single directory',
+      );
+    }
+    final target = Directory(p.join(_rootfs.path, 'opt', 'node'));
+    await _deleteIfExists(target);
+    await target.parent.create(recursive: true);
+    await top.rename(target.path);
+    await _deleteIfExists(staging);
+
+    for (final name in <String>['node', 'npm', 'npx']) {
+      await _linkGuestBinary('/usr/local/bin/$name', '/opt/node/bin/$name');
+    }
+    // Run it inside the guest: the host cannot execute the guest binary, and
+    // this proves PRoot, the loader and the extracted tree all work.
+    final version = await _guestValue(
+      native,
+      '/opt/node/bin/node --version',
+      failureCode: 'node_download_failed',
+      timeout: const Duration(seconds: 120),
+    );
+    if (version == null ||
+        !nodeVersionIsUsable(version, minimum: _minimumNodeVersion)) {
+      throw LocalRuntimeException(
+        'node_download_failed',
+        'node --version reported ${version ?? 'nothing'}',
+      );
+    }
+    return version;
+  }
+
+  Future<String> _provisionDsh(
+    AndroidNativeInfo native,
+    void Function(LocalDeployEvent event) onEvent,
+  ) async {
+    final result = await _runGuest(
+      native,
+      command:
+          '/opt/node/bin/npm install -g @deepseek-ai/dsh@latest '
+          '--prefix /opt/dsh',
+      failureCode: 'npm_failed',
+      timeout: const Duration(minutes: 30),
+      onLine: (line) => _emitLog(onEvent, LocalStep.dsh, line),
+    );
+    if (result.exitCode != 0) {
+      throw LocalRuntimeException('npm_failed', result.tail);
+    }
+    // Check the entry itself, not what it points at: npm may create an
+    // absolute symlink such as /opt/dsh/lib/..., which only resolves inside
+    // the guest. Following it from the host would report a working install as
+    // missing.
+    final dsh = p.join(_rootfs.path, 'opt', 'dsh', 'bin', 'dsh');
+    final dshType = await FileSystemEntity.type(dsh, followLinks: false);
+    if (dshType == FileSystemEntityType.notFound) {
+      throw const LocalRuntimeException(
+        'npm_failed',
+        'npm finished but /opt/dsh/bin/dsh does not exist',
+      );
+    }
+    final version = await _guestValue(
+      native,
+      '/opt/dsh/bin/dsh --version',
+      failureCode: 'npm_failed',
+      timeout: const Duration(seconds: 180),
+    );
+    if (version == null) {
+      throw const LocalRuntimeException(
+        'npm_failed',
+        'dsh --version did not answer',
+      );
+    }
+    return version;
+  }
+
+  Future<String?> _installedNodeVersion(AndroidNativeInfo native) async {
+    final binary = File(p.join(_rootfs.path, 'opt', 'node', 'bin', 'node'));
+    if (!await binary.exists()) return null;
+    return _guestValue(
+      native,
+      '/opt/node/bin/node --version',
+      failureCode: 'node_download_failed',
+    );
+  }
+
+  Future<String?> _installedDshVersion(AndroidNativeInfo native) async {
+    final binary = p.join(_rootfs.path, 'opt', 'dsh', 'bin', 'dsh');
+    final type = await FileSystemEntity.type(binary, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return null;
+    return _guestValue(
+      native,
+      '/opt/dsh/bin/dsh --version',
+      failureCode: 'npm_failed',
+    );
+  }
+
+  Future<void> _linkGuestBinary(String guestPath, String guestTarget) async {
+    final hostPath = p.join(_rootfs.path, guestPath.substring(1));
+    await Directory(p.dirname(hostPath)).create(recursive: true);
+    final type = await FileSystemEntity.type(hostPath, followLinks: false);
+    if (type != FileSystemEntityType.notFound) {
+      if (type == FileSystemEntityType.directory) {
+        await Directory(hostPath).delete(recursive: true);
+      } else if (type == FileSystemEntityType.link) {
+        await Link(hostPath).delete();
+      } else {
+        await File(hostPath).delete();
+      }
+    }
+    // An absolute target is correct: PRoot resolves it inside the guest, and
+    // the host never follows this link.
+    await Link(hostPath).create(guestTarget);
+  }
+
+  Future<Directory?> _onlyDirectory(Directory parent) async {
+    Directory? found;
+    await for (final entity in parent.list(followLinks: false)) {
+      if (entity is! Directory) return null;
+      if (found != null) return null;
+      found = entity;
+    }
+    return found;
+  }
+
+  // --------------------------------------------------------------- guest exec
+
+  Future<_GuestResult> _runGuest(
+    AndroidNativeInfo native, {
+    required String command,
+    required String failureCode,
+    Duration timeout = const Duration(minutes: 15),
+    Map<String, String> environment = const <String, String>{},
+    String guestCwd = '/root',
+    void Function(String line)? onLine,
+  }) async {
+    await _support.create(recursive: true);
+    await _tmpDir.create(recursive: true);
+    ProotCommand.stageTalloc(native.nativeLibraryDir!, _tmpDir.path);
+    final launch = ProotCommand.build(
+      nativeLibraryDir: native.nativeLibraryDir!,
+      rootfsDir: _rootfs.path,
+      tmpDir: _tmpDir.path,
+      guestCwd: guestCwd,
+      command: command,
+      environment: environment,
+    );
+    final Process process;
+    try {
+      process = await Process.start(
+        launch.argv.first,
+        launch.argv.sublist(1),
+        environment: launch.processEnvironment,
+        workingDirectory: launch.workingDirectory,
+      );
+    } on ProcessException catch (error) {
+      throw _prootProcessError(error);
+    }
+    final stdout = <String>[];
+    final stderr = <String>[];
+    final stdoutDone = _drainLines(process.stdout, stdout, onLine);
+    final stderrDone = _drainLines(process.stderr, stderr, onLine);
+    final int exitCode;
+    try {
+      exitCode = await process.exitCode.timeout(timeout);
+    } on TimeoutException {
+      try {
+        process.kill(ProcessSignal.sigkill);
+      } on ProcessException {
+        // Already gone.
+      }
+      throw LocalRuntimeException(
+        failureCode,
+        'timed out after ${timeout.inMinutes} min',
+      );
+    }
+    await Future.wait<void>(<Future<void>>[stdoutDone, stderrDone])
+        .timeout(const Duration(seconds: 10), onTimeout: () => const <void>[]);
+    return _GuestResult(exitCode: exitCode, stdout: stdout, stderr: stderr);
+  }
+
+  Future<void> _drainLines(
+    Stream<List<int>> stream,
+    List<String> lines,
+    void Function(String line)? onLine,
+  ) {
+    final done = Completer<void>();
+    stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(
+          (line) {
+            lines.add(line);
+            onLine?.call(line);
+          },
+          onError: (Object _) {},
+          onDone: done.complete,
+        );
+    return done.future;
+  }
+
+  Future<String?> _guestValue(
+    AndroidNativeInfo native,
+    String command, {
+    required String failureCode,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    try {
+      final result = await _runGuest(
+        native,
+        command: command,
+        failureCode: failureCode,
+        timeout: timeout,
+      );
+      if (result.exitCode != 0) return null;
+      return result.firstStdoutLine;
+    } on LocalRuntimeException {
+      return null;
+    }
+  }
+
+  Future<void> _watchServerExit(
+    Process process,
+    void Function(String line) onLog,
+  ) async {
+    final exitCode = await process.exitCode;
+    if (!identical(_serverProcess, process)) return;
+    _serverExitCode = exitCode;
+    onLog('[dsh web exited with code $exitCode]');
+  }
+
+  /// Binds and immediately releases an ephemeral loopback port, so `dsh web`
+  /// gets a concrete `--port` value.
+  Future<int> _reserveLoopbackPort() async {
+    try {
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = socket.port;
+      await socket.close();
+      return port;
+    } on SocketException catch (error) {
+      throw LocalRuntimeException(
+        'dsh_start_timeout',
+        'could not reserve a loopback port: ${error.message}',
+      );
+    }
+  }
+
+  void _pipeLines(Process process, void Function(String line) onLine) {
+    void drain(Stream<List<int>> stream) {
+      stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(onLine, onError: (Object _) {});
+    }
+
+    drain(process.stdout);
+    drain(process.stderr);
+  }
+
+  Future<_Health> _probeHealth(int port) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final request = await client
+          .getUrl(Uri.parse('http://127.0.0.1:$port/'))
+          .timeout(const Duration(seconds: 5));
+      request.headers.set(HttpHeaders.acceptHeader, 'text/html');
+      final response = await request.close().timeout(
+        const Duration(seconds: 8),
+      );
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 8));
+      // Without a cookie the Harness answers 401 and names the reason; that is
+      // the healthy answer. A 200 means an already authenticated client.
+      if (response.statusCode == HttpStatus.unauthorized &&
+          body.contains('dsh web authentication required')) {
+        return const _Health(healthy: true);
+      }
+      if (response.statusCode == HttpStatus.ok) {
+        return const _Health(healthy: true);
+      }
+      return _Health(
+        healthy: false,
+        problem: 'HTTP ${response.statusCode} on port $port',
+      );
+    } on SocketException catch (error) {
+      return _Health(healthy: false, problem: error.message);
+    } on TimeoutException {
+      return _Health(healthy: false, problem: 'no answer on port $port');
+    } on HttpException catch (error) {
+      return _Health(healthy: false, problem: error.message);
+    } catch (error) {
+      return _Health(healthy: false, problem: '$error');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  // ------------------------------------------------------------------ helpers
+
+  Future<bool> _rootfsReady() async => await _readMarker() != null;
+
+  Future<Map<String, dynamic>?> _readMarker() async {
+    try {
+      if (!await _readyMarker.exists()) return null;
+      final Object? decoded = jsonDecode(await _readyMarker.readAsString());
+      if (decoded is! Map<String, dynamic>) return null;
+      return decoded;
+    } catch (_) {
+      // A damaged marker means "not installed", which is recoverable by
+      // reinstalling; never crash probe() over it.
+      return null;
+    }
+  }
+
+  String? _stringField(Map<String, dynamic>? map, String key) {
+    final value = map?[key];
+    return value is String && value.isNotEmpty ? value : null;
+  }
+
+  Future<String?> _installedDistroId() async {
+    final marker = await _readMarker();
+    final id = marker?['id'];
+    return id is String && id.isNotEmpty ? id : null;
+  }
+
+  LocalRuntimeException _prootProcessError(ProcessException error) {
+    if (error.errorCode == 13) {
+      return LocalRuntimeException(
+        'proot_exec_denied',
+        '${error.message} (${error.executable})',
+      );
+    }
+    return LocalRuntimeException(
+      'proot_missing',
+      '${error.message} (${error.executable})',
+    );
+  }
+
+  LocalRuntimeException _asRuntimeError(Object error, String fallbackCode) {
+    if (error is LocalRuntimeException) return error;
+    if (error is DownloadChecksumException) {
+      return LocalRuntimeException(fallbackCode, 'SHA-256 mismatch');
+    }
+    if (error is FileSystemException && _isDiskFull(error)) {
+      return LocalRuntimeException('disk_full', error.message);
+    }
+    if (error is TextFetchException) {
+      return LocalRuntimeException(fallbackCode, error.problem);
+    }
+    if (error is SocketException || error is HttpException) {
+      return LocalRuntimeException(fallbackCode, '$error');
+    }
+    if (error is TimeoutException) {
+      return LocalRuntimeException(fallbackCode, '$error');
+    }
+    return LocalRuntimeException(fallbackCode, '$error');
+  }
+
+  bool _isDiskFull(FileSystemException error) {
+    final code = error.osError?.errorCode;
+    // ENOSPC is 28 on Linux and 112 on Android/iOS Darwin-style errors.
+    if (code == 28 || code == 112) return true;
+    final message = error.message.toLowerCase();
+    return message.contains('no space left') ||
+        message.contains('enospc') ||
+        message.contains('no space');
+  }
+
+  String _fallbackCode(LocalStep step) => switch (step) {
+    LocalStep.runtime => 'proot_missing',
+    LocalStep.rootfs => 'rootfs_extract_failed',
+    LocalStep.base => 'apt_failed',
+    LocalStep.node => 'node_download_failed',
+    LocalStep.dsh => 'npm_failed',
+    LocalStep.check => 'npm_failed',
+  };
+
+  String _megabytes(int bytes) =>
+      '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+
+  Future<void> _deleteIfExists(FileSystemEntity entity) async {
+    if (await entity.exists()) {
+      await entity.delete(recursive: true);
+    }
+  }
+
+  void _emitStep(
+    void Function(LocalDeployEvent event) onEvent,
+    LocalStep step,
+    LocalStepState state, {
+    double? fraction,
+    String? detail,
+  }) {
+    onEvent(
+      LocalDeployEvent(
+        step: step,
+        state: state,
+        fraction: fraction,
+        detail: detail,
+      ),
+    );
+  }
+
+  void _emitLog(
+    void Function(LocalDeployEvent event) onEvent,
+    LocalStep step,
+    String line,
+  ) {
+    final trimmed = line.trimRight();
+    if (trimmed.trim().isEmpty) return;
+    onEvent(
+      LocalDeployEvent.log(
+        step,
+        trimmed.length > 500 ? '${trimmed.substring(0, 500)}…' : trimmed,
+      ),
+    );
+  }
+}
+
+/// One discovered Ubuntu base image: the core release record plus the digest
+/// joined from the release's `SHA256SUMS`.
+final class _UbuntuTarget {
+  const _UbuntuTarget({
+    required this.release,
+    required this.fileName,
+    required this.sha256,
+  });
+
+  final UbuntuRelease release;
+  final String fileName;
+  final String sha256;
+
+  String get id => 'ubuntu-${release.version}';
+
+  String get label => 'Ubuntu ${release.version}';
+
+  String get detail {
+    final bytes = release.bytes;
+    return bytes == null
+        ? release.arch
+        : '${release.arch} · ${approximateSize(bytes)}';
+  }
+}
+
+/// One finished guest command: its exit code and captured output lines.
+final class _GuestResult {
+  /// Creates the result.
+  const _GuestResult({
+    required this.exitCode,
+    required this.stdout,
+    required this.stderr,
+  });
+
+  /// The guest command's exit code.
+  final int exitCode;
+
+  /// Standard output lines, in order.
+  final List<String> stdout;
+
+  /// Standard error lines, in order.
+  final List<String> stderr;
+
+  /// The first non-empty stdout line, e.g. a version printed by `--version`.
+  String? get firstStdoutLine {
+    for (final line in stdout) {
+      final trimmed = line.trim();
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return null;
+  }
+
+  /// The last few output lines, for a short failure detail (never a secret).
+  String get tail {
+    final lines = <String>[
+      for (final line in <String>[...stderr, ...stdout])
+        if (line.trim().isNotEmpty) line.trim(),
+    ];
+    final tailed = lines.length <= 4 ? lines : lines.sublist(lines.length - 4);
+    final joined = tailed.join(' | ');
+    return joined.length > 400
+        ? '…${joined.substring(joined.length - 400)}'
+        : joined;
+  }
+}
+
+/// The result of one health check against the loopback port.
+final class _Health {
+  const _Health({required this.healthy, this.problem});
+
+  final bool healthy;
+  final String? problem;
+}

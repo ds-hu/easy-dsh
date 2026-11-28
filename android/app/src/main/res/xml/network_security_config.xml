@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Harness UI is served by the tunnel on the device's own loopback, so
-     that one host may speak plain HTTP; everything else stays HTTPS-only.
-     Without this, WebView refuses http://127.0.0.1 with
-     net::ERR_CLEARTEXT_NOT_PERMITTED on Android 9 and later. -->
+<!-- A Harness UI can be reached three ways, and two of them may speak plain
+     HTTP: the tunnel and the local environment serve it on the device's own
+     loopback, and a direct connection may point at a LAN or public
+     `dsh web` that has no TLS (the default `dsh web` prints an http URL).
+     Android blocks cleartext by default since 9, so it is re-permitted here;
+     without this the WebView fails with net::ERR_CLEARTEXT_NOT_PERMITTED for
+     LAN origins. The app itself only sends HTTP to origins the user added,
+     and the direct form's help text recommends TLS (`--tls-cert` or a reverse
+     proxy) for anything beyond a trusted network. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

@@ -52,3 +52,9 @@ app.*.map.json
 
 # Local Android toolchain configuration.
 /android/local.properties
+
+# The Android PRoot runtime, restored from dependencies/termux/ by
+# tool/fetch_proot.sh before every Android build (see android/app/build.gradle.kts).
+# The pinned archive and jniLibs/NOTICE stay in git; the extracted .so files are
+# build artifacts.
+/android/app/src/main/jniLibs/**/*.so

@@ -1,0 +1,82 @@
+Easy DSH — Android local deployment: third-party native code
+============================================================
+
+This directory holds prebuilt Termux binaries for the Android PRoot runtime.
+The `.so` files are **not** committed: `tool/fetch_proot.sh` restores them from
+the pinned archive `dependencies/termux/proot-5.1.107.92.tar.xz` and verifies
+every file against `tool/proot_checksums.txt` before an Android build packages
+them. The archive is kept in git because Termux's rolling package pool removes
+old versions.
+
+Easy DSH's own code is MIT licensed. The binaries below keep their own
+licences. They are **executed as separate processes** by
+`lib/src/local/proot_runtime.dart` (PRoot as the tracer, and libtalloc /
+libandroid-shmem as its shared libraries loaded from the app's native library
+directory). None of them is linked into Easy DSH's process, and no Termux or
+PRoot source is compiled into this repository.
+
+PRoot (libproot_exec.so, libproot_loader.so)
+--------------------------------------------
+Upstream:  https://proot-me.github.io (PRoot, Copyright STMicroelectronics)
+Termux fork: https://github.com/termux/proot
+Termux build recipe: https://github.com/termux/termux-packages/tree/master/packages/proot
+Licence:   GNU General Public License v2.0 or later (GPL-2.0-or-later)
+
+Termux package: proot 5.1.107.92
+Pool: https://packages.termux.dev/apt/termux-main/pool/main/p/proot/
+
+  proot_5.1.107.92_arm.deb      →  jniLibs/armeabi-v7a/
+  proot_5.1.107.92_aarch64.deb  →  jniLibs/arm64-v8a/
+  proot_5.1.107.92_x86_64.deb   →  jniLibs/x86_64/
+
+Corresponding source for the GPL binaries is the Termux PRoot tree named
+above, built with the Termux package recipe. The versions and the per-file
+SHA-256s below identify the exact binaries; a distributor of an APK containing
+them must keep this notice and make that source available.
+
+SHA-256 of the deployed files (also in tool/proot_checksums.txt):
+
+  efb41b19b15aaa13b4498cde3ca051fed8e2c39ae5d8d21f308c07934a0eb215  armeabi-v7a/libproot_exec.so
+  c64fcdc4e487ac6ec39955faf0049235258cbe284a6255797945817dd7c36198  armeabi-v7a/libproot_loader.so
+  ea47e17da8e6ff4882c169c6508861e5b4be9227e477c6020f4f14facc85c10d  arm64-v8a/libproot_exec.so
+  44ef39c1e1a18c09f6e4c4b5d6f8bba82d30596598bd155ec162d05c5122ff04  arm64-v8a/libproot_loader.so
+  5c6b99c48ebb87580551afd654e49eb8d178fd45fef0b65397c99a1d901c417b  x86_64/libproot_exec.so
+  914564ea1c66f50b38f18cac857fcf814c6b1ab027789178880fca1d530599b3  x86_64/libproot_loader.so
+
+libtalloc (libtalloc.so)
+------------------------
+Upstream:  https://talloc.samba.org (Samba talloc)
+Termux fork: https://github.com/termux/libtalloc
+Licence:   GNU Lesser General Public License v3.0 or later (LGPL-3.0-or-later)
+
+Termux package: libtalloc 2.4.3
+
+PRoot's DT_NEEDED is `libtalloc.so.2`. Android's packager only extracts files
+named `lib*.so`, so the ELF is packaged as `libtalloc.so`; at runtime the app
+copies it to `<app support>/tmp/libtalloc.so.2` and puts that directory first on
+`LD_LIBRARY_PATH` so the dynamic linker finds the SONAME it was built against.
+
+  3dcee54ca8c49689d1324269af92bc322cdbdadea801830cb7ff8516e74758c5  armeabi-v7a/libtalloc.so
+  3c9b207c0a6ea2896b7523e03f55d9ab0d9e88baa115d4c32b84058ff4246fbb  arm64-v8a/libtalloc.so
+  77be445f4ec245fff9c19e9874ebcf99618244cf48737f5fca938316daaa70da  x86_64/libtalloc.so
+
+libandroid-shmem (libandroid-shmem.so)
+--------------------------------------
+Upstream:  https://github.com/termux/libandroid-shmem
+Licence:   BSD 3-Clause
+           Copyright (c) 2013, Sergii Pylypenko
+           Copyright (c) 2017, Fredrik Fornwall
+
+Termux package: libandroid-shmem 0.7
+
+Required by Termux PRoot 5.1.107.92 (DT_NEEDED `libandroid-shmem.so`).
+
+  ef35602fa6c8bca9081af1594fabeacbd98b6e8921dd6be54484291933b8040f  armeabi-v7a/libandroid-shmem.so
+  84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731  arm64-v8a/libandroid-shmem.so
+  092926060298acd3778e6239033d7aef1280dcb59aebe021a3719612e6a3465f  x86_64/libandroid-shmem.so
+
+How to update
+-------------
+See `dependencies/termux/README.md`. Replace the archive, the archive SHA-256
+in `tool/fetch_proot.sh`, `tool/proot_checksums.txt`, and this notice together;
+the Android build fails on any mismatch or missing library.

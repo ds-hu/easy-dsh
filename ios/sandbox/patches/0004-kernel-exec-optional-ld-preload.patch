@@ -1,0 +1,22 @@
+--- a/kernel/exec.c
++++ b/kernel/exec.c
+@@ -990,8 +990,18 @@
+             static const char *ld_preload = "LD_PRELOAD=/lib/zero_free.so";
+             size_t env_len = strlen(ld_preload) + 1;
+ 
++            // Easy DSH: the pinned fork hard-codes this preload, but the
++            // zeroing allocator it names is an OpenMinis production artifact
++            // that is not part of the fork. Preload it only when the shipped
++            // rootfs actually contains it; otherwise musl's dynamic loader
++            // prints a missing-library warning on every node start.
++            struct fd *preload_probe = generic_open("/lib/zero_free.so", O_RDONLY_, 0);
++            bool preload_present = !IS_ERR(preload_probe);
++            if (preload_present)
++                fd_close(preload_probe);
++
+             // Check if LD_PRELOAD is already set
+-            bool found = false;
++            bool found = !preload_present;
+             char *q = envp;
+             while (*q != '\0') {
+                 if (strncmp(q, "LD_PRELOAD=", 11) == 0) { found = true; break; }

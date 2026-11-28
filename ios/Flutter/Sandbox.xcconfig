@@ -1,0 +1,29 @@
+// Copyright (c) 2026 the Easy DSH authors.
+// SPDX-License-Identifier: MIT
+//
+// Build settings for the in-process iSH sandbox.
+//
+// ios/sandbox/ensure_artifacts.sh (an Xcode script phase that runs before
+// Sources) builds the static libraries and the bundled Alpine rootfs into
+// ios/sandbox/build and ios/sandbox/resources. This file points the compiler
+// and linker at them; it is included by Debug.xcconfig and Release.xcconfig so
+// both configurations get the same wiring.
+//
+// The headers are C, from the pinned iSH source. ISH_INTERNAL unlocks the
+// fakefs API that they guard; it is not a feature switch.
+//
+// libish_all.a is the three iSH libraries combined into one archive by
+// ios/sandbox/build_ish.sh, because the kernel and the emulator call into each
+// other and ld64 does not rescan separate archives.
+//
+// sqlite3 and z are the system libraries iSH's fakefs metadata database and
+// its ELF/compression paths need; both are stable iOS system libraries, so
+// they are linked directly rather than bundled.
+
+HEADER_SEARCH_PATHS = $(inherited) "$(SRCROOT)/sandbox/build/include" "$(SRCROOT)/sandbox/build/include/ish"
+
+LIBRARY_SEARCH_PATHS = $(inherited) "$(SRCROOT)/sandbox/build/$(PLATFORM_NAME)"
+
+OTHER_LDFLAGS = $(inherited) -lish_all -lsqlite3 -lz
+
+GCC_PREPROCESSOR_DEFINITIONS = $(inherited) ISH_INTERNAL=1

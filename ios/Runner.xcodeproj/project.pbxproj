@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ED15A1D00000000000000001 /* ISHBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = ED15A1C00000000000000002 /* ISHBridge.m */; };
+		ED15A1D00000000000000002 /* ISHRuntime.m in Sources */ = {isa = PBXBuildFile; fileRef = ED15A1C00000000000000004 /* ISHRuntime.m */; };
+		ED15A1D00000000000000003 /* resources in Resources */ = {isa = PBXBuildFile; fileRef = ED15A1C00000000000000005 /* resources */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
@@ -43,6 +46,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		ED15A1C00000000000000001 /* ISHBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ISHBridge.h; sourceTree = "<group>"; };
+		ED15A1C00000000000000002 /* ISHBridge.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ISHBridge.m; sourceTree = "<group>"; };
+		ED15A1C00000000000000003 /* ISHRuntime.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ISHRuntime.h; sourceTree = "<group>"; };
+		ED15A1C00000000000000004 /* ISHRuntime.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ISHRuntime.m; sourceTree = "<group>"; };
+		ED15A1C00000000000000005 /* resources */ = {isa = PBXFileReference; lastKnownFileType = folder; name = resources; path = sandbox/resources; sourceTree = SOURCE_ROOT; };
+		ED15A1C00000000000000006 /* Sandbox.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Sandbox.xcconfig; path = Flutter/Sandbox.xcconfig; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -75,6 +84,17 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		ED15A1C00000000000000010 /* Ish */ = {
+			isa = PBXGroup;
+			children = (
+				ED15A1C00000000000000001 /* ISHBridge.h */,
+				ED15A1C00000000000000002 /* ISHBridge.m */,
+				ED15A1C00000000000000003 /* ISHRuntime.h */,
+				ED15A1C00000000000000004 /* ISHRuntime.m */,
+			);
+			path = Ish;
+			sourceTree = "<group>";
+		};
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -90,6 +110,7 @@
 				3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */,
 				9740EEB21CF90195004384FC /* Debug.xcconfig */,
 				7AFA3C8E1D35360C0083082E /* Release.xcconfig */,
+				ED15A1C00000000000000006 /* Sandbox.xcconfig */,
 				9740EEB31CF90195004384FC /* Generated.xcconfig */,
 			);
 			name = Flutter;
@@ -102,6 +123,7 @@
 				97C146F01CF9000F007C117D /* Runner */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
+				ED15A1C00000000000000005 /* resources */,
 			);
 			sourceTree = "<group>";
 		};
@@ -126,6 +148,7 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
+				ED15A1C00000000000000010 /* Ish */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -156,6 +179,7 @@
 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
 			buildPhases = (
 				9740EEB61CF901F6004384FC /* Run Script */,
+				ED15A1E00000000000000001 /* Build iSH Sandbox */,
 				97C146EA1CF9000F007C117D /* Sources */,
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
@@ -233,12 +257,35 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				ED15A1D00000000000000003 /* resources in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		ED15A1E00000000000000001 /* Build iSH Sandbox */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/sandbox/build_ish.sh",
+				"$(SRCROOT)/sandbox/prepare_alpine_rootfs.sh",
+				"$(SRCROOT)/sandbox/ensure_artifacts.sh",
+				"$(SRCROOT)/sandbox/patches/0001-kernel-exit-status.patch",
+				"$(SRCROOT)/sandbox/patches/0002-kernel-uname-hostname-bounds.patch",
+				"$(SRCROOT)/sandbox/patches/0003-fs-poll-host-managed-lifetime.patch",
+				"$(SRCROOT)/sandbox/patches/0004-kernel-exec-optional-ld-preload.patch",
+			);
+			name = "Build iSH Sandbox";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -e\n\"$SRCROOT/sandbox/ensure_artifacts.sh\"\n";
+		};
 		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -288,6 +335,8 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
+				ED15A1D00000000000000001 /* ISHBridge.m in Sources */,
+				ED15A1D00000000000000002 /* ISHRuntime.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

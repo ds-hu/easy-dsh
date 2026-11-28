@@ -3,7 +3,6 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
-
 android {
     namespace = "io.github.dshu.easy_dsh"
     compileSdk = flutter.compileSdkVersion
@@ -35,6 +34,17 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    packaging {
+        jniLibs {
+            // The local DSH runtime executes libproot_exec.so straight from
+            // applicationInfo.nativeLibraryDir (lib/src/local/proot_runtime.dart).
+            // With the AGP default the libraries stay compressed inside the
+            // APK and that directory has nothing to exec, so Android must
+            // extract every .so at install time.
+            useLegacyPackaging = true
+        }
+    }
 }
 
 kotlin {
@@ -46,3 +56,60 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// The pinned Termux PRoot runtime the local DSH deployment executes.
+//
+// The libraries are third-party GPLv2/LGPL/BSD binaries (see
+// android/app/src/main/jniLibs/NOTICE), never committed: tool/fetch_proot.sh
+// restores them from the checked-in archive dependencies/termux/, verifying the
+// archive and every file against tool/proot_checksums.txt. The task is wired
+// into preBuild and fails the build when a required library is still missing,
+// instead of shipping an APK whose local deployment cannot start. It uses bash
+// explicitly: Android release builds run on ubuntu-latest CI, and macOS has
+// /bin/bash; Windows contributors need a POSIX bash on PATH (Git for Windows).
+val requiredProotLibraries = listOf(
+    "armeabi-v7a/libproot_exec.so",
+    "armeabi-v7a/libproot_loader.so",
+    "armeabi-v7a/libtalloc.so",
+    "armeabi-v7a/libandroid-shmem.so",
+    "arm64-v8a/libproot_exec.so",
+    "arm64-v8a/libproot_loader.so",
+    "arm64-v8a/libtalloc.so",
+    "arm64-v8a/libandroid-shmem.so",
+    "x86_64/libproot_exec.so",
+    "x86_64/libproot_loader.so",
+    "x86_64/libtalloc.so",
+    "x86_64/libandroid-shmem.so",
+)
+
+val fetchProot = tasks.register<Exec>("fetchProot") {
+    val repositoryRoot = rootProject.projectDir.parentFile
+    commandLine("bash", "tool/fetch_proot.sh")
+    workingDir(repositoryRoot)
+    inputs.file(repositoryRoot.resolve("dependencies/termux/proot-5.1.107.92.tar.xz"))
+    inputs.file(repositoryRoot.resolve("tool/proot_checksums.txt"))
+    inputs.file(repositoryRoot.resolve("tool/fetch_proot.sh"))
+    outputs.files(
+        requiredProotLibraries.map { layout.projectDirectory.file("src/main/jniLibs/$it") },
+    )
+    doLast {
+        val jniLibs = layout.projectDirectory.dir("src/main/jniLibs")
+        val missing = requiredProotLibraries.filter { name ->
+            val library = jniLibs.file(name).asFile
+            !library.isFile || library.length() == 0L
+        }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "PRoot runtime libraries are missing after tool/fetch_proot.sh: " +
+                    missing.joinToString()),
+            )
+        }
+    }
+}
+
+tasks.whenTaskAdded {
+    if (name == "preBuild") {
+        dependsOn(fetchProot)
+    }
+}
+tasks.findByName("preBuild")?.dependsOn(fetchProot)

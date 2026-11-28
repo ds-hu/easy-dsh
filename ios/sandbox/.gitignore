@@ -1,0 +1,14 @@
+# iOS sandbox build outputs and downloaded sources.
+#
+# Everything here is produced by build_ish.sh / prepare_alpine_rootfs.sh at
+# build time (locally and in CI) and must never be committed: it is tens to
+# hundreds of megabytes of third-party GPLv3 source and binaries, pinned in
+# NOTICE and rebuilt deterministically by the scripts.
+/ish/
+/build/
+/.cache/
+/resources/alpine-rootfs.zip
+/resources/alpine-rootfs.version
+/resources/VERSION
+/resources/.stamp
+/resources/libvdso.so.elf

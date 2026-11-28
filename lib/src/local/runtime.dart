@@ -1,0 +1,372 @@
+// Copyright (c) 2026 the Easy DSH authors.
+// SPDX-License-Identifier: MIT
+
+import 'dart:io';
+
+// The runtime kind is part of the pure-Dart deployment contract (it is stored
+// in the book), so it is defined once in the core package. Imported here for
+// this file's interface and re-exported so every `src/local` file that imports
+// the runtime contract can name it without a second import.
+import 'package:easy_dsh_core/easy_dsh_core.dart' show LocalRuntimeKind;
+export 'package:easy_dsh_core/easy_dsh_core.dart' show LocalRuntimeKind;
+
+/// Where a local deployment is in its life.
+enum LocalPhase {
+  /// This build or platform cannot deploy DSH locally.
+  unsupported,
+
+  /// Nothing is installed yet (or it was removed).
+  notInstalled,
+
+  /// Provisioning the environment, Node and DSH.
+  installing,
+
+  /// Installed, and `dsh web` is not running.
+  ready,
+
+  /// `dsh web` is coming up.
+  starting,
+
+  /// `dsh web` answered its health check.
+  running,
+
+  /// The last attempt failed; the message explains it.
+  failed,
+}
+
+/// The provisioning steps shown in the deployment sheet.
+enum LocalStep {
+  /// The platform runtime (PRoot, iSH) itself.
+  runtime,
+
+  /// The Linux distribution image.
+  rootfs,
+
+  /// Base packages the runtime needs.
+  base,
+
+  /// Node.js and npm.
+  node,
+
+  /// The DSH package from npm.
+  dsh,
+
+  /// A final health check.
+  check,
+}
+
+/// One step's state.
+enum LocalStepState { pending, running, done, failed, skipped }
+
+/// A step transition, as the deployment UI receives it.
+final class LocalStepProgress {
+  /// Creates a snapshot of one step.
+  const LocalStepProgress({
+    required this.step,
+    required this.state,
+    this.fraction,
+    this.detail,
+  });
+
+  /// The step this snapshot is about.
+  final LocalStep step;
+
+  /// Its state.
+  final LocalStepState state;
+
+  /// How far the step is, 0 to 1, when it can be measured.
+  final double? fraction;
+
+  /// A short technical detail, safe to show under the step.
+  final String? detail;
+}
+
+/// One event from [LocalEnvironmentRuntime.install] or `updateDsh`: a step
+/// transition, or a line of command output for the log.
+final class LocalDeployEvent {
+  /// Creates a step event.
+  const LocalDeployEvent({
+    required this.step,
+    required this.state,
+    this.fraction,
+    this.detail,
+  });
+
+  /// Creates a log line attributed to [step].
+  const LocalDeployEvent.log(this.step, String this.detail)
+    : state = LocalStepState.running,
+      fraction = null;
+
+  /// The step the event belongs to.
+  final LocalStep step;
+
+  /// The new state of that step.
+  final LocalStepState state;
+
+  /// How far the step is, 0 to 1, when it can be measured.
+  final double? fraction;
+
+  /// A command line, a version, or a short technical note.
+  final String? detail;
+}
+
+/// One distribution a runtime can install, as offered in the version picker.
+final class LocalDistroOption {
+  /// Creates an option.
+  const LocalDistroOption({
+    required this.id,
+    required this.label,
+    required this.detail,
+    this.downloadBytes,
+  });
+
+  /// The stable identifier [LocalEnvironmentRuntime.install] accepts, e.g.
+  /// `ubuntu-26.04.1`.
+  final String id;
+
+  /// The human name, e.g. `Ubuntu 26.04.1`.
+  final String label;
+
+  /// A short technical line, e.g. `arm64 · ~33 MB`.
+  final String detail;
+
+  /// The download size when the publisher states one, for the confirmation
+  /// text and the free-space check.
+  final int? downloadBytes;
+}
+
+/// What the runtime says about the device without changing anything.
+final class LocalProbe {
+  /// Creates a probe result.
+  const LocalProbe({
+    required this.supported,
+    this.unsupportedReason,
+    this.rootfsReady = false,
+    this.distroLabel,
+    this.arch,
+    this.diskBytes,
+    this.workspacePath,
+    this.nodeVersion,
+    this.nodeTarget,
+  });
+
+  /// Whether this runtime can work at all on this build.
+  final bool supported;
+
+  /// A stable reason code when [supported] is false.
+  final String? unsupportedReason;
+
+  /// Whether a usable root filesystem is already on disk.
+  final bool rootfsReady;
+
+  /// A human label for the installed distribution, e.g. `Ubuntu 26.04.1`.
+  final String? distroLabel;
+
+  /// The guest architecture, e.g. `arm64`.
+  final String? arch;
+
+  /// Free bytes on the volume that holds the environment, when known.
+  final int? diskBytes;
+
+  /// The workspace path the file manager and `dsh web` use.
+  final String? workspacePath;
+
+  /// A Node.js version already available on the device or recorded in the
+  /// installed environment, when the runtime can answer without a guest exec
+  /// (desktop probes the host; iSH reads its install marker; PRoot leaves it
+  /// null because provisioning is what installs Node).
+  final String? nodeVersion;
+
+  /// The Node.js version the runtime would download when provisioning, when
+  /// that decision can be made without downloading (desktop reads the LTS
+  /// index; PRoot/iSH know the pinned version they ship).
+  final String? nodeTarget;
+}
+
+/// Versions inside the environment.
+final class LocalVersions {
+  /// Creates a version snapshot.
+  const LocalVersions({this.node, this.npm, this.dsh, this.rootfs, this.arch});
+
+  /// Node.js version, e.g. `v26.13.1`.
+  final String? node;
+
+  /// npm version.
+  final String? npm;
+
+  /// The installed `@deepseek-ai/dsh` version.
+  final String? dsh;
+
+  /// The distribution or rootfs version.
+  final String? rootfs;
+
+  /// The guest architecture.
+  final String? arch;
+}
+
+/// A running `dsh web` inside the local environment.
+final class LocalServer {
+  /// Creates the handle.
+  const LocalServer({required this.port, required this.uri, this.launchToken});
+
+  /// The loopback port it bound.
+  final int port;
+
+  /// The origin the WebView opens, without the launch token.
+  final Uri uri;
+
+  /// The launch token from the printed URL, when the runtime captured it.
+  final String? launchToken;
+}
+
+/// One row in the workspace file manager.
+final class LocalFileEntry {
+  /// Creates a row.
+  const LocalFileEntry({
+    required this.name,
+    required this.path,
+    required this.isDirectory,
+    required this.size,
+    required this.modified,
+  });
+
+  /// The basename.
+  final String name;
+
+  /// The absolute path inside the environment.
+  final String path;
+
+  /// Whether this is a directory.
+  final bool isDirectory;
+
+  /// Bytes, 0 for directories.
+  final int size;
+
+  /// Last modification time.
+  final DateTime modified;
+}
+
+/// The file manager and editor over one environment's workspace.
+abstract interface class LocalFileSystem {
+  /// Lists [path], directories first, then names.
+  Future<List<LocalFileEntry>> list(String path);
+
+  /// Reads a text file.
+  Future<String> readText(String path);
+
+  /// Replaces a text file.
+  Future<void> writeText(String path, String contents);
+
+  /// Creates one directory.
+  Future<void> createDirectory(String path);
+
+  /// Renames or moves [from] to [to].
+  Future<void> rename(String from, String to);
+
+  /// Deletes [path], recursively for a directory.
+  Future<void> delete(String path);
+
+  /// Copies a file from the device into [directory].
+  Future<void> importFile(File source, String directory);
+}
+
+/// A failure the controller maps to a sentence. [code] is stable; [detail] is
+/// short technical text for the disclosure, never a secret.
+final class LocalRuntimeException implements Exception {
+  /// Creates the exception.
+  const LocalRuntimeException(this.code, [this.detail]);
+
+  /// A stable reason, e.g. `rootfs_download_failed`.
+  final String code;
+
+  /// Optional technical detail for the details line.
+  final String? detail;
+
+  @override
+  String toString() =>
+      'LocalRuntimeException($code${detail == null ? '' : ': $detail'})';
+}
+
+/// Why a workspace file cannot be opened in the editor. [code] is stable.
+enum LocalFileProblem { tooLarge, notText }
+
+/// Thrown by [LocalFileSystem.readText] when the editor cannot show a file.
+final class LocalFileException implements Exception {
+  /// Creates the exception.
+  const LocalFileException(this.problem, this.path);
+
+  /// What is wrong with the file.
+  final LocalFileProblem problem;
+
+  /// The guest path, for the message.
+  final String path;
+
+  @override
+  String toString() => 'LocalFileException(${problem.name}, $path)';
+}
+
+/// One platform's way to provision and run a local Harness.
+///
+/// The app-layer controller owns the state machine; an implementation only
+/// knows how to execute things in its environment. Every method may throw: the
+/// controller maps failures to a sentence and leaves the runtime reusable.
+abstract interface class LocalEnvironmentRuntime {
+  /// Which environment this is.
+  LocalRuntimeKind get kind;
+
+  /// A short platform label for the UI, e.g. `Android`.
+  String get platformLabel;
+
+  /// The default distribution for this runtime, e.g. `ubuntu-26.04.1`.
+  String get defaultDistroId;
+
+  /// The distributions this runtime can install, newest first.
+  ///
+  /// The UI asks for this once the user taps 本地部署; the ids are what
+  /// [install] accepts. A runtime that has no choice to offer (iOS, whose
+  /// Alpine image ships with the app) returns its single option. Discovered
+  /// options are cached in memory, but a failed discovery may be retried by
+  /// calling this again.
+  Future<List<LocalDistroOption>> distros();
+
+  /// Reads what is installed, without changing anything.
+  Future<LocalProbe> probe();
+
+  /// Provisions the environment, Node and the latest DSH. [onEvent] receives
+  /// step transitions and log lines as they happen.
+  Future<void> install({
+    required String distroId,
+    required void Function(LocalDeployEvent event) onEvent,
+  });
+
+  /// Reinstalls the DSH package from npm's `latest` tag and leaves the
+  /// environment's own data alone.
+  Future<void> updateDsh({
+    required void Function(LocalDeployEvent event) onEvent,
+  });
+
+  /// Starts `dsh web` on [port] (0 asks the environment for a free one) and
+  /// returns once it answers. [onLog] receives every output line while the
+  /// server runs; [environment] is added on top of the runtime's own.
+  Future<LocalServer> start({
+    required int port,
+    required Map<String, String> environment,
+    required void Function(String line) onLog,
+  });
+
+  /// Stops the server, if running. Idempotent.
+  Future<void> stop();
+
+  /// Reads installed versions.
+  Future<LocalVersions> versions();
+
+  /// The workspace file manager. Only valid once the environment is ready.
+  Future<LocalFileSystem> files();
+
+  /// Deletes the environment and everything in it. The controller confirms
+  /// with the user first.
+  Future<void> remove();
+
+  /// Releases watchers and processes. Called when the app model is disposed.
+  Future<void> dispose();
+}

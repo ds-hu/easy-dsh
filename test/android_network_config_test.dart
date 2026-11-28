@@ -5,12 +5,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The Harness UI comes from the tunnel, on plain HTTP over the device's
-/// loopback. Android blocks that by default since 9, so the manifest has to
-/// point at a config that re-permits it for loopback only. These assertions
-/// keep the regression from silently returning.
+/// A Harness UI may be served over plain HTTP on loopback (tunnel, local
+/// deployment) or on a LAN/public direct origin whose `dsh web` has no TLS.
+/// Android blocks cleartext by default since 9, so the manifest points at a
+/// config that re-permits it. These assertions keep the regression from
+/// silently returning.
 void main() {
-  test('Android permits cleartext on loopback and nowhere else', () {
+  test('Android permits the cleartext origins the three modes can use', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
     expect(
@@ -21,15 +22,7 @@ void main() {
     final config = File(
       'android/app/src/main/res/xml/network_security_config.xml',
     ).readAsStringSync();
-    expect(config, contains('<base-config cleartextTrafficPermitted="false"'));
-    final loopback = RegExp(
-      r'<domain-config cleartextTrafficPermitted="true">\s*'
-      r'<domain includeSubdomains="false">127\.0\.0\.1</domain>',
-    );
-    expect(loopback.hasMatch(config), isTrue);
-    expect(
-      config,
-      contains('<domain includeSubdomains="false">localhost</domain>'),
-    );
+    expect(config, contains('<base-config cleartextTrafficPermitted="true"'));
+    expect(config, isNot(contains('cleartextTrafficPermitted="false"')));
   });
 }

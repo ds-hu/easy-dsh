@@ -37,6 +37,33 @@ libtailcat also ships a small DERP/STUN relay tool that the end-to-end tests
 build locally (`tool/testrelay/`). The copy is BSD 3-Clause and keeps its
 header and license file (`LICENSE.libtailcat`).
 
+## Local deployment
+
+The local deployment mode runs DeepSeek Harness in a Linux environment on the
+device. Two third-party native components are involved; Easy DSH's own code
+stays MIT in both cases.
+
+### Android: Termux PRoot (separate process)
+
+The Android APK contains prebuilt Termux PRoot binaries, restored from
+`dependencies/termux/` by `tool/fetch_proot.sh` and verified against
+`tool/proot_checksums.txt`. They are GPL-2.0-or-later / LGPL / BSD as recorded
+in `android/app/src/main/jniLibs/NOTICE`, with their upstream sources and the
+exact per-file SHA-256s. They are executed as separate processes, never linked
+into Easy DSH. A distributor of an APK containing them must keep that notice
+and make the corresponding Termux PRoot source available.
+
+### iOS: iSH (GPLv3 combined work)
+
+The iOS build's local deployment mode links the iSH Linux emulator, which is
+GPLv3 software with an additional App Store exception. That makes the iOS
+binary a GPLv3 combined work. The pinned iSH source commit, the patches applied
+to it, the build scripts that reproduce it, the bundled Alpine root filesystem
+and the licences of its packages, and the full GPLv3 and exception texts are in
+`ios/sandbox/NOTICE`, `ios/sandbox/LICENSE-GPL-3.0` and
+`ios/sandbox/LICENSE-IOS-EXCEPTION`. Corresponding source is this repository
+together with the pinned iSH commit named in that notice.
+
 ## Typefaces
 
 IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1, are bundled in

@@ -1,7 +1,7 @@
 name: easy_dsh
-description: "Easy DSH — a client for a DeepSeek Harness host that is reachable through a tailcat tunnel."
+description: "Easy DSH — open a DeepSeek Harness over a tailcat tunnel, a direct address, or a local deployment on this device."
 publish_to: 'none'
-version: 0.1.2+3
+version: 0.2.0+4
 
 environment:
   sdk: ^3.13.0
@@ -9,6 +9,8 @@ environment:
 dependencies:
   easy_dsh_core:
     path: packages/easy_dsh_core
+  archive: ^4.7.1
+  crypto: ^3.0.8
   file_selector: ^1.1.0
   flutter:
     sdk: flutter
