@@ -29,11 +29,13 @@ from), and builds it there.
 ```sh
 cd packages/easy_dsh_core
 dart pub get
-RELAY=$(dart run tool/testrelay/build.dart)   # needs go and network
+RELAY=$(dart run tool/testrelay/build.dart)   # absolute path; needs go and network
 EASY_DSH_TEST_RELAY=$RELAY dart test -t native
 ```
 
-`EASY_DSH_TEST_RELAY` is how the tests find the binary. Without it they skip
+`EASY_DSH_TEST_RELAY` is how the tests find the binary, and it must be an
+absolute path: the desktop app is launched with its own working directory.
+Without it the end-to-end tests skip
 with a message and the rest of the suite still runs.
 
 ## The app tests

@@ -61,7 +61,7 @@ jobs:
         run: |
           cd packages/easy_dsh_core
           RELAY=$(dart run tool/testrelay/build.dart)
-          echo "path=$RELAY" >> "$GITHUB_OUTPUT"
+          echo "path=$(realpath "$RELAY")" >> "$GITHUB_OUTPUT"
           test -x "$RELAY"
       - name: Core tunnel end-to-end
         run: |
@@ -104,7 +104,7 @@ jobs:
         run: |
           cd packages/easy_dsh_core
           RELAY=$(dart run tool/testrelay/build.dart)
-          echo "path=$RELAY" >> "$GITHUB_OUTPUT"
+          echo "path=$(realpath "$RELAY")" >> "$GITHUB_OUTPUT"
           test -x "$RELAY"
       - name: Core tunnel end-to-end
         run: |

@@ -12,7 +12,7 @@
 /// so the package itself is never modified.
 ///
 /// ```sh
-/// dart run tool/testrelay/build.dart            # prints the binary path
+/// dart run tool/testrelay/build.dart            # prints the binary's full path
 /// EASY_DSH_TEST_RELAY=$(dart run tool/testrelay/build.dart) dart test test/e2e
 /// ```
 ///
@@ -58,7 +58,7 @@ Future<void> main(List<String> arguments) async {
     work.uri.resolve(Platform.isWindows ? 'testrelay.exe' : 'testrelay'),
   );
   if (output.existsSync() && !force) {
-    stdout.writeln(output.path);
+    stdout.writeln(output.absolute.path);
     return;
   }
 
@@ -104,7 +104,7 @@ Future<void> main(List<String> arguments) async {
     stderr.writeln('go build reported success but produced no binary');
     exit(1);
   }
-  stdout.writeln(output.path);
+  stdout.writeln(output.absolute.path);
 }
 
 Future<void> _cloneAt(
