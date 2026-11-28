@@ -35,7 +35,10 @@ EASY_DSH_TEST_RELAY=$RELAY dart test -t native
 
 `EASY_DSH_TEST_RELAY` is how the tests find the binary, and it must be an
 absolute path: the desktop app is launched with its own working directory.
-Without it the end-to-end tests skip
+On macOS the debug entitlements leave the App Sandbox off for the same reason
+(a sandboxed app may not execute a relay that lives outside its bundle); the
+release entitlements keep it on.
+Without `EASY_DSH_TEST_RELAY` the end-to-end tests skip
 with a message and the rest of the suite still runs.
 
 ## The app tests
