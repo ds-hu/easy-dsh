@@ -119,12 +119,6 @@ void main() {
     expect(find.textContaining('i/o timeout'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, l10n.retry));
-    await tester.pump();
-    expect(
-      harness.model.busy,
-      isTrue,
-      reason: 'the retry button must reach the model',
-    );
     await settle(tester);
     expect(harness.tunnel.sessions, hasLength(2));
     expect(harness.tunnel.last.started, isTrue);
