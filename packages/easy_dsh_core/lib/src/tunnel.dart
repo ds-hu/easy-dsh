@@ -90,7 +90,7 @@ AddressInfo describeAddress(String address) {
 final class LiveTunnelClient implements TunnelClient {
   LiveTunnelClient._(this._client);
 
-  /// Opens a client for [server], classifying the two possible config errors
+  /// Opens a client for [link], classifying the two possible config errors
   /// before any network I/O happens.
   factory LiveTunnelClient.open(PluginLink link) {
     try {

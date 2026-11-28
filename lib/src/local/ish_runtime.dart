@@ -48,6 +48,8 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     HttpClient? httpClient,
   }) : _support = Directory(p.normalize(p.absolute(supportDirectory.path))),
        _native = native ?? IshNative(),
+       // The client stays private; tests inject a fake through this seam.
+       // ignore: prefer_initializing_formals
        _httpClient = httpClient {
     _native.listen();
   }
@@ -1165,6 +1167,8 @@ final class _RunHandle {
     required this.subscription,
     required this.result,
     required IshNative native,
+    // A run handle keeps the native seam private like its runtime does.
+    // ignore: prefer_initializing_formals
   }) : _native = native;
 
   final int runId;

@@ -49,6 +49,8 @@ final class AssistantLibrary {
     KeyPairGenerator? generator,
     IdGenerator? idGenerator,
     DateTime Function()? clock,
+    // The store stays private: the library is the only writer.
+    // ignore: prefer_initializing_formals
   }) : _store = store,
        _generator = generator ?? _generateIdentity,
        _idGenerator = idGenerator ?? _randomId,

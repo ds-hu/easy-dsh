@@ -355,8 +355,9 @@ DirectAddress _parseBare(String text) {
     host = authority;
     port = null;
   }
-  if (host.isEmpty)
+  if (host.isEmpty) {
     throw const DirectAddressException(DirectProblem.missingHost);
+  }
   _checkHost(host);
   return _build(scheme: 'http', host: host, port: port, rawPath: rawPath);
 }

@@ -30,7 +30,6 @@ Future<({AppModel model, List<Uri> opened})> buildModel() async {
     library: AssistantLibrary(store: MemoryBookStore()),
     pluginSessions: E2eWorld._session,
     directProbe: E2eWorld._probeDirect,
-    fetchText: fetchTextFromNetwork,
     openLink: (uri) async {
       opened.add(uri);
       return true;
@@ -91,10 +90,7 @@ final class E2eWorld {
   );
 
   static Future<DirectProbeResult> _probeDirect(DirectAddress address) =>
-      DirectProbe(
-        transport: const IoDirectProbeTransport(),
-        timeout: const Duration(seconds: 5),
-      ).check(address);
+      DirectProbe(transport: const IoDirectProbeTransport()).check(address);
 
   /// The local DERP relay.
   final LocalRelay relay;

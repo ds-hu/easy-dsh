@@ -19,7 +19,6 @@ Future<void> main() async {
     pluginSessions: _openSession,
     directProbe: _probeDirect,
     localRuntime: createLocalRuntime,
-    fetchText: fetchTextFromNetwork,
   );
   await model.init();
   runApp(EasyDshApp(model: model));
@@ -28,7 +27,5 @@ Future<void> main() async {
 SessionDriver _openSession(PluginLink link) =>
     TunnelSession(link: link, clientFactory: LiveTunnelClient.open);
 
-Future<DirectProbeResult> _probeDirect(DirectAddress address) => DirectProbe(
-  transport: const IoDirectProbeTransport(),
-  timeout: const Duration(seconds: 5),
-).check(address);
+Future<DirectProbeResult> _probeDirect(DirectAddress address) =>
+    DirectProbe(transport: const IoDirectProbeTransport()).check(address);

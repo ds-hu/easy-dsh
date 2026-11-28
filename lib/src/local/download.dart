@@ -6,7 +6,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
-import 'package:archive/archive_io.dart' show InputFileStream;
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
@@ -130,7 +129,7 @@ Future<void> extractTarGz(File archive, Directory destination) async {
         destination,
       );
     } finally {
-      input.close();
+      await input.close();
     }
     return;
   }
@@ -144,7 +143,7 @@ Future<void> extractTarGz(File archive, Directory destination) async {
         destination,
       );
     } finally {
-      input.close();
+      await input.close();
     }
   } finally {
     if (await temporaryTar.exists()) {
@@ -212,12 +211,14 @@ Future<void> _extractArchive(Archive tar, Directory destination) async {
   for (final link in pendingLinks) {
     final parent = Directory(p.dirname(link.path));
     await parent.create(recursive: true);
-    if (await FileSystemEntity.type(link.path, followLinks: false) !=
-        FileSystemEntityType.notFound) {
-      await FileSystemEntity.type(link.path, followLinks: false) ==
-              FileSystemEntityType.directory
-          ? Directory(link.path).delete(recursive: true)
-          : File(link.path).delete();
+    final existingType = await FileSystemEntity.type(
+      link.path,
+      followLinks: false,
+    );
+    if (existingType == FileSystemEntityType.directory) {
+      await Directory(link.path).delete(recursive: true);
+    } else if (existingType != FileSystemEntityType.notFound) {
+      await File(link.path).delete();
     }
     if (link.hard) {
       final source = File(p.normalize(p.join(root, link.target)));

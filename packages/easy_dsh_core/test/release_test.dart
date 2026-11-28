@@ -322,7 +322,7 @@ void main() {
 
   group('checkDshUpdate', () {
     test('offers an install when nothing is installed', () {
-      final update = checkDshUpdate(installed: null, latest: '0.2.2');
+      final update = checkDshUpdate(latest: '0.2.2');
       expect(update.installed, isNull);
       expect(update.latest, '0.2.2');
       expect(update.available, isTrue);
@@ -365,7 +365,7 @@ void main() {
     });
 
     test('never offers an update without a latest version', () {
-      expect(checkDshUpdate(installed: null, latest: '').available, isFalse);
+      expect(checkDshUpdate(latest: '').available, isFalse);
       expect(
         checkDshUpdate(installed: '0.1.0', latest: ' ').available,
         isFalse,

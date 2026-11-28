@@ -21,7 +21,13 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, l10n.addServer));
     await tester.pumpAndSettle();
-    expect(find.text(l10n.addTitle), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text(l10n.addTitle),
+      ),
+      findsOneWidget,
+    );
     expect(find.text(l10n.addBody), findsOneWidget);
     expect(find.text(l10n.addLocal), findsOneWidget);
     expect(find.text(l10n.addRemote), findsOneWidget);

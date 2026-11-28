@@ -164,11 +164,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     final systemNode = facts.systemNode;
     final String? nodeVersion;
     final String? nodeTarget;
-    if (systemNode != null &&
-        core.nodeVersionIsUsable(
-          systemNode.version,
-          minimum: _minimumNodeVersion,
-        )) {
+    if (systemNode != null && core.nodeVersionIsUsable(systemNode.version)) {
       nodeVersion = systemNode.version;
       nodeTarget = null;
     } else if (rootfsReady) {
@@ -220,10 +216,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       // an old one: the portable build ships both.
       final systemUsable =
           systemNode != null &&
-          core.nodeVersionIsUsable(
-            systemNode.version,
-            minimum: _minimumNodeVersion,
-          ) &&
+          core.nodeVersionIsUsable(systemNode.version) &&
           await _npmAnswers(systemNode);
       final _NodeRuntime node;
       if (systemNode != null && systemUsable) {
@@ -236,11 +229,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
         );
       } else {
         if (systemNode != null) {
-          final reason =
-              core.nodeVersionIsUsable(
-                systemNode.version,
-                minimum: _minimumNodeVersion,
-              )
+          final reason = core.nodeVersionIsUsable(systemNode.version)
               ? 'has no usable npm'
               : 'is older than $_minimumNodeVersion';
           _emit(
@@ -521,10 +510,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     final cached = _fileSystem;
     if (cached != null) return cached;
     await _layout.workspace.create(recursive: true);
-    final fileSystem = DirectoryFileSystem(
-      root: _layout.workspace,
-      guestRoot: '/workspace',
-    );
+    final fileSystem = DirectoryFileSystem(root: _layout.workspace);
     _fileSystem = fileSystem;
     return fileSystem;
   }
@@ -579,11 +565,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
   /// broken or slower than [_probeTimeout].
   Future<_NodeRuntime?> _systemNode() async {
     final command = systemNodeCommand(windows: _windows);
-    final result = await _run(
-      command,
-      environment: _environment,
-      timeout: _probeTimeout,
-    );
+    final result = await _run(command, environment: _environment);
     if (result == null || result.exitCode != 0) return null;
     final version = firstVersionLine(processStdout(result));
     if (version == null) return null;
@@ -697,10 +679,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
         'no Node.js LTS for $nodePlatform-$arch',
       );
     }
-    if (!core.nodeVersionIsUsable(
-      release.version,
-      minimum: _minimumNodeVersion,
-    )) {
+    if (!core.nodeVersionIsUsable(release.version)) {
       // e.g. linux-armv7l: the newest LTS with a build there predates the
       // engine DSH requires, and installing it would only fail later.
       throw LocalRuntimeException(
@@ -894,11 +873,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
   /// Whether npm itself runs for [node]: a split distro package can install
   /// Node without npm, and the portable build is then the better choice.
   Future<bool> _npmAnswers(_NodeRuntime node) async =>
-      await _runVersionCommand(
-        node.npm(versionArguments()),
-        node: node,
-        timeout: _probeTimeout,
-      ) !=
+      await _runVersionCommand(node.npm(versionArguments()), node: node) !=
       null;
 
   /// The installed DSH version, or null when no command answers.
@@ -1100,7 +1075,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       }
     } else {
       try {
-        process.kill(ProcessSignal.sigterm);
+        process.kill();
       } on ProcessException {
         // Already gone.
       }
@@ -1189,11 +1164,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     final node = portable ?? systemNode;
     final npmVersion = node == null
         ? null
-        : await _runVersionCommand(
-            node.npm(versionArguments()),
-            node: node,
-            timeout: _probeTimeout,
-          );
+        : await _runVersionCommand(node.npm(versionArguments()), node: node);
     final _NodeFacts facts = (
       node: node,
       systemNode: systemNode,
@@ -1224,12 +1195,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       if (release == null) return null;
       // Never promise a Node the installer would refuse (linux-armv7l has no
       // LTS new enough for DSH).
-      return core.nodeVersionIsUsable(
-            release.version,
-            minimum: _minimumNodeVersion,
-          )
-          ? release.version
-          : null;
+      return core.nodeVersionIsUsable(release.version) ? release.version : null;
     } on Object {
       return null;
     }
@@ -1254,7 +1220,6 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     final result = await _run(
       const HostCommand('uname', <String>['-m']),
       environment: _environment,
-      timeout: _probeTimeout,
     );
     if (result == null || result.exitCode != 0) return null;
     return normalizeHostArch(processStdout(result));

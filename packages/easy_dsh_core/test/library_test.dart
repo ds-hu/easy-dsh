@@ -71,7 +71,8 @@ void main() {
       final reloaded = await AssistantLibrary(store: store).load();
       expect(reloaded.assistants, hasLength(1));
       expect(reloaded.byId('id-1')!.label, 'Desk');
-      expect(jsonDecode(store.contents!)['version'], 2);
+      final decoded = jsonDecode(store.contents!) as Map<String, Object?>;
+      expect(decoded['version'], 2);
     },
   );
 

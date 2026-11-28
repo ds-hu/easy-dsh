@@ -45,7 +45,10 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     AndroidNative native = const ChannelAndroidNative(),
     HttpClient? httpClient,
   }) : _support = Directory(p.normalize(p.absolute(supportDirectory.path))),
+       // The native and HTTP seams stay private; tests inject fakes here.
+       // ignore: prefer_initializing_formals
        _native = native,
+       // ignore: prefer_initializing_formals
        _httpClient = httpClient;
 
   /// The Ubuntu LTS series offered, newest first. The point release inside a
@@ -288,8 +291,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
 
       step = LocalStep.node;
       final installedNode = await _installedNodeVersion(native);
-      if (installedNode != null &&
-          nodeVersionIsUsable(installedNode, minimum: _minimumNodeVersion)) {
+      if (installedNode != null && nodeVersionIsUsable(installedNode)) {
         _emitStep(
           onEvent,
           LocalStep.node,
@@ -936,7 +938,6 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       native,
       command: command,
       failureCode: 'apt_failed',
-      timeout: const Duration(minutes: 15),
       onLine: (line) => _emitLog(onEvent, LocalStep.base, line),
     );
     if (result.exitCode != 0) {
@@ -970,8 +971,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       platform: 'linux',
       arch: nodeArch,
     );
-    if (release == null ||
-        !nodeVersionIsUsable(release.version, minimum: _minimumNodeVersion)) {
+    if (release == null || !nodeVersionIsUsable(release.version)) {
       throw LocalRuntimeException(
         'node_download_failed',
         'no Node.js LTS >= $_minimumNodeVersion for linux-$nodeArch',
@@ -1068,8 +1068,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       failureCode: 'node_download_failed',
       timeout: const Duration(seconds: 120),
     );
-    if (version == null ||
-        !nodeVersionIsUsable(version, minimum: _minimumNodeVersion)) {
+    if (version == null || !nodeVersionIsUsable(version)) {
       throw LocalRuntimeException(
         'node_download_failed',
         'node --version reported ${version ?? 'nothing'}',

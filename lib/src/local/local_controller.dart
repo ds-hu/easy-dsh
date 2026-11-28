@@ -26,9 +26,16 @@ final class LocalController extends ChangeNotifier {
     required Future<void> Function(LocalEnvironmentConfig config) persist,
     required TextFetcher fetchText,
     DateTime Function()? clock,
+    // The config stays private: [config] is the read-only view.
+    // ignore: prefer_initializing_formals
   }) : _config = config,
+       // The dependencies stay private; tests inject them through this
+       // constructor, but the controller's surface is its state.
+       // ignore: prefer_initializing_formals
        _runtime = runtime,
+       // ignore: prefer_initializing_formals
        _persist = persist,
+       // ignore: prefer_initializing_formals
        _fetchText = fetchText,
        _clock = clock ?? DateTime.now {
     _seedSteps();
@@ -126,8 +133,8 @@ final class LocalController extends ChangeNotifier {
   /// Re-reads the environment without changing it. Safe to call on every
   /// screen open; cheap.
   Future<void> refresh() async {
-    if (_isBusy) return;
-    _isBusy = true;
+    if (_busy) return;
+    _busy = true;
     try {
       final probe = await _runtime.probe();
       _probe = probe;
@@ -148,7 +155,7 @@ final class LocalController extends ChangeNotifier {
     } on Object catch (error) {
       _fail('unknown', error.toString());
     } finally {
-      _isBusy = false;
+      _busy = false;
       _notify();
     }
   }
@@ -178,8 +185,8 @@ final class LocalController extends ChangeNotifier {
   /// The book already owns this local assistant; a failed install is left in
   /// place so the user can retry, and never deletes a working rootfs.
   Future<void> install({String? distroId}) async {
-    if (_isBusy) return;
-    _isBusy = true;
+    if (_busy) return;
+    _busy = true;
     _errorCode = null;
     _errorDetail = null;
     _logs.clear();
@@ -206,7 +213,7 @@ final class LocalController extends ChangeNotifier {
     } on Object catch (error) {
       _fail('install_failed', error.toString());
     } finally {
-      _isBusy = false;
+      _busy = false;
       _notify();
     }
   }
@@ -214,8 +221,8 @@ final class LocalController extends ChangeNotifier {
   /// Reinstalls the DSH package from npm's `latest` tag and restarts the
   /// server when it was running.
   Future<void> updateDsh() async {
-    if (_isBusy || !installed) return;
-    _isBusy = true;
+    if (_busy || !installed) return;
+    _busy = true;
     _errorCode = null;
     _errorDetail = null;
     _steps.clear();
@@ -234,7 +241,7 @@ final class LocalController extends ChangeNotifier {
     } on Object catch (error) {
       _fail('update_failed', error.toString());
     } finally {
-      _isBusy = false;
+      _busy = false;
       _notify();
     }
   }
@@ -472,8 +479,9 @@ final class LocalController extends ChangeNotifier {
         '${stamp.minute.toString().padLeft(2, '0')}:'
         '${stamp.second.toString().padLeft(2, '0')}';
     _logs.add('$prefix  $line');
-    if (_logs.length > _logLimit)
+    if (_logs.length > _logLimit) {
       _logs.removeRange(0, _logs.length - _logLimit);
+    }
     _notify();
   }
 
@@ -493,10 +501,6 @@ final class LocalController extends ChangeNotifier {
       );
     }
   }
-
-  bool get _isBusy => _busy;
-
-  set _isBusy(bool value) => _busy = value;
 
   void _notify() {
     if (_disposed) return;

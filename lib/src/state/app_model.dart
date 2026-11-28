@@ -38,11 +38,19 @@ final class AppModel extends ChangeNotifier {
     LinkOpener openLink = openInSystemBrowser,
     AddressInspector? inspector,
     DateTime Function()? clock,
+    // The injected dependencies stay private: callers shape the model through
+    // its methods, not by reading its wiring back.
+    // ignore: prefer_initializing_formals
   }) : _library = library,
+       // ignore: prefer_initializing_formals
        _pluginSessions = pluginSessions,
+       // ignore: prefer_initializing_formals
        _directProbe = directProbe,
+       // ignore: prefer_initializing_formals
        _localRuntime = localRuntime,
+       // ignore: prefer_initializing_formals
        _fetchText = fetchText,
+       // ignore: prefer_initializing_formals
        _openLink = openLink,
        _inspector = inspector ?? describeAddress,
        _clock = clock ?? DateTime.now;
@@ -240,7 +248,6 @@ final class AppModel extends ChangeNotifier {
       runtime: runtime.kind,
       distroId: distroId ?? runtime.defaultDistroId,
       port: 0,
-      env: const <EnvVar>[],
     );
     final assistant = await _library.addLocalAssistant(
       label: label,
@@ -533,7 +540,7 @@ final class AppModel extends ChangeNotifier {
       config: current,
       runtime: resolved,
       fetchText: _fetchText,
-      persist: (next) => _library.setLocalEnvironment(next),
+      persist: _library.setLocalEnvironment,
       clock: _clock,
     )..addListener(_onLocalChanged);
     _local = controller;

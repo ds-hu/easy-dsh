@@ -108,7 +108,7 @@ final class PluginLink {
   };
 
   @override
-  String toString() => 'PluginLink(${tunnelPort}->$forwardedPort, <redacted>)';
+  String toString() => 'PluginLink($tunnelPort->$forwardedPort, <redacted>)';
 }
 
 /// A direct connection: the origin `dsh web` serves, plus the launch token
@@ -234,7 +234,7 @@ final class LocalLink {
 /// called, and whether it opens when the app starts.
 final class DshAssistant {
   /// Creates an assistant. Exactly one of [plugin], [direct] and [local] must
-  /// match [kind]; [fromJson] enforces the same rule.
+  /// match [kind]; [DshAssistant.fromJson] enforces the same rule.
   const DshAssistant({
     required this.id,
     required this.label,

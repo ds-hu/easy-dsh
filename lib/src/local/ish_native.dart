@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -76,6 +75,8 @@ final class IshBridgeException implements Exception {
 final class IshNative {
   /// Creates the client over [channel] (injectable so tests can fake it).
   IshNative({MethodChannel channel = const MethodChannel(channelName)})
+    // The channel stays private: tests inject a fake through this one seam.
+    // ignore: prefer_initializing_formals
     : _channel = channel;
 
   /// The channel name shared with the native bridge.

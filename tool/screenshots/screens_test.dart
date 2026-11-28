@@ -52,8 +52,9 @@ void main() {
         dark: true,
         size: const Size(1280, 820),
         assistants: [
-          _assistant(id: 'a'),
-          _assistant(id: 'b', label: 'Travel laptop', lastOpened: true),
+          _assistant(id: 'a', label: 'Studio Mac mini', lastOpened: true),
+          _directAssistant(id: 'b', label: 'Travel laptop'),
+          _assistant(id: 'c', label: 'Office PC'),
         ],
         live: const _Live(
           direct: true,
@@ -115,6 +116,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await _capture(tester, 'add-server.png');
+    },
+  );
+
+  testWidgets(
+    'add sheet, dark, where the assistant runs',
+    timeout: const Timeout(Duration(minutes: 2)),
+    (tester) async {
+      final built = await _book(tester, dark: true, size: const Size(430, 940));
+      addTearDown(built.dispose);
+      await tester.tap(find.widgetWithText(FilledButton, _l10n.addServer));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _capture(tester, 'add-choose.png');
     },
   );
 
@@ -190,6 +204,20 @@ Future<void> _loadFonts() async {
     await loader.load();
   }
 }
+
+DshAssistant _directAssistant({
+  String id = 'direct',
+  String label = 'Travel laptop',
+}) => DshAssistant(
+  id: id,
+  label: label,
+  kind: AssistantKind.direct,
+  createdAt: DateTime.utc(2026, 10),
+  direct: DirectLink(
+    origin: Uri.parse('http://192.0.2.10:3080'),
+    token: 'a1b2c3d4e5f6',
+  ),
+);
 
 DshAssistant _assistant({
   String id = 'demo',
