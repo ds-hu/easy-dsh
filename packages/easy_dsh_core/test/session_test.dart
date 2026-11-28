@@ -168,7 +168,9 @@ void main() {
     expect(session.status.phase, SessionPhase.failed);
     expect(session.status.failure, SessionFailure.addressRejected);
     expect(session.status.detail, contains('tailcat address'));
-    expect(statuses.last.phase, SessionPhase.failed);
+    await _until(
+      () => statuses.isNotEmpty && statuses.last.phase == SessionPhase.failed,
+    );
     await session.stop();
   });
 

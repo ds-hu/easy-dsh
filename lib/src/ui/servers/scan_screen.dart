@@ -4,7 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../../l10n/generated/app_localizations.dart';
+import '../../../l10n/generated/app_localizations.dart';
 import '../../theme/tokens.dart';
 
 /// The camera scanner. Returns the first QR payload it reads.

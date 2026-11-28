@@ -34,11 +34,17 @@ Future<void> main(List<String> arguments) async {
     );
   }
   final config = jsonDecode(await packageConfig.readAsString());
-  final libtailcatRoot = _packageRoot(config, 'libtailcat');
+  final libtailcatRoot = _packageRoot(
+    config,
+    'libtailcat',
+    packageConfig.absolute.uri,
+  );
   if (libtailcatRoot == null) {
     throw StateError('libtailcat is not resolved in this package');
   }
-  final pin = _readPin(File.fromUri(libtailcatRoot.resolve('native/UPSTREAM')));
+  final pin = _readPin(
+    File.fromUri(_asDirectory(libtailcatRoot).resolve('native/UPSTREAM')),
+  );
   log(
     'pinned upstream: ${pin.repository} @ ${pin.commit} (go ${pin.goVersion})',
   );
@@ -149,7 +155,12 @@ Future<String> _git(Directory directory, List<String> arguments) async {
   return '${result.stdout}';
 }
 
-Uri? _packageRoot(Object? packageConfig, String name) {
+/// A directory URI must end in a slash for [Uri.resolve] to join relative
+/// paths into it instead of replacing its last segment.
+Uri _asDirectory(Uri uri) =>
+    uri.path.endsWith('/') ? uri : uri.replace(path: '${uri.path}/');
+
+Uri? _packageRoot(Object? packageConfig, String name, Uri configUri) {
   if (packageConfig is! Map<String, Object?>) return null;
   final packages = packageConfig['packages'];
   if (packages is! List<Object?>) return null;
@@ -159,7 +170,7 @@ Uri? _packageRoot(Object? packageConfig, String name) {
     final root = entry['rootUri'];
     if (root is! String) return null;
     final uri = Uri.parse(root);
-    return uri.isScheme('file') ? uri : Directory.current.uri.resolveUri(uri);
+    return uri.isScheme('file') ? uri : configUri.resolveUri(uri);
   }
   return null;
 }

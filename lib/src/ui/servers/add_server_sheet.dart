@@ -7,7 +7,7 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../l10n/generated/app_localizations.dart';
+import '../../../l10n/generated/app_localizations.dart';
 import '../../platform/capabilities.dart';
 import '../../state/app_model.dart';
 import '../../theme/tokens.dart';

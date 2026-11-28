@@ -299,22 +299,19 @@ final class TunnelSession implements SessionDriver {
     }
   }
 
-  Future<void> _fail(Object error) async {
-    _failure = classifyTunnelFailure(error);
-    _detail = describeTunnelFailure(error);
-    _phase = SessionPhase.failed;
-    _emit();
-    _wakeSleeps();
-    await _teardown();
-  }
+  /// Ends the attempt, then reports it: a `failed` snapshot always means the
+  /// forwarder is unbound and the client is closed, so a UI that reacts to it
+  /// can retry immediately without racing the cleanup.
+  Future<void> _fail(Object error) =>
+      _failWith(classifyTunnelFailure(error), error);
 
   Future<void> _failWith(SessionFailure failure, Object error) async {
     _failure = failure;
     _detail = describeTunnelFailure(error);
     _phase = SessionPhase.failed;
-    _emit();
     _wakeSleeps();
     await _teardown();
+    _emit();
   }
 
   Future<void> _teardown() async {

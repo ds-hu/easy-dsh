@@ -4,7 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:libtailcat/libtailcat.dart';
 
-import '../../l10n/generated/app_localizations.dart';
+import '../../../l10n/generated/app_localizations.dart';
 import '../../platform/link_opener.dart';
 import '../../theme/tokens.dart';
 import '../../version.dart';
