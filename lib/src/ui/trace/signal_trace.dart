@@ -7,6 +7,7 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
+import '../widgets/brand.dart';
 
 /// What the wire is doing.
 enum TraceState {
@@ -134,13 +135,7 @@ final class _SignalTraceState extends State<SignalTrace>
                   ),
                 ),
                 const SizedBox(width: DshSpace.xxs + 2),
-                SizedBox(
-                  width: 16,
-                  child: CustomPaint(
-                    painter: _WhaleGlyphPainter(color: colors.inkMuted),
-                    size: const Size(16, 12),
-                  ),
-                ),
+                WhaleMark(size: 14, color: colors.inkMuted),
               ],
             ),
           ],
@@ -414,39 +409,4 @@ final class _MiniTracePainter extends CustomPainter {
   @override
   bool shouldRepaint(_MiniTracePainter oldDelegate) =>
       oldDelegate.state != state || oldDelegate.colors != colors;
-}
-
-/// The whale as a tiny painted glyph, so the trace's right end needs no SVG.
-final class _WhaleGlyphPainter extends CustomPainter {
-  const _WhaleGlyphPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..strokeJoin = StrokeJoin.round;
-    final w = size.width;
-    final h = size.height;
-    final body = Path()
-      ..moveTo(w * 0.86, h * 0.28)
-      ..cubicTo(w * 0.74, h * 0.02, w * 0.28, h * 0.04, w * 0.14, h * 0.34)
-      ..cubicTo(w * 0.02, h * 0.62, w * 0.22, h * 0.94, w * 0.52, h * 0.92)
-      ..cubicTo(w * 0.72, h * 0.9, w * 0.82, h * 0.78, w * 0.88, h * 0.62);
-    canvas.drawPath(body, paint);
-    final tail = Path()
-      ..moveTo(w * 0.86, h * 0.28)
-      ..lineTo(w * 0.98, h * 0.12)
-      ..moveTo(w * 0.86, h * 0.28)
-      ..lineTo(w * 0.96, h * 0.4);
-    canvas.drawPath(tail, paint);
-    canvas.drawCircle(Offset(w * 0.74, h * 0.44), 1.1, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_WhaleGlyphPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

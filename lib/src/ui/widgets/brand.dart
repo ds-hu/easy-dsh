@@ -53,7 +53,7 @@ final class WaitingTrace extends StatelessWidget {
       child: CustomPaint(
         painter: _WaitingTracePainter(
           start: colors.inkSecondary,
-          dash: colors.hairline,
+          dash: colors.inkMuted.withValues(alpha: 0.5),
         ),
       ),
     );

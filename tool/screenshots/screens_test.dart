@@ -17,6 +17,8 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:easy_dsh/app.dart';
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
@@ -25,6 +27,7 @@ import 'package:easy_dsh/src/ui/detail/server_detail_screen.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test/support/fake_session.dart';
@@ -37,6 +40,7 @@ final AppLocalizations _l10n = lookupAppLocalizations(const Locale('en'));
 void main() {
   setUpAll(() async {
     await _loadFonts().timeout(const Duration(minutes: 1));
+    await _loadMaterialIcons().timeout(const Duration(minutes: 1));
     await Directory(_output).create(recursive: true);
   });
 
@@ -119,6 +123,46 @@ void main() {
   );
 }
 
+/// Material's icon font ships with the SDK rather than with the app, and a
+/// widget test only draws it if it is loaded by hand. Without this every
+/// copy button and back arrow renders as the missing-glyph box.
+Future<void> _loadMaterialIcons() async {
+  final candidates = <File>[
+    if (Platform.environment['FLUTTER_ROOT'] case final root?)
+      File(
+        p.join(
+          root,
+          'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+        ),
+      ),
+    File(
+      p.join(
+        File(Platform.resolvedExecutable).parent.path,
+        '../../material_fonts/MaterialIcons-Regular.otf',
+      ),
+    ),
+    File(
+      p.join(
+        File(Platform.resolvedExecutable).parent.path,
+        '../../../material_fonts/MaterialIcons-Regular.otf',
+      ),
+    ),
+  ];
+  final font = candidates.cast<File?>().firstWhere(
+    (candidate) => candidate!.existsSync(),
+    orElse: () => null,
+  );
+  if (font == null) {
+    throw StateError(
+      'MaterialIcons-Regular.otf not found near ${Platform.resolvedExecutable}',
+    );
+  }
+  final bytes = ByteData.sublistView(font.readAsBytesSync());
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(Future<ByteData>.value(bytes))).load();
+}
+
 Future<void> _loadFonts() async {
   const files = {
     'PlexSans': [
@@ -168,10 +212,10 @@ final class _Live {
   void drive(FakeSession session) {
     session.becomeOnline();
     for (var index = 0; index < probes; index++) {
-      final jitter = index % 4 == 0 ? 2 : 0;
+      final wander = (math.sin(index / 2.6) * 5).round();
       session.reportPath(
         direct: direct,
-        latency: latency + Duration(milliseconds: jitter),
+        latency: latency + Duration(milliseconds: wander),
       );
     }
     final ping = relayPing;
@@ -208,7 +252,10 @@ Future<_Built> _book(
                 ).toJson(),
               ),
       ),
-      generator: () => (privateKey: 'priv-demo', publicKey: 'nodekey:demo'),
+      generator: () => (
+        privateKey: 'privkey:${'0123456789abcdef' * 4}',
+        publicKey: 'nodekey:7c1e93b5a8d2406f1b7e5c9a3d86f042b9c7e1a5d3f8b6c2e9a4d7f1b3c5e8a0',
+      ),
       idGenerator: () => 'demo',
     ),
     sessions: tunnel.call,

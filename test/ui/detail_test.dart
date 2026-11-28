@@ -123,11 +123,10 @@ void main() {
     expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
     await tester.tap(retry);
     await tester.pump();
-    expect(
-      harness.model.busy,
-      isTrue,
-      reason: 'the tap must reach the retry callback',
-    );
+    expect(harness.model.busy, isTrue, reason: 'tap must reach retry');
+    final first = harness.tunnel.sessions.first;
+    expect(first.stopped, isTrue, reason: 'stop must have been called');
+    expect(harness.store.writes, 2, reason: 'selectServer must have run');
     await settle(tester);
     expect(harness.tunnel.sessions, hasLength(2));
   });

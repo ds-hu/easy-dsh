@@ -32,9 +32,12 @@ final class StatusPill extends StatelessWidget {
       SessionPhase.failed => colors.danger,
       SessionPhase.idle => colors.inkMuted,
     };
+    // The page title already names the phase, so the pill answers the next
+    // question: is this path direct, or going through a relay?
     final label = switch (phase) {
       SessionPhase.online when path != null && !path!.direct =>
-        '${l10n.statusOnline} · ${path!.relayLabel}',
+        l10n.pathRelayed(path!.relayLabel),
+      SessionPhase.online when path != null => l10n.pathDirect,
       _ => statusWord(l10n, phase),
     };
     return Container(

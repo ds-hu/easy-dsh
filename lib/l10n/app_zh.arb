@@ -12,6 +12,8 @@
   "statusOnline": "已连接",
   "statusStopping": "正在断开",
   "statusFailed": "连接失败",
+  "pathDirect": "直连",
+  "pathRelayed": "中继 {relay}",
   "latencyDirect": "{latency} · 直连",
   "@latencyDirect": {
     "placeholders": {

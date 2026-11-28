@@ -12,6 +12,8 @@
   "statusOnline": "Connected",
   "statusStopping": "Disconnecting",
   "statusFailed": "Failed",
+  "pathDirect": "Direct",
+  "pathRelayed": "Relay {relay}",
   "latencyDirect": "{latency} · direct",
   "@latencyDirect": {
     "placeholders": {
@@ -167,5 +169,13 @@
       }
     }
   },
-  "browserFailedBody": "Check the tunnel and try again, or open the address in your browser."
+  "browserFailedBody": "Check the tunnel and try again, or open the address in your browser.",
+  "@pathRelayed": {
+    "description": "Chip label for a relayed path.",
+    "placeholders": {
+      "relay": {
+        "type": "String"
+      }
+    }
+  }
 }
