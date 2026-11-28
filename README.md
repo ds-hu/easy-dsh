@@ -51,7 +51,7 @@ flutter gen-l10n
 flutter run -d <设备>
 ```
 
-构建产物由 GitHub Actions 生成：`build.yml` 出五个平台的包，带 `v*` 标签的提交会由 `release.yml` 发布到 Releases。端到端测试在 `e2e.yml`：本机 DERP 中继 + 假 Harness 门 + 真实隧道，见 [docs/e2e.md](docs/e2e.md)。
+构建产物由 GitHub Actions 生成：`build.yml` 出五个平台的包，`release.yml` 在打上 `v*` 标签后把同一批包发布到 Releases。端到端测试在 `e2e.yml`：本机 DERP 中继 + 假 Harness 门 + 真实隧道，见 [docs/e2e.md](docs/e2e.md)。
 
 ## 许可与致谢
 

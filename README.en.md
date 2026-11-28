@@ -51,7 +51,7 @@ flutter gen-l10n
 flutter run -d <device>
 ```
 
-Artifacts come from GitHub Actions: `build.yml` builds all five platforms, and a `v*` tag publishes them through `release.yml`. End-to-end tests run in `e2e.yml` against a local DERP relay and a fake Harness door, through the real tunnel; see [docs/e2e.md](docs/e2e.md).
+Artifacts come from GitHub Actions: `build.yml` builds all five platforms, and `release.yml` publishes the same set on a `v*` tag. End-to-end tests run in `e2e.yml` against a local DERP relay and a fake Harness door, through the real tunnel; see [docs/e2e.md](docs/e2e.md).
 
 ## Licence
 
