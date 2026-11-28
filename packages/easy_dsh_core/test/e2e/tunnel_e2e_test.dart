@@ -106,12 +106,26 @@ void main() {
       await socket.close();
 
       expect(door.requests, greaterThanOrEqualTo(4));
-      expect(session.status.bytesUp, greaterThan(0));
-      expect(session.status.bytesDown, greaterThan(0));
+      // Status is a snapshot taken on each probe; the probes keep running, so
+      // wait for one that has seen the traffic above.
+      await _until(
+        () => session.status.bytesUp > 0 && session.status.bytesDown > 0,
+        timeout: const Duration(seconds: 15),
+      );
     },
     skip: skip,
     tags: ['native'],
   );
+}
+
+Future<void> _until(bool Function() ready, {required Duration timeout}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (!ready()) {
+    if (DateTime.now().isAfter(deadline)) {
+      throw TimeoutException('condition not met within $timeout');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
 }
 
 Future<({int status, String body})> _get(
