@@ -27,3 +27,4 @@ LIBRARY_SEARCH_PATHS = $(inherited) "$(SRCROOT)/sandbox/build/$(PLATFORM_NAME)"
 OTHER_LDFLAGS = $(inherited) -lish_all -lsqlite3 -lz
 
 GCC_PREPROCESSOR_DEFINITIONS = $(inherited) ISH_INTERNAL=1
+GCC_C_LANGUAGE_STANDARD = gnu11

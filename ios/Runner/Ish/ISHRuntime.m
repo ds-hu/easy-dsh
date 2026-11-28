@@ -63,10 +63,15 @@
 #define ISH_INTERNAL 1
 #endif
 
-// iSH's C headers use C11 `static_assert`, which assert.h defines as the
-// `_Static_assert` keyword when compiling as Objective-C (Xcode does not
-// include assert.h for us, and C17 has no static_assert keyword).
+// iSH's C headers use C11 `static_assert`. Xcode compiles the Runner sources
+// as gnu99 (GCC_C_LANGUAGE_STANDARD in project.pbxproj), where <assert.h>
+// leaves static_assert undefined, so supply the C11 spelling clang accepts as
+// an extension. Sandbox.xcconfig also asks for gnu11; this keeps the bridge
+// compiling even if another target setting wins over the xcconfig.
 #include <assert.h>
+#ifndef static_assert
+#define static_assert _Static_assert
+#endif
 
 #include "ish/misc.h"
 #include "ish/debug.h"
