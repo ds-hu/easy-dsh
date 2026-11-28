@@ -10,6 +10,10 @@ What each build can do, why, and what it needs installed.
   at scan time, and a denied permission is explained rather than crashing.
 - Release builds in CI are signed with the debug key. A store build needs its
   own signing config in `android/app/build.gradle.kts`.
+- The Android Gradle Plugin is pinned to 8.13 (settings.gradle.kts) because
+  `flutter_inappwebview_android` 1.1.x still calls a default ProGuard file that
+  AGP 9 removed. Flutter 3.47 supports AGP back to 8.11.1, so the pin is
+  within range; lift it when the plugin ships a fix.
 
 ## iOS
 
