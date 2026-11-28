@@ -4,17 +4,19 @@
 /// Renders the app's screens to PNG files for the README.
 ///
 /// ```sh
-/// flutter test tool/screenshots/screens_test.dart
+/// flutter test tool/screenshots/screens_test.dart --update-goldens
 /// ```
 ///
+/// The golden comparator writes each capture next to this test as
+/// `tool/screenshots/<name>.png`; CI copies them into `docs/screenshots/`.
+///
 /// The screenshots use a fake tunnel and a made-up book, so they show the real
-/// widgets without a network, a server or a device. CI runs this and uploads
-/// the images; they are committed under `docs/screenshots/`.
+/// widgets without a network, a server or a device. A committed copy lives in
+/// `docs/screenshots/`.
 library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:easy_dsh/app.dart';
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
@@ -22,7 +24,6 @@ import 'package:easy_dsh/src/state/app_model.dart';
 import 'package:easy_dsh/src/ui/detail/server_detail_screen.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -241,21 +242,8 @@ Future<_Built> _book(
   return _Built(model);
 }
 
-Future<void> _capture(WidgetTester tester, String name) async {
-  final boundary =
-      _shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  // Rasterizing waits on the engine's raster thread, which only runs outside
-  // the fake-async zone a widget test normally lives in.
-  final bytes = (await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 2);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    return data!.buffer.asUint8List();
-  }))!;
-  expect(bytes.length, greaterThan(10 * 1024), reason: 'blank screenshot');
-  expect(bytes.sublist(1, 4), equals(<int>[0x50, 0x4E, 0x47]));
-  await File('$_output/$name').writeAsBytes(bytes);
-}
+Future<void> _capture(WidgetTester tester, String name) =>
+    expectLater(find.byKey(_shot), matchesGoldenFile(name));
 
 final class _Built {
   _Built(this.model);

@@ -24,7 +24,11 @@ jobs:
       - run: flutter pub get
       - run: flutter gen-l10n
       - name: Render
-        run: flutter test tool/screenshots/screens_test.dart
+        run: flutter test tool/screenshots/screens_test.dart --update-goldens
+      - name: Collect
+        run: |
+          mkdir -p docs/screenshots
+          cp tool/screenshots/*.png docs/screenshots/
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots
