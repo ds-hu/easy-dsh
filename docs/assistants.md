@@ -1,0 +1,165 @@
+# Assistants: three ways to a DeepSeek Harness
+
+Easy DSH used to know one thing: a tailcat address and the tunnel behind it.
+It now opens a Harness in three ways, all stored in one book of **assistants**:
+
+| Mode | Where the Harness runs | How the app reaches it |
+| --- | --- | --- |
+| `plugin` | Anywhere, behind the Tailcat remote-access plugin | The existing tunnel, relayed or direct |
+| `direct` | A machine on the LAN or the public internet, running `dsh web` | Plain HTTP(S) to the URL the server printed, no plugin and no tunnel |
+| `local` | This device | A Linux environment on the device, `dsh web` on loopback |
+
+A local assistant is the same assistant model as the other two: it appears in
+the book, has a name, can be the selected one and can auto-open at launch.
+Only one local deployment exists per device in this version (`LocalEnvironment`),
+because the device has one Linux environment and one workspace. Remote
+assistants remain unlimited.
+
+## Book version 2
+
+`servers.json` becomes `assistants.json`. Version 1 documents are migrated on
+read: every saved server becomes a `plugin` assistant with the same id, label,
+keys, ports and timestamps. The old file is left untouched on disk until the
+first write of the new one.
+
+```
+AssistantBook
+  assistants: [DshAssistant]
+  selectedId: String?
+  local: LocalEnvironmentConfig?     # one at most, version 2+
+
+DshAssistant
+  id, label, kind (plugin | direct | local)
+  createdAt, lastOpenedAt, autoOpen   # autoOpen is exclusive: one assistant
+  plugin: PluginLink?                 # address, keys, tunnel/forwarded ports
+  direct: DirectLink?                 # baseUrl, launchToken
+  local: LocalLink?                   # environmentId (always "local" in v2)
+
+LocalEnvironmentConfig
+  runtime: LocalRuntimeKind (host | proot | ish)
+  distroId: String                    # e.g. ubuntu-26.04.1, alpine-3.24
+  port: int                           # 0 = let dsh web pick one
+  env: [EnvVar]                       # KEY=VALUE pairs passed to dsh web
+```
+
+Secrets — tailcat private keys, the direct `launchToken`, and env values whose
+name looks secret — live in the same private file as before. They are never
+logged and never rendered in full: the detail views show them shortened.
+
+## Direct connection
+
+`dsh web` prints `http://<host>:<port>/?token=<launch token>`. The token is a
+process credential: the first request exchanges it for a `dsh-auth-…` cookie
+scoped to the printed authority. Easy DSH stores the origin plus the token, so
+the in-app WebView can exchange it on the first open; the token is shown masked
+and can be replaced by pasting the printed URL again.
+
+A host without a token cannot authenticate, so the direct form requires the
+printed URL. The form probes the origin before saving:
+
+- any HTTP answer means the port is reachable (the trace's latency is the round
+  trip to `/`);
+- `401` with `dsh web authentication required` in the body means the server is
+  a Harness (the normal answer without a cookie);
+- a connection error, timeout or TLS rejection is explained as such.
+
+For a LAN or public host the server must be started so the address the browser
+uses is admitted: `dsh web --host <local address> --trusted-host <authority>`
+(or a reverse proxy with `--public-url`, see the DSH guide). The app's help
+text spells this out; it never changes the server's configuration.
+
+## Local deployment
+
+The app runs `dsh web` inside a Linux environment it owns:
+
+| Platform | Environment | Node | Notes |
+| --- | --- | --- | --- |
+| Linux/macOS | The host itself | Probed; portable Node installed when none meets `>=24.9` | `npm install -g @deepseek-ai/dsh@latest` into the app support directory, no admin rights |
+| Windows | The host itself | Same | Portable `.zip` Node |
+| Android 8+ | PRoot + Ubuntu base (downloaded on demand, latest LTS by default) | Official Linux arm64/amd64 tarball inside the rootfs | PRoot runtime is pinned third-party GPLv2 binaries executed as a separate process |
+| iOS 15+ | iSH (aarch64 Linux, GPLv3, built at build time) + Alpine | Alpine's `nodejs` (24.x) | iSH runs in-process; the iOS build links GPLv3 components |
+
+The desktop installer never asks for a password: when Node is missing it
+downloads the current LTS line into the app support directory, verifies the
+archive against nodejs.org's `SHASUMS256.txt`, and uses it from there. DSH
+itself always comes from npm's `latest` tag, so "install" and "update" are the
+same operation against the current release.
+
+Android downloads the Ubuntu rootfs from `cdimage.ubuntu.com` (SHA-256 from the
+release's `SHA256SUMS`), extracts it into app support storage, and provisions
+Node and DSH inside it. The archive is not shipped in the APK.
+
+The iOS iSH environment is built from source by the Xcode build phase (see
+`ios/sandbox/`), and its Alpine rootfs ships as a resource because it has to be
+converted into iSH's fakefs format at build time. The runtime boots the kernel
+in-process and runs guest commands through a method channel.
+
+### The one workspace
+
+The environment has exactly one workspace, `/workspace` in the guest (a
+`workspace` directory in app support for the host runtime). It is the working
+directory of `dsh web`, the root of the file manager, and the only place the
+user manages files. Environment variables configured in the assistant are
+passed to the `dsh web` process (and to the setup commands) on top of a small
+fixed environment (`HOME`, `PATH`, `LANG`, `DSH_HOME`).
+
+### Management
+
+The local assistant screen owns the whole lifecycle:
+
+- status of the environment and the server, start/stop/restart, open the WebUI;
+- installed DSH version versus `latest`, check and update in place, with a log;
+- the sandbox file manager for `/workspace`;
+- the environment variables passed to DSH;
+- runtime facts (rootfs, arch, Node, npm, port, disk), and the recent server
+  log;
+- reinstall/reset and "remove this deployment" (deletes the rootfs).
+
+## Auto-open
+
+Every assistant has one switch: **Open this DSH when the app starts**. Turning
+it on for one assistant turns it off everywhere else, because the app shows one
+Harness at a time. At launch the assistant is selected and opened: a remote
+assistant connects and the WebUI opens; a local one starts its environment and
+server first, and lands on the management screen with the install prompt when
+the environment is not ready yet.
+
+## Module layout
+
+```
+packages/easy_dsh_core/lib/src/
+  model.dart          assistant book, links, local config, migration (pure)
+  direct.dart         direct URL parsing, probing rules, classification (pure)
+  release.dart        semver, release selection, update decisions (pure)
+  deployment.dart     runtime kinds, distro catalog, env vars, paths (pure)
+lib/src/local/
+  runtime.dart        the platform runtime contract (this file's interface)
+  download.dart       HTTP downloads, SHA-256, tar.gz extraction
+  local_controller.dart  app-side state machine (install/update/start/stop)
+  host_runtime.dart   desktop: host processes
+  proot_runtime.dart  Android: PRoot + Ubuntu
+  ish_runtime.dart    iOS: iSH + Alpine
+  runtime_factory.dart  picks the runtime for this build
+lib/src/ui/local/     the deployment sheet, management screen, files, env, logs
+```
+
+Pure domain logic stays in `easy_dsh_core` so `dart test` covers it on every
+desktop; platform code is behind `LocalEnvironmentRuntime` and can be faked in
+widget tests.
+
+## Verification
+
+No local analysis, test or build runs happen on the machine that edits this
+repository (see `AGENTS.md`). Every change is pushed and checked by
+`.github/workflows/ci.yml`; the Android and iOS native builds are checked by
+dispatching `build.yml`. The iOS sandbox build is artifact-cached per SDK in
+CI, like the reference project's.
+
+## Licensing
+
+The Android PRoot binaries are third-party GPLv2 binaries executed as a
+separate process; their notice and source are recorded in
+`android/app/src/main/jniLibs/NOTICE`. The iOS iSH sandbox links GPLv3 code
+(iSH, with its App Store exception), so an iOS build that includes the sandbox
+is a GPLv3 combined work; the notice and the build-time source pin live in
+`ios/sandbox/NOTICE`. All of Easy DSH's own code remains MIT.

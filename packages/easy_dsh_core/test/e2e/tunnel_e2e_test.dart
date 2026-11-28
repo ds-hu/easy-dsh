@@ -37,17 +37,14 @@ void main() {
       final door = await FakeDoor.start(server);
       addTearDown(door.close);
 
-      final saved = SavedServer(
-        id: 'e2e',
-        label: 'End to end',
+      final link = PluginLink(
         address: server.address.reveal(),
         privateKey: keys.privateKey.reveal(),
         publicKey: keys.publicKey,
-        createdAt: DateTime.utc(2026),
         forwardedPort: 0,
       );
       final session = TunnelSession(
-        server: saved,
+        link: link,
         clientFactory: LiveTunnelClient.open,
         connectTimeout: const Duration(minutes: 1),
         fastProbeInterval: const Duration(milliseconds: 250),

@@ -14,13 +14,10 @@ const String _address = 'tc4f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3';
 const String _privateKey =
     'privkey:0000000000000000000000000000000000000000000000000000000000000000';
 
-SavedServer _server({int forwardedPort = 0}) => SavedServer(
-  id: 's1',
-  label: 'Studio Mac',
+PluginLink _link({int forwardedPort = 0}) => PluginLink(
   address: _address,
   privateKey: _privateKey,
   publicKey: 'nodekey:fake',
-  createdAt: DateTime.utc(2026),
   forwardedPort: forwardedPort,
 );
 
@@ -29,7 +26,7 @@ TunnelSession _session(
   Duration connectTimeout = const Duration(seconds: 2),
   int probeFailureLimit = 2,
 }) => TunnelSession(
-  server: _server(),
+  link: _link(),
   clientFactory: (_) => client,
   connectTimeout: connectTimeout,
   probeTimeout: const Duration(milliseconds: 200),
@@ -155,7 +152,7 @@ void main() {
 
   test('a rejected client config fails before any network I/O', () async {
     final session = TunnelSession(
-      server: _server(),
+      link: _link(),
       clientFactory: (_) => throw const TunnelOpenException(
         SessionFailure.addressRejected,
         'that is not a tailcat address',

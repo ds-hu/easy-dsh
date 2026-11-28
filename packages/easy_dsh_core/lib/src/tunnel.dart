@@ -30,9 +30,9 @@ abstract interface class TunnelClient {
   Future<void> close();
 }
 
-/// Builds the client for one saved server. Throws [TunnelOpenException] when
+/// Builds the client for one plugin link. Throws [TunnelOpenException] when
 /// the address or the stored key is unusable.
-typedef TunnelClientFactory = TunnelClient Function(SavedServer server);
+typedef TunnelClientFactory = TunnelClient Function(PluginLink link);
 
 /// Public metadata a client can read from an address without touching the
 /// network: the server's own public key, its relay, and whether the address
@@ -92,9 +92,9 @@ final class LiveTunnelClient implements TunnelClient {
 
   /// Opens a client for [server], classifying the two possible config errors
   /// before any network I/O happens.
-  factory LiveTunnelClient.open(SavedServer server) {
+  factory LiveTunnelClient.open(PluginLink link) {
     try {
-      TailcatAddress(server.address).parse();
+      TailcatAddress(link.address).parse();
     } on TailcatArgumentException catch (error) {
       throw TunnelOpenException(SessionFailure.addressRejected, error.message);
     } on TailcatException catch (error) {
@@ -104,8 +104,8 @@ final class LiveTunnelClient implements TunnelClient {
     try {
       client = TailcatClient(
         TailcatClientConfig(
-          address: TailcatAddress(server.address),
-          privateKey: TailcatPrivateKey(server.privateKey),
+          address: TailcatAddress(link.address),
+          privateKey: TailcatPrivateKey(link.privateKey),
         ),
       );
     } on TailcatArgumentException catch (error) {

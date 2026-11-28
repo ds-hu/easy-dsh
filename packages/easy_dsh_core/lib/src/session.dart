@@ -35,6 +35,7 @@ final class SessionStatus {
   const SessionStatus({
     required this.phase,
     this.localPort,
+    this.origin,
     this.path,
     this.failure,
     this.detail,
@@ -48,6 +49,10 @@ final class SessionStatus {
 
   /// The loopback port the forwarder bound, once known.
   final int? localPort;
+
+  /// The URL the Harness is reached at, when it is not the forwarder's
+  /// loopback origin (direct and local connections set it).
+  final Uri? origin;
 
   /// The latest path report, once there is one.
   final TunnelPath? path;
@@ -71,14 +76,21 @@ final class SessionStatus {
   bool get isOnline => phase == SessionPhase.online;
 
   /// The URL the browser should open, once the session is online.
-  Uri? get localUri => isOnline && localPort != null
-      ? Uri(scheme: 'http', host: '127.0.0.1', port: localPort)
-      : null;
+  Uri? get localUri {
+    if (!isOnline) return null;
+    final explicit = origin;
+    if (explicit != null) return explicit;
+    final port = localPort;
+    return port == null
+        ? null
+        : Uri(scheme: 'http', host: '127.0.0.1', port: port);
+  }
 
   /// A copy with the given fields replaced.
   SessionStatus copyWith({
     SessionPhase? phase,
     int? localPort,
+    Uri? origin,
     TunnelPath? path,
     SessionFailure? failure,
     String? detail,
@@ -88,6 +100,7 @@ final class SessionStatus {
   }) => SessionStatus(
     phase: phase ?? this.phase,
     localPort: localPort ?? this.localPort,
+    origin: origin ?? this.origin,
     path: path ?? this.path,
     failure: failure ?? this.failure,
     detail: detail ?? this.detail,
@@ -101,6 +114,7 @@ final class SessionStatus {
       'SessionStatus(${phase.name}'
       '${failure == null ? '' : ', ${failure!.name}'}'
       '${path == null ? '' : ', ${path!.latency.inMilliseconds}ms'}'
+      '${origin == null ? '' : ', $origin'}'
       '${localPort == null ? '' : ', :$localPort'})';
 }
 
@@ -131,9 +145,9 @@ abstract interface class SessionDriver {
 /// One attempt at a tunnel to one server: the client, the forwarder, the path
 /// probes and the relay pings, with their lifetimes tied together.
 final class TunnelSession implements SessionDriver {
-  /// Creates a session for [server].
+  /// Creates a session for [link].
   TunnelSession({
-    required this.server,
+    required this.link,
     required this._clientFactory,
     this.connectTimeout = const Duration(seconds: 30),
     this.probeTimeout = const Duration(seconds: 10),
@@ -143,8 +157,8 @@ final class TunnelSession implements SessionDriver {
     this.probeFailureLimit = 3,
   });
 
-  /// The server this session dials.
-  final SavedServer server;
+  /// The plugin link this session dials.
+  final PluginLink link;
 
   /// How long the first path probe (which brings the tunnel up) may take.
   final Duration connectTimeout;
@@ -210,7 +224,7 @@ final class TunnelSession implements SessionDriver {
 
     final TunnelClient client;
     try {
-      client = _clientFactory(server);
+      client = _clientFactory(link);
     } on Object catch (error) {
       await _fail(error);
       return;
@@ -219,8 +233,8 @@ final class TunnelSession implements SessionDriver {
 
     final forwarder = LocalForwarder(
       client: client,
-      targetPort: server.tunnelPort,
-      preferredPort: server.forwardedPort,
+      targetPort: link.tunnelPort,
+      preferredPort: link.forwardedPort,
     );
     try {
       _localPort = await forwarder.start();

@@ -3,8 +3,8 @@
 
 import 'package:libtailcat/libtailcat.dart';
 
-/// A stable, localizable reason a tunnel could not come up or stay up. The
-/// app maps these to sentences; the core never produces user-facing text.
+/// A stable, localizable reason a connection could not come up or stay up.
+/// The app maps these to sentences; the core never produces user-facing text.
 enum SessionFailure {
   /// The address does not parse: a typo or a truncated scan.
   addressRejected,
@@ -26,6 +26,24 @@ enum SessionFailure {
 
   /// The session was stopped while it was starting.
   cancelled,
+
+  /// A direct address answered nothing: wrong host, port or network.
+  hostUnreachable,
+
+  /// The direct address answered too slowly.
+  hostTimeout,
+
+  /// The direct address speaks HTTPS with a certificate this device rejects.
+  tlsRejected,
+
+  /// A local environment is needed but was never installed on this device.
+  localNotInstalled,
+
+  /// The local runtime or `dsh web` could not be started.
+  localStartFailed,
+
+  /// This build cannot deploy DSH locally.
+  localUnsupported,
 
   /// Something the core does not recognize.
   unknown,
