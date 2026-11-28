@@ -169,7 +169,6 @@ final class _BrowserScreenState extends State<BrowserScreen> {
           initialSettings: InAppWebViewSettings(
             mediaPlaybackRequiresUserGesture: false,
             supportZoom: false,
-            disableContextMenu: false,
           ),
           onWebViewCreated: (controller) => _webView = controller,
           onLoadStart: (controller, url) {

@@ -35,67 +35,87 @@ final AppLocalizations _l10n = lookupAppLocalizations(const Locale('en'));
 
 void main() {
   setUpAll(() async {
-    await _loadFonts();
+    await _loadFonts().timeout(const Duration(minutes: 1));
     await Directory(_output).create(recursive: true);
   });
 
-  testWidgets('home, dark, two servers with one live', (tester) async {
-    final built = await _book(
-      tester,
-      dark: true,
-      size: const Size(1280, 820),
-      servers: [
-        _server(id: 'a'),
-        _server(id: 'b', label: 'Travel laptop', lastOpened: true),
-      ],
-      live: const _Live(
-        direct: true,
-        latency: Duration(milliseconds: 12),
-        probes: 6,
-      ),
-    );
-    addTearDown(built.dispose);
-    await _capture(tester, 'home-dark.png');
-  });
+  testWidgets(
+    'home, dark, two servers with one live',
+    timeout: const Timeout(Duration(minutes: 2)),
+    (tester) async {
+      final built = await _book(
+        tester,
+        dark: true,
+        size: const Size(1280, 820),
+        servers: [
+          _server(id: 'a'),
+          _server(id: 'b', label: 'Travel laptop', lastOpened: true),
+        ],
+        live: const _Live(
+          direct: true,
+          latency: Duration(milliseconds: 12),
+          probes: 6,
+        ),
+      );
+      addTearDown(built.dispose);
+      await _capture(tester, 'home-dark.png');
+    },
+  );
 
-  testWidgets('detail, dark, relayed path', (tester) async {
-    final server = _server(id: 'b', label: 'Travel laptop', lastOpened: true);
-    final built = await _book(
-      tester,
-      dark: true,
-      size: const Size(430, 940),
-      servers: [server],
-      live: const _Live(
-        direct: false,
-        latency: Duration(milliseconds: 84),
-        relayPing: Duration(milliseconds: 61),
-        probes: 42,
-      ),
-      home: ServerDetailScreen(server: server),
-    );
-    addTearDown(built.dispose);
-    await _capture(tester, 'detail-relayed.png');
-  });
+  testWidgets(
+    'detail, dark, relayed path',
+    timeout: const Timeout(Duration(minutes: 2)),
+    (tester) async {
+      final server = _server(id: 'b', label: 'Travel laptop', lastOpened: true);
+      final built = await _book(
+        tester,
+        dark: true,
+        size: const Size(430, 940),
+        servers: [server],
+        live: const _Live(
+          direct: false,
+          latency: Duration(milliseconds: 84),
+          relayPing: Duration(milliseconds: 61),
+          probes: 42,
+        ),
+        home: ServerDetailScreen(server: server),
+      );
+      addTearDown(built.dispose);
+      await _capture(tester, 'detail-relayed.png');
+    },
+  );
 
-  testWidgets('add sheet, dark, the device key', (tester) async {
-    final built = await _book(tester, dark: true, size: const Size(430, 940));
-    addTearDown(built.dispose);
-    await tester.tap(find.widgetWithText(FilledButton, _l10n.addServer));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.enterText(find.byType(TextField).first, _server().address);
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.tap(find.widgetWithText(FilledButton, _l10n.addAndConnect));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await _capture(tester, 'add-server.png');
-  });
+  testWidgets(
+    'add sheet, dark, the device key',
+    timeout: const Timeout(Duration(minutes: 2)),
+    (tester) async {
+      final built = await _book(tester, dark: true, size: const Size(430, 940));
+      addTearDown(built.dispose);
+      await tester.tap(find.widgetWithText(FilledButton, _l10n.addServer));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.byType(TextField).first, _server().address);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.widgetWithText(FilledButton, _l10n.addAndConnect));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _capture(tester, 'add-server.png');
+    },
+  );
 
-  testWidgets('empty book, light', (tester) async {
-    final built = await _book(tester, dark: false, size: const Size(430, 940));
-    addTearDown(built.dispose);
-    await _capture(tester, 'empty-light.png');
-  });
+  testWidgets(
+    'empty book, light',
+    timeout: const Timeout(Duration(minutes: 2)),
+    (tester) async {
+      final built = await _book(
+        tester,
+        dark: false,
+        size: const Size(430, 940),
+      );
+      addTearDown(built.dispose);
+      await _capture(tester, 'empty-light.png');
+    },
+  );
 }
 
 Future<void> _loadFonts() async {

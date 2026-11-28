@@ -331,6 +331,7 @@ final class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = DshColors.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final path = status.path;
     final traceState = live
         ? traceStateOf(status.phase, path)
         : TraceState.idle;
