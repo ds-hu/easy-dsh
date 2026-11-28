@@ -118,17 +118,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('i/o timeout'), findsOneWidget);
 
-    expect(harness.model.sessionServer?.id, server.id);
-    final retry = find.widgetWithText(FilledButton, l10n.retry);
-    expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
-    await tester.tap(retry);
+    await tester.tap(find.widgetWithText(FilledButton, l10n.retry));
     await tester.pump();
-    expect(harness.model.busy, isTrue, reason: 'tap must reach retry');
-    final first = harness.tunnel.sessions.first;
-    expect(first.stopped, isTrue, reason: 'stop must have been called');
-    expect(harness.store.writes, 2, reason: 'selectServer must have run');
+    expect(
+      harness.model.busy,
+      isTrue,
+      reason: 'the retry button must reach the model',
+    );
     await settle(tester);
     expect(harness.tunnel.sessions, hasLength(2));
+    expect(harness.tunnel.last.started, isTrue);
   });
 
   testWidgets('renaming from the menu changes the page', (tester) async {

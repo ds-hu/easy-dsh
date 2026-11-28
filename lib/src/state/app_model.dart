@@ -267,8 +267,11 @@ final class AppModel extends ChangeNotifier {
   Future<void> _stopSession() async {
     final subscriptions = List<StreamSubscription<Object?>>.of(_subscriptions);
     _subscriptions.clear();
+    // Detaching listeners is synchronous; the cleanup futures a stream hands
+    // back are not load-bearing once the session itself is stopped below, so
+    // they must not hold the next session up.
     for (final subscription in subscriptions) {
-      await subscription.cancel();
+      unawaited(subscription.cancel());
     }
     final session = _session;
     _session = null;
