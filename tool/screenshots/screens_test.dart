@@ -52,7 +52,7 @@ void main() {
         dark: true,
         size: const Size(1280, 820),
         assistants: [
-          _assistant(id: 'a', label: 'Studio Mac mini', lastOpened: true),
+          _assistant(id: 'a', lastOpened: true),
           _directAssistant(),
           _assistant(id: 'c', label: 'Office PC'),
         ],
