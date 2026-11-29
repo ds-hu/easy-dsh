@@ -60,6 +60,6 @@ Artifacts come from GitHub Actions: `build.yml` builds all five platforms and `r
 
 ## Licence
 
-Easy DSH's own code is MIT. The whale mark and icon come from DeepSeek Harness (MIT); the tunnel is [libtailcat](https://github.com/cuplivo/libtailcat) and [Tailcat](https://github.com/tailscale/tailcat) (BSD 3-Clause); the type is IBM Plex (OFL 1.1).
+Easy DSH's own code is [AGPL-3.0](LICENSE). The whale mark and icon come from DeepSeek Harness (MIT); the tunnel is [libtailcat](https://github.com/cuplivo/libtailcat) and [Tailcat](https://github.com/tailscale/tailcat) (BSD 3-Clause); the type is IBM Plex (OFL 1.1).
 
-Local deployment adds third-party runtimes: Android's Termux PRoot runs as separate processes (GPL-2.0-or-later and others); iOS links iSH under GPLv3 with its App Store exception, so **an iOS build with local deployment is a GPLv3 combined work**. See [NOTICE](NOTICE) for the full statement.
+Local deployment adds third-party runtimes: Android's Termux PRoot runs as separate processes (GPL-2.0-or-later and others); iOS links iSH under GPLv3 with its App Store exception, so **an iOS build with local deployment is a GPLv3 combined work**. Those parts stay under their own licences. See [NOTICE](NOTICE) for the full statement.

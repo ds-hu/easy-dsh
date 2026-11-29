@@ -1,7 +1,36 @@
 # Notices
 
-Easy DSH is MIT licensed. It is an unofficial client for DeepSeek Harness: it
-is not affiliated with, endorsed by, or supported by DeepSeek.
+Easy DSH is free software under the GNU Affero General Public License, version
+3 (AGPL-3.0; SPDX `AGPL-3.0-only`); the full terms are in `LICENSE`. It is an
+unofficial client for DeepSeek Harness: it is not affiliated with, endorsed by,
+or supported by DeepSeek.
+
+## Code adapted from AGPL-3.0 projects
+
+The AGPL-3.0 was chosen deliberately: the local environment provisioning and
+the in-app update flow adapt code from Cuplivo and its upstream Kelivo, both
+AGPL-3.0. Their authors retain the copyright in the code they wrote, and the
+AGPL-3.0 obligations for that code are met by this repository itself being
+released under the AGPL-3.0, with the full terms in `LICENSE`.
+
+### Cuplivo
+
+https://github.com/cuplivo/cuplivo — AGPL-3.0.
+
+Easy DSH adapts ideas and code from Cuplivo for the local sandbox/workspace
+environment: installing the Android PRoot environment, choosing an Ubuntu
+mirror, patching the root filesystem, and managing the environment (start,
+stop, update, removal). The release update-check flow is adapted from Cuplivo
+as well.
+
+### Kelivo
+
+https://github.com/Chevey339/kelivo — AGPL-3.0.
+
+Cuplivo is a community fork of Kelivo, so the same code lineage applies to
+Kelivo; it is listed here for completeness. Kelivo's authors retain the
+copyright in the code that reaches Easy DSH through that lineage, and it is
+used under the AGPL-3.0.
 
 ## The mark and the app icon
 
@@ -40,8 +69,8 @@ header and license file (`LICENSE.libtailcat`).
 ## Local deployment
 
 The local deployment mode runs DeepSeek Harness in a Linux environment on the
-device. Two third-party native components are involved; Easy DSH's own code
-stays MIT in both cases.
+device. Two third-party native components are involved; Easy DSH's own code is
+AGPL-3.0 in both cases.
 
 ### Android: Termux PRoot (separate process)
 

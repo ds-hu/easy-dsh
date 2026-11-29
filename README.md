@@ -60,6 +60,6 @@ flutter run -d <设备>
 
 ## 许可
 
-Easy DSH 自己的代码是 MIT。鲸鱼标志与图标来自 DeepSeek Harness（MIT）；隧道来自 [libtailcat](https://github.com/cuplivo/libtailcat) 与 [Tailcat](https://github.com/tailscale/tailcat)（BSD 3-Clause）；字体是 IBM Plex（OFL 1.1）。
+Easy DSH 自己的代码是 [AGPL-3.0](LICENSE)。鲸鱼标志与图标来自 DeepSeek Harness（MIT）；隧道来自 [libtailcat](https://github.com/cuplivo/libtailcat) 与 [Tailcat](https://github.com/tailscale/tailcat)（BSD 3-Clause）；字体是 IBM Plex（OFL 1.1）。
 
-本地部署引入第三方运行时：Android 的 Termux PRoot 以独立进程运行（GPL-2.0-or-later 等），iOS 的 iSH 以 GPLv3 + App Store 例外链接进应用，**含本地部署的 iOS 构建是 GPLv3 组合作品**。完整说明见 [NOTICE](NOTICE)。
+本地部署引入第三方运行时：Android 的 Termux PRoot 以独立进程运行（GPL-2.0-or-later 等），iOS 的 iSH 以 GPLv3 + App Store 例外链接进应用，**含本地部署的 iOS 构建是 GPLv3 组合作品**，这些部分仍适用各自的许可。完整说明见 [NOTICE](NOTICE)。

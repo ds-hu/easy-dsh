@@ -165,4 +165,4 @@ separate process; their notice and source are recorded in
 `android/app/src/main/jniLibs/NOTICE`. The iOS iSH sandbox links GPLv3 code
 (iSH, with its App Store exception), so an iOS build that includes the sandbox
 is a GPLv3 combined work; the notice and the build-time source pin live in
-`ios/sandbox/NOTICE`. All of Easy DSH's own code remains MIT.
+`ios/sandbox/NOTICE`. All of Easy DSH's own code is AGPL-3.0.
