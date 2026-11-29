@@ -63,18 +63,11 @@ void main() {
     }
     final choice = options.first;
 
-    final steps = <String>[];
     await runtime.install(
       distroId: choice.id,
       onEvent: (event) {
         final detail = event.detail == null ? '' : ' · ${event.detail}';
-        if (event.state != LocalStepState.running ||
-            event.detail == null ||
-            detail.length < 200) {
-          final line = '[e2e] ${event.step.name}/${event.state.name}$detail';
-          steps.add(line);
-          debugPrint(line);
-        }
+        debugPrint('[e2e] ${event.step.name}/${event.state.name}$detail');
       },
     );
 

@@ -278,11 +278,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       // environment is repaired instead of failing the next step.
       final baseReady =
           await _baseMarker.exists() &&
-          await guestHasLibrary(
-            _rootfs,
-            release.release.arch,
-            nodeRuntimeLibraries.first,
-          );
+          await guestHasLibrary(_rootfs, arch, nodeRuntimeLibraries.first);
       if (baseReady) {
         _emitStep(
           onEvent,
