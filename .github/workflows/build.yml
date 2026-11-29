@@ -130,13 +130,23 @@ jobs:
         # is the committed android/app/easy-dsh-release.p12 certificate; if it
         # ever differs, the release must not ship.
         run: |
+          set -euo pipefail
+          fingerprint=e1a6295b6eb4fa56ff81119cb815d217690dc980d92489d3117c302127c59e98
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          for apk in dist/*.apk; do
-            "$APKSIGNER" verify --print-certs "$apk" \
-              | tr -d ':' \
-              | grep -qi 'e1a6295b6eb4fa56ff81119cb815d217690dc980d92489d3117c302127c59e98'
+          shopt -s nullglob
+          apks=(dist/*.apk)
+          test "${#apks[@]}" -gt 0
+          for apk in "${apks[@]}"; do
+            certs="$("$APKSIGNER" verify --print-certs "$apk" 2>&1)"
+            digest="$(awk -F'SHA-256 digest: ' '/SHA-256 digest: /{value=$2} END{print value}' <<<"$certs" \
+              | tr -d ':' | tr 'A-F' 'a-f')"
+            if [[ "$digest" != "$fingerprint" ]]; then
+              echo "unexpected signing certificate in $apk: $digest" >&2
+              exit 1
+            fi
+            echo "$apk is signed by the expected key"
           done
       - uses: actions/upload-artifact@v4
         with:
