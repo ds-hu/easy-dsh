@@ -7,8 +7,13 @@ gradle-wrapper.jar
 GeneratedPluginRegistrant.java
 .cxx/
 
-# Remember to never publicly share your keystore.
-# See https://flutter.dev/to/reference-keystore
+# Release signing: android/app/easy-dsh-release.p12 is committed on purpose.
+# The APK is distributed by sideloading only, and one fixed key is what makes
+# a new release overwrite the installed one instead of clashing with it. Keep
+# the file out of the ignores so every clean checkout signs identically; if
+# this project ever ships through an app store, replace it with a private key
+# and move the passwords to CI secrets.
 key.properties
 **/*.keystore
 **/*.jks
+!app/easy-dsh-release.p12
