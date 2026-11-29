@@ -150,10 +150,7 @@ void main() {
     await _tap(tester, find.text('Download update'));
     await _tap(tester, find.text('Install update'));
 
-    expect(
-      find.textContaining('Uninstall it, then install the update'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Uninstall it'), findsOneWidget);
     expect(find.text('Open the release page'), findsOneWidget);
   });
 

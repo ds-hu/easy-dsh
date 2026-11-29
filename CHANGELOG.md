@@ -27,8 +27,10 @@ deliberate piece of the release process.
   (`android/app/easy-dsh-release.p12`); `build.yml` verifies the certificate
   fingerprint before uploading, so a release can never silently change
   identity. The 0.2.x certificates cannot be recovered: the first 0.3.0 install
-  needs one uninstall, and every release after that installs in place. About
-  explains this if the installer refuses the signature.
+  needs one uninstall, and every release after that installs in place. That
+  uninstall also deletes the app's data (a local environment and its
+  workspace), so back the workspace up first; About explains both the
+  uninstall and the data loss if the installer refuses the signature.
 - **In-app updates.** About → App updates checks GitHub Releases, compares the
   version, picks the APK matching the device's ABIs, downloads it into the app
   cache, and hands it to the system package installer; desktop, iOS and an

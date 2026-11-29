@@ -417,7 +417,7 @@
   "aboutUpdateNoAsset": "This release has no APK for this device. Open the release page to choose one.",
   "aboutUpdateInstallPermission": "Allow Easy DSH to install unknown apps in system settings, then try again.",
   "aboutUpdateOpenSettings": "Open settings",
-  "aboutUpdateInstallSignature": "The old Easy DSH was signed with a different key. Uninstall it, then install the update from the release page.",
+  "aboutUpdateInstallSignature": "The installed Easy DSH was signed with a different key, so Android will not replace it. Uninstall it (this deletes app data, including a local environment and its workspace), then install the update from the release page.",
   "aboutUpdateInstallMissing": "The downloaded file is missing. Download the update again.",
   "aboutUpdateInstallNoInstaller": "No package installer was found on this device.",
   "aboutUpdateInstallUnsupported": "This build cannot install APKs itself. Open the release page instead.",

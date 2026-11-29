@@ -409,7 +409,7 @@
   "aboutUpdateNoAsset": "这个版本没有适合本机架构的 APK，请到发布页面选择。",
   "aboutUpdateInstallPermission": "请在系统设置中允许 Easy DSH 安装未知应用，然后重试。",
   "aboutUpdateOpenSettings": "打开设置",
-  "aboutUpdateInstallSignature": "已安装的 Easy DSH 使用了不同的签名。请先卸载旧版，再从发布页面安装这个更新。",
+  "aboutUpdateInstallSignature": "当前安装的 Easy DSH 使用了不同的签名，Android 不允许覆盖安装。请先卸载旧版（这会删除应用数据，包括本地环境和工作区），再从发布页面安装这个更新。",
   "aboutUpdateInstallMissing": "下载的文件不见了，请重新下载。",
   "aboutUpdateInstallNoInstaller": "这台设备上没有可用的安装程序。",
   "aboutUpdateInstallUnsupported": "这个构建无法自行安装 APK，请到发布页面下载。",

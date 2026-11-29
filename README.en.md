@@ -29,7 +29,7 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 
 **Local deployment:** choose **Local deployment** (on Android, pick an Ubuntu release), then **Deploy**. The runtime, Linux image, Node.js and DSH are prepared in order, and the Harness opens when they are ready.
 
-**Updating Easy DSH:** open **About** → **App updates**, then download and install when a new version is offered. Android picks the APK this device can run; upgrading a 0.2.x build to 0.3.0 needs one uninstall first (the old release signatures were not kept), and every later release installs in place.
+**Updating Easy DSH:** open **About** → **App updates**, then download and install when a new version is offered. Android picks the APK this device can run; upgrading a 0.2.x build to 0.3.0 needs one uninstall first (the old release signatures were not kept). That uninstall deletes the app's data, including a local environment and its workspace, so back the workspace up first and then install 0.3.0 from the release page; every later release installs in place.
 
 ![Plugin connection: the device key](docs/screenshots/add-server.png)
 
