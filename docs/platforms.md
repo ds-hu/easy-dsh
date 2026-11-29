@@ -22,6 +22,14 @@ what each build supports for those three, and the native details behind them.
   network.
 - Release APKs are split per ABI (`arm64`, `armv7`, `x86_64`). `arm64` is for
   phones, `x86_64` for emulators, `armv7` for old devices.
+- **In-app updates.** About → App updates checks
+  `api.github.com/repos/ds-hu/easy-dsh/releases/latest`, compares the version,
+  picks the APK matching this device's `Build.SUPPORTED_ABIS`, downloads it into
+  the app cache, and hands it to the system package installer (the native side
+  checks the signature first; unknown-source permission is explained instead of
+  failing silently). Every release also publishes `SHA256SUMS.txt`. The one
+  network call the app makes by itself is this check, once per launch; a
+  failure only shows up in the About page.
 - Release APKs are signed with one fixed key checked in at
   `android/app/easy-dsh-release.p12` (PKCS#12, alias `easy-dsh`; the passwords
   are in `android/app/build.gradle.kts`). Sideloading needs a stable
@@ -29,7 +37,7 @@ what each build supports for those three, and the native details behind them.
   Android rejects the update with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The key
   is public on purpose; if this app ever ships through an app store, replace it
   with a private key and move the passwords into CI secrets. The 0.2.x
-  releases were debug-signed, so moving to a 0.3.0+ build still needs one
+  releases were debug-signed, so moving to this 0.3.0 build still needs one
   uninstall; updates after that install in place.
 - The Android Gradle Plugin is pinned to 8.13 (settings.gradle.kts) because
   `flutter_inappwebview_android` 1.1.x still calls a default ProGuard file that
@@ -104,6 +112,8 @@ what each build supports for those three, and the native details behind them.
 - `ios/Runner/PrivacyInfo.xcprivacy` declares the two APIs the tailcat runtime
   touches (file timestamps `C617.1`, boot time `35F9.1`).
 - CI builds with `--no-codesign`. Signing needs an Apple developer team.
+- App updates: About checks GitHub Releases and offers the release page; the
+  in-app APK installer exists on Android only.
 
 ### Local deployment (iSH)
 

@@ -11,8 +11,9 @@ Read [README.md](README.md) for the product view and
   widgets; `src/ui/local` is the local-deployment surface), `src/theme`
   (tokens and themes), `src/platform` (capability switches and the link
   opener), `src/storage` (the book and appearance files), `src/connect` (the direct session
-  and its HTTP probe), and `src/local` (the local environment contract, the
-  controller, downloads, and one runtime per platform).
+  and its HTTP probe), `src/local` (the local environment contract, the
+  controller, downloads, and one runtime per platform), and `src/update` (the
+  GitHub release check, the APK download and the installer hand-off).
 - `packages/easy_dsh_core/` — pure Dart, no Flutter: the assistant book,
   direct-address parsing and probe rules, release/update selection, the local
   deployment config and sandbox paths, the tunnel session, the loopback

@@ -16,6 +16,7 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 - **Local deployment.** Install a DSH that belongs to this device. No admin rights, no second machine.
 - **Appearance follows the system.** Light or dark by default follows the system, and each can be pinned in About.
 - **Local management.** Start and stop it, update DSH, browse and edit the sandbox workspace, manage environment variables, read the server log, remove the environment.
+- **In-app updates.** About checks GitHub Releases: on Android the APK for this device's ABI is downloaded and handed to the system installer; other platforms get the release page.
 - **Open at launch.** Every assistant has an *Open this DSH when the app starts* switch, and only one can be the automatic one.
 
 ![Adding an assistant: where it runs comes first](docs/screenshots/add-choose.png)
@@ -27,6 +28,8 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 **Direct connection:** start `dsh web` on the Harness machine; choose **Remote connection** → **Direct connection** and paste the full printed URL; once the probe answers, **Add and connect**. To reach it from another device, start it with `--host` and `--trusted-host`; prefer TLS for anything public.
 
 **Local deployment:** choose **Local deployment** (on Android, pick an Ubuntu release), then **Deploy**. The runtime, Linux image, Node.js and DSH are prepared in order, and the Harness opens when they are ready.
+
+**Updating Easy DSH:** open **About** → **App updates**, then download and install when a new version is offered. Android picks the APK this device can run; upgrading a 0.2.x build to 0.3.0 needs one uninstall first (the old release signatures were not kept), and every later release installs in place.
 
 ![Plugin connection: the device key](docs/screenshots/add-server.png)
 
@@ -56,10 +59,12 @@ flutter gen-l10n
 flutter run -d <device>
 ```
 
-Artifacts come from GitHub Actions: `build.yml` builds all five platforms and `release.yml` publishes them on a `v*` tag; end-to-end tests run the real tunnel in `e2e.yml`, see [docs/e2e.md](docs/e2e.md).
+Artifacts come from GitHub Actions: `build.yml` builds all five platforms and `release.yml` publishes them plus `SHA256SUMS.txt` on a `v*` tag; end-to-end tests run the real tunnel in `e2e.yml`, see [docs/e2e.md](docs/e2e.md).
 
 ## Licence
 
 Easy DSH's own code is [AGPL-3.0](LICENSE). The whale mark and icon come from DeepSeek Harness (MIT); the tunnel is [libtailcat](https://github.com/cuplivo/libtailcat) and [Tailcat](https://github.com/tailscale/tailcat) (BSD 3-Clause); the type is IBM Plex (OFL 1.1).
+
+The local sandbox provisioning and the update flow are adapted from [Cuplivo](https://github.com/cuplivo/cuplivo) and its upstream [Kelivo](https://github.com/Chevey339/kelivo) (both AGPL-3.0); their authors retain the copyright.
 
 Local deployment adds third-party runtimes: Android's Termux PRoot runs as separate processes (GPL-2.0-or-later and others); iOS links iSH under GPLv3 with its App Store exception, so **an iOS build with local deployment is a GPLv3 combined work**. Those parts stay under their own licences. See [NOTICE](NOTICE) for the full statement.

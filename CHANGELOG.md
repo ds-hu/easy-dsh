@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.3.0
+
+Both open fixes are about Android, and both replace a per-build accident with a
+deliberate piece of the release process.
+
+- **Fix: Android local deployment could never finish.** The `ubuntu-base`
+  image ships an **empty** `/etc/resolv.conf`, and 0.2.x only wrote one when it
+  was missing, so apt inside PRoot failed with
+  "Temporary failure resolving 'ports.ubuntu.com'" on every device. The rootfs
+  is now patched before it is swapped in: the resolver is rewritten with the
+  phone's own DNS (when Android exposes it) plus AliDNS, DNSPod, 114DNS and the
+  global resolvers; apt sources are rewritten to the fastest reachable mirror
+  (official archive, Tsinghua, USTC, Aliyun, Tencent, Huawei) over plain HTTP
+  because the first `apt-get update` runs before `ca-certificates` exists;
+  Android's network GIDs, hosts, hostname, locale and apt retries/timeouts are
+  fixed too. The Ubuntu archive, the Node.js tarball and the npm registry are
+  downloaded from the first reachable mirror (npmmirror, Tsinghua, USTC,
+  Huawei, Tencent), with the official URL as fallback, and release discovery
+  also races the mirror listings. Retrying a deployment — or updating DSH —
+  repairs an existing rootfs instead of downloading it again.
+- **Fix: installing a new version collided with the old one.** Every 0.2.x
+  release was signed by a debug key generated on that CI run, so each release
+  had a different certificate and Android answered with
+  "与现有软件包冲突". Releases are now signed by one fixed, committed key
+  (`android/app/easy-dsh-release.p12`); `build.yml` verifies the certificate
+  fingerprint before uploading, so a release can never silently change
+  identity. The 0.2.x certificates cannot be recovered: the first 0.3.0 install
+  needs one uninstall, and every release after that installs in place. About
+  explains this if the installer refuses the signature.
+- **In-app updates.** About → App updates checks GitHub Releases, compares the
+  version, picks the APK matching the device's ABIs, downloads it into the app
+  cache, and hands it to the system package installer; desktop, iOS and an
+  unknown-source refusal fall back to the release page. Checking and
+  downloading degrade to a sentence, never a crash.
+- **Release checksums.** Every release now also publishes `SHA256SUMS.txt`.
+- **Licence: AGPL-3.0.** The local sandbox provisioning and the update flow are
+  adapted from Cuplivo and its upstream Kelivo (both AGPL-3.0); the project is
+  relicensed from MIT to AGPL-3.0 with attribution in `NOTICE`. Third-party
+  parts (DeepSeek mark MIT, libtailcat/Tailcat BSD-3-Clause, Termux PRoot
+  GPL-2.0+, iSH GPLv3 + App Store exception, IBM Plex OFL 1.1) keep their own
+  licences.
+
 ## 0.2.1
 
 - **Fix: Android deployment started with an error.** The local setup screen
