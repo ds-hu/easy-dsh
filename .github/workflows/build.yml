@@ -123,6 +123,21 @@ jobs:
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk \
             dist/easy-dsh-android-x86_64.apk
           ls -l dist
+      - name: Verify the release signing certificate
+        # The certificate is the update identity: Android refuses to install an
+        # APK signed by a different key, so a changed certificate would strand
+        # every installed copy until users uninstall once. The fingerprint below
+        # is the committed android/app/easy-dsh-release.p12 certificate; if it
+        # ever differs, the release must not ship.
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          for apk in dist/*.apk; do
+            "$APKSIGNER" verify --print-certs "$apk" \
+              | tr -d ':' \
+              | grep -qi 'e1a6295b6eb4fa56ff81119cb815d217690dc980d92489d3117c302127c59e98'
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: easy-dsh-android

@@ -27,11 +27,30 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // The APKs are sideloaded from GitHub releases, not store-published, so
+        // the signing identity is part of the public release contract rather
+        // than a secret: the PKCS#12 file below is committed on purpose. Every
+        // CI build must produce the same certificate, because Android refuses
+        // to install an update signed by a different key and the only way out
+        // is uninstalling the app. Losing this file has the same cost. The
+        // update flow compares the APK's signature with the installed app's
+        // before opening the installer (see UpdateChannel.kt).
+        create("release") {
+            storeFile = file("easy-dsh-release.p12")
+            storeType = "PKCS12"
+            storePassword = "easy-dsh-release"
+            keyAlias = "easy-dsh"
+            keyPassword = "easy-dsh-release"
+        }
+    }
+
     buildTypes {
         release {
-            // Automated builds produce unsigned-by-us artifacts; a fork that
-            // publishes to an app store supplies its own signing config.
-            signingConfig = signingConfigs.getByName("debug")
+            // `flutter build apk --release --split-per-abi` therefore ships
+            // APKs that install over the previous release instead of a
+            // debug-signed build whose certificate changed every time.
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -55,6 +74,15 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // The update channel shares the downloaded APK through a FileProvider.
+    // `androidx.core:core` already reaches the compile classpath through the
+    // Flutter embedding's API dependency; pinning it here keeps the hand-off
+    // independent of that transitive resolution. 1.13.1 is the version the
+    // Flutter 3.47 embedding itself declares.
+    implementation("androidx.core:core:1.13.1")
 }
 
 // The pinned Termux PRoot runtime the local DSH deployment executes.
