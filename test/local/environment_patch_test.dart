@@ -192,7 +192,7 @@ void main() {
       await Directory(p.join(rootfs.path, 'etc')).delete(recursive: true);
       await Link(p.join(rootfs.path, 'etc')).create(external.path);
 
-      expect(patch(), throwsA(isA<FileSystemException>()));
+      await expectLater(patch(), throwsA(isA<FileSystemException>()));
     },
   );
 
