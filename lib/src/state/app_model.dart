@@ -57,6 +57,7 @@ final class AppModel extends ChangeNotifier {
        _openLink = openLink,
        _inspector = inspector ?? describeAddress,
        _clock = clock ?? DateTime.now,
+       // ignore: prefer_initializing_formals
        _appearanceStore = appearanceStore;
 
   final AssistantLibrary _library;

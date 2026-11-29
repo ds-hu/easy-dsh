@@ -34,6 +34,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.info_outline_rounded));
     await tester.pumpAndSettle();
     expect(find.text(l10n.aboutTitle), findsWidgets);
+    // The page scrolls now that it also carries the appearance picker.
+    await tester.scrollUntilVisible(
+      find.text(l10n.aboutDisclaimer),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text(l10n.aboutDisclaimer), findsOneWidget);
   });
 
