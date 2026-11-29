@@ -70,12 +70,12 @@ void main() {
 
   test('writes deb822 apt sources and backs up the originals', () async {
     await writeOsRelease();
-    await File(p.join(rootfs.path, 'etc', 'apt', 'sources.list'))
-        .writeAsString('deb http://ports.ubuntu.com/ubuntu-ports noble main\n');
     final sourcesDir = Directory(
       p.join(rootfs.path, 'etc', 'apt', 'sources.list.d'),
     );
     await sourcesDir.create(recursive: true);
+    await File(p.join(rootfs.path, 'etc', 'apt', 'sources.list'))
+        .writeAsString('deb http://ports.ubuntu.com/ubuntu-ports noble main\n');
     await File(p.join(sourcesDir.path, 'ubuntu.sources')).writeAsString(
       'Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports\nSuites: noble\n',
     );
