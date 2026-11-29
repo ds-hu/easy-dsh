@@ -230,7 +230,8 @@ final class _BrowserScreenState extends State<BrowserScreen> {
     return Stack(
       children: [
         InAppWebView(
-          key: ValueKey('${launchUri.toString()}#$_generation'),
+          // The key carries no token: widget keys can end up in diagnostics.
+          key: ValueKey('$origin#$_generation'),
           keepAlive: keepAlive,
           initialUrlRequest: URLRequest(url: WebUri(launchUri.toString())),
           initialSettings: InAppWebViewSettings(
