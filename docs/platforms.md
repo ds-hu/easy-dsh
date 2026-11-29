@@ -22,8 +22,15 @@ what each build supports for those three, and the native details behind them.
   network.
 - Release APKs are split per ABI (`arm64`, `armv7`, `x86_64`). `arm64` is for
   phones, `x86_64` for emulators, `armv7` for old devices.
-- Release builds in CI are signed with the debug key. A store build needs its
-  own signing config in `android/app/build.gradle.kts`.
+- Release APKs are signed with one fixed key checked in at
+  `android/app/easy-dsh-release.p12` (PKCS#12, alias `easy-dsh`; the passwords
+  are in `android/app/build.gradle.kts`). Sideloading needs a stable
+  certificate: a per-run debug key makes every release a different signer, so
+  Android rejects the update with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The key
+  is public on purpose; if this app ever ships through an app store, replace it
+  with a private key and move the passwords into CI secrets. The 0.2.x
+  releases were debug-signed, so moving to a 0.3.0+ build still needs one
+  uninstall; updates after that install in place.
 - The Android Gradle Plugin is pinned to 8.13 (settings.gradle.kts) because
   `flutter_inappwebview_android` 1.1.x still calls a default ProGuard file that
   AGP 9 removed. Flutter 3.47 supports AGP back to 8.11.1, so the pin is
@@ -50,6 +57,19 @@ what each build supports for those three, and the native details behind them.
   checksum-verified and extracted → `apt` installs `ca-certificates` and
   `libstdc++6` → Node and `@deepseek-ai/dsh@latest` are installed inside the
   rootfs → `dsh web` starts on loopback.
+- The published `ubuntu-base` image is prepared for a phone before the guest
+  starts. Its `/etc/resolv.conf` is an **empty file**, which is why apt could
+  not resolve anything: it is rewritten with the phone's resolvers (read from
+  `getprop net.dns1/2`) followed by AliDNS, DNSPod, 114DNS and the global
+  resolvers; apt sources are switched to the fastest mirror that answers over
+  plain HTTP (official archive, Tsinghua, USTC, Aliyun, Tencent, Huawei) because
+  the first `apt-get update` runs before `ca-certificates` exists; Android's
+  network GIDs (3003, 9997) are added to `/etc/group`, and hosts, hostname and
+  apt timeouts/retries are fixed. The Ubuntu base archive, the Node.js tarball
+  and the npm registry are likewise fetched from the first reachable mirror
+  (official, Tsinghua, USTC, Huawei, Tencent, npmmirror). A retry repairs an
+  existing rootfs instead of downloading it again, so a deployment that failed
+  in 0.2.x succeeds after updating the app.
 - A first install needs network and ~600 MB free and takes a few minutes. It
   all lives under the app-private `<app support>/local-dsh/` directory
   (`rootfs/`, `rootfs/workspace/`, `tmp/`, `downloads/`, `staging/`) and is

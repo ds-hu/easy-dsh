@@ -11,11 +11,13 @@ import 'package:path/path.dart' as p;
 import 'android_native.dart';
 import 'directory_files.dart';
 import 'download.dart';
+import 'environment_patch.dart';
 // The `dsh web: <url>` announcement parser and its log redaction are shared
 // with the desktop runtime: the token in that URL is a process credential and
 // must not reach a log line on any platform.
 import 'host_process.dart'
     show DshWebAnnouncement, parseDshWebAnnouncement, redactDshWebLaunchToken;
+import 'mirrors.dart';
 import 'network.dart';
 import 'proot_command.dart';
 import 'runtime.dart';
@@ -55,13 +57,6 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   /// series is discovered from the publisher, never hardcoded.
   static const List<String> _ltsSeries = <String>['26.04', '24.04', '22.04'];
 
-  /// `https://cdimage.ubuntu.com/ubuntu-base/releases`.
-  static const String _ubuntuReleasesBase =
-      'https://cdimage.ubuntu.com/ubuntu-base/releases';
-
-  /// `https://nodejs.org/dist`.
-  static const String _nodeDistBase = 'https://nodejs.org/dist';
-
   /// DSH's own Node.js floor; the newest LTS line must still meet it.
   static const String _minimumNodeVersion = '24.9.0';
 
@@ -77,6 +72,8 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   AndroidNativeInfo? _nativeInfo;
   List<LocalDistroOption>? _cachedOptions;
   final Map<String, _UbuntuTarget> _releases = <String, _UbuntuTarget>{};
+  Uri? _aptMirror;
+  Uri? _npmRegistry;
 
   Process? _serverProcess;
   int? _serverExitCode;
@@ -257,6 +254,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
           detail: '${release.label} · ${release.release.arch}',
         );
       } else {
+        // Older versions could leave a rootfs whose guest resolver or apt
+        // sources are broken; repair it even on an otherwise-cached install.
+        await _patchRootfsEnvironment(
+          _rootfs,
+          arch: release.release.arch,
+          step: LocalStep.rootfs,
+          onEvent: onEvent,
+        );
         _emitStep(
           onEvent,
           LocalStep.rootfs,
@@ -394,6 +399,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       detail: '@deepseek-ai/dsh@latest',
     );
     try {
+      // The npm registry and the guest resolver are patched for existing
+      // environments too, so an update does not inherit a broken deploy.
+      await _patchRootfsEnvironment(
+        _rootfs,
+        arch: UbuntuBaseArch.forAbi(native.abi ?? '')?.label ?? 'arm64',
+        step: LocalStep.dsh,
+        onEvent: onEvent,
+      );
       final version = await _provisionDsh(native, onEvent);
       _emitStep(
         onEvent,
@@ -692,13 +705,42 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     String series,
     UbuntuBaseArch arch,
   ) async {
-    final releaseBase = Uri.parse('$_ubuntuReleasesBase/$series/release/');
-    final listingHtml = await _fetchText(releaseBase, 'release_index_failed');
-    final sha256Sums = await _fetchText(
-      releaseBase.resolve('SHA256SUMS'),
-      'release_index_failed',
+    // Discovery uses the same mirror hosts as the archive download: a phone
+    // that cannot open cdimage.ubuntu.com still gets a working list.
+    final bases = ubuntuReleaseBases(series);
+    final listing = await firstFetched(
+      bases,
+      fetch: (uri) => _fetchText(
+        uri,
+        'release_index_failed',
+        timeout: const Duration(seconds: 10),
+      ),
     );
-    final sums = parseSha256Sums(sha256Sums);
+    if (listing == null) {
+      throw const LocalRuntimeException(
+        'release_index_failed',
+        'no Ubuntu release index is reachable',
+      );
+    }
+    final sha256 = await firstFetched(
+      <Uri>[
+        listing.$1.resolve('SHA256SUMS'),
+        for (final base in bases)
+          if (base != listing.$1) base.resolve('SHA256SUMS'),
+      ],
+      fetch: (uri) => _fetchText(
+        uri,
+        'release_index_failed',
+        timeout: const Duration(seconds: 10),
+      ),
+    );
+    if (sha256 == null) {
+      throw const LocalRuntimeException(
+        'release_index_failed',
+        'no SHA256SUMS is reachable',
+      );
+    }
+    final sums = parseSha256Sums(sha256.$2);
     // parseUbuntuBaseDirectory hands back an unmodifiable list; sorting it in
     // place threw UnsupportedError and made every Android deployment fail on
     // its first frame. Copy first.
@@ -768,6 +810,15 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     }
   }
 
+  /// Removes duplicate URIs while preserving order.
+  List<Uri> _uniqueUris(List<Uri> uris) {
+    final seen = <String>{};
+    return <Uri>[
+      for (final uri in uris)
+        if (seen.add(uri.toString())) uri,
+    ];
+  }
+
   /// Orders two release versions (`26.04.1`, `26.04`) newest last.
   int _compareVersions(String a, String b) {
     final left = SemanticVersion.tryParse(a);
@@ -826,43 +877,55 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       if (!verified) await archive.delete();
     }
     if (!verified) {
+      final mirrors = await _orderedRootfsMirrors(release.release.download);
       var lastEmit = 0;
-      try {
-        await downloadToFile(
-          release.release.download,
-          archive,
-          expectedSha256: release.sha256,
-          client: _httpClient,
-          onProgress: (received, total) {
-            final now = DateTime.now().millisecondsSinceEpoch;
-            if (now - lastEmit < 250) return;
-            lastEmit = now;
-            final fraction = total == null || total <= 0
-                ? null
-                : (received / total).clamp(0.0, 1.0).toDouble();
-            _emitStep(
-              onEvent,
-              LocalStep.rootfs,
-              LocalStepState.running,
-              fraction: fraction,
-              detail:
-                  '${_megabytes(received)} / '
-                  '${total == null ? '?' : _megabytes(total)}',
-            );
-          },
-        );
-      } on DownloadChecksumException catch (error) {
+      Object? lastFailure;
+      var downloaded = false;
+      for (final mirror in mirrors) {
+        try {
+          await downloadToFile(
+            mirror,
+            archive,
+            expectedSha256: release.sha256,
+            client: _httpClient,
+            onProgress: (received, total) {
+              final now = DateTime.now().millisecondsSinceEpoch;
+              if (now - lastEmit < 250) return;
+              lastEmit = now;
+              final fraction = total == null || total <= 0
+                  ? null
+                  : (received / total).clamp(0.0, 1.0).toDouble();
+              _emitStep(
+                onEvent,
+                LocalStep.rootfs,
+                LocalStepState.running,
+                fraction: fraction,
+                detail:
+                    '${_megabytes(received)} / '
+                    '${total == null ? '?' : _megabytes(total)}',
+              );
+            },
+          );
+          downloaded = true;
+          break;
+        } on Object catch (error) {
+          // A blocked or failing mirror must not end the deployment; the next
+          // candidate carries the same checksum-verified archive.
+          lastFailure = error;
+        }
+      }
+      if (!downloaded) {
+        if (lastFailure is DownloadChecksumException) {
+          throw LocalRuntimeException(
+            'rootfs_download_failed',
+            'SHA-256 mismatch for ${release.fileName}: '
+                'expected ${lastFailure.expected}',
+          );
+        }
         throw LocalRuntimeException(
           'rootfs_download_failed',
-          'SHA-256 mismatch for ${release.fileName}: '
-              'expected ${error.expected}',
+          lastFailure == null ? 'no mirror answered' : '$lastFailure',
         );
-      } on SocketException catch (error) {
-        throw LocalRuntimeException('rootfs_download_failed', error.message);
-      } on HttpException catch (error) {
-        throw LocalRuntimeException('rootfs_download_failed', error.message);
-      } on FileSystemException catch (error) {
-        throw _asRuntimeError(error, 'rootfs_download_failed');
       }
     }
 
@@ -883,7 +946,15 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         'the Ubuntu base archive did not contain /bin/sh',
       );
     }
-    await _writeResolvConf(staging);
+    // The image is patched before its ready marker is written, so a rootfs
+    // that probe() reports as ready already has a working resolver, mirrors
+    // and Android network groups.
+    await _patchRootfsEnvironment(
+      staging,
+      arch: release.release.arch,
+      step: LocalStep.rootfs,
+      onEvent: onEvent,
+    );
     for (final name in <String>['workspace', 'dev', 'proc', 'sys']) {
       await Directory(p.join(staging.path, name)).create(recursive: true);
     }
@@ -919,20 +990,174 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     await _deleteIfExists(_stagingDir);
   }
 
-  Future<void> _writeResolvConf(Directory rootfs) async {
-    final resolvConf = File(p.join(rootfs.path, 'etc', 'resolv.conf'));
-    if (await resolvConf.exists()) return;
-    await resolvConf.parent.create(recursive: true);
-    await resolvConf.writeAsString(
-      'nameserver 1.1.1.1\nnameserver 8.8.8.8\n',
-      flush: true,
+  /// Downloads the rootfs from the official host or a nearby mirror.
+  ///
+  /// The mirrors carry the same file, so the digest from the official
+  /// `SHA256SUMS` stays authoritative. Probing first means a blocked host
+  /// does not burn a full connection timeout before the mirror is tried.
+  Future<List<Uri>> _orderedRootfsMirrors(Uri official) async {
+    final mirrors = ubuntuRootfsMirrors(official);
+    final fastest = await firstReachable(mirrors, probe: _probeUri);
+    return <Uri>[
+      if (fastest != null) fastest,
+      for (final mirror in mirrors)
+        if (mirror != fastest) mirror,
+    ];
+  }
+
+  /// Prepares one extracted rootfs for the guest network and returns what was
+  /// written.
+  ///
+  /// Runs for every deployment, including one that only failed at apt in an
+  /// older version of the app, so a retry repairs an existing rootfs instead
+  /// of downloading it again.
+  Future<GuestPatch> _patchRootfsEnvironment(
+    Directory rootfs, {
+    required String arch,
+    required LocalStep step,
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    final codename = await ubuntuCodename(rootfs);
+    final mirror = await _selectAptMirror(codename, arch);
+    final dnsServers = guestDnsServers(
+      systemServers: await _systemDnsServers(),
     );
+    final patch = await patchGuestEnvironment(
+      rootfs,
+      dnsServers: dnsServers,
+      aptMirror: mirror,
+    );
+    _emitLog(
+      onEvent,
+      step,
+      'guest network: DNS ${patch.dnsServers.join(', ')}'
+      '${patch.aptMirror == null ? '' : ' · apt ${patch.aptMirror!.host}'}',
+    );
+    return patch;
+  }
+
+  /// Picks the fastest apt mirror for [codename], or null when none answers.
+  ///
+  /// A null answer keeps the image's own sources; the resolver patch alone
+  /// may already be enough, and apt reports a useful error if it is not.
+  Future<Uri?> _selectAptMirror(String? codename, String arch) async {
+    final cached = _aptMirror;
+    if (cached != null) return cached;
+    final release = codename?.trim();
+    if (release == null || release.isEmpty) return null;
+    final bases = ubuntuAptMirrors(arch);
+    final probes = <String, Uri>{
+      for (final base in bases)
+        base.resolve('dists/$release/Release').toString(): base,
+    };
+    final winner = await firstReachable(
+      probes.keys.map(Uri.parse).toList(growable: false),
+      probe: _probeAptUri,
+    );
+    if (winner == null) return null;
+    return _aptMirror = probes[winner.toString()];
+  }
+
+  /// Picks the fastest npm registry, or null to keep npm's default.
+  Future<Uri?> _selectNpmRegistry() async {
+    final cached = _npmRegistry;
+    if (cached != null) return cached;
+    final bases = npmRegistryMirrors();
+    final found = await firstFetched(<Uri>[
+      for (final base in bases) base.resolve('-/ping'),
+    ], fetch: (uri) => fetchText(uri, timeout: const Duration(seconds: 8)));
+    if (found == null) return null;
+    final ping = found.$1;
+    for (final base in bases) {
+      if (ping.toString().startsWith(base.toString())) {
+        return _npmRegistry = base;
+      }
+    }
+    return null;
+  }
+
+  /// Whether an apt mirror serves [uri] over plain HTTP without a redirect.
+  ///
+  /// The first `apt-get update` runs before `ca-certificates` is installed,
+  /// so a mirror that rewrites `http` to `https` would fail then. A ranged
+  /// GET is used instead of HEAD because some mirrors reject HEAD.
+  Future<bool> _probeAptUri(Uri uri) async {
+    final owned = _httpClient == null;
+    final client = _httpClient ?? HttpClient();
+    try {
+      final request = await client
+          .getUrl(uri)
+          .timeout(const Duration(seconds: 8));
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
+      final response = await request.close().timeout(
+        const Duration(seconds: 8),
+      );
+      await response.drain<void>();
+      return response.statusCode == HttpStatus.ok ||
+          response.statusCode == HttpStatus.partialContent;
+    } on Object {
+      return false;
+    } finally {
+      if (owned) client.close(force: true);
+    }
+  }
+
+  /// Whether [uri] answers with a success status. Used only to order mirrors.
+  Future<bool> _probeUri(Uri uri) async {
+    final owned = _httpClient == null;
+    final client = _httpClient ?? HttpClient();
+    try {
+      final request = await client
+          .headUrl(uri)
+          .timeout(const Duration(seconds: 8));
+      request.followRedirects = true;
+      request.maxRedirects = 4;
+      final response = await request.close().timeout(
+        const Duration(seconds: 8),
+      );
+      await response.drain<void>();
+      return response.statusCode >= 200 && response.statusCode < 400;
+    } on Object {
+      return false;
+    } finally {
+      if (owned) client.close(force: true);
+    }
+  }
+
+  /// The phone's own resolvers, when Android still exposes them as properties.
+  ///
+  /// Best effort: modern Android usually leaves `net.dns*` empty, in which
+  /// case the public resolver list is the whole answer.
+  Future<List<String>> _systemDnsServers() async {
+    final servers = <String>[];
+    for (final property in <String>['net.dns1', 'net.dns2']) {
+      try {
+        final result = await Process.run('/system/bin/getprop', <String>[
+          property,
+        ]).timeout(const Duration(milliseconds: 1500));
+        final value = (result.stdout as String).trim();
+        if (value.isNotEmpty) servers.add(value);
+      } on Object {
+        // getprop may be missing or blocked; public resolvers cover it.
+      }
+    }
+    return servers;
   }
 
   Future<void> _provisionBase(
     AndroidNativeInfo native,
     void Function(LocalDeployEvent event) onEvent,
   ) async {
+    // A deployment that failed in an earlier version keeps its rootfs; repair
+    // the resolver and sources before apt runs again.
+    final arch = UbuntuBaseArch.forAbi(native.abi ?? '');
+    await _patchRootfsEnvironment(
+      _rootfs,
+      arch: arch?.label ?? 'arm64',
+      step: LocalStep.base,
+      onEvent: onEvent,
+    );
     const command =
         'set -e\n'
         'export DEBIAN_FRONTEND=noninteractive\n'
@@ -966,11 +1191,18 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         'Node.js has no 32-bit ARM Linux build since v24',
       );
     }
-    final indexJson = await _fetchText(
-      Uri.parse('$_nodeDistBase/index.json'),
-      'node_download_failed',
-      timeout: const Duration(seconds: 30),
-    );
+    // Node.js publishes the same dist tree on nodejs.org, Tsinghua and
+    // npmmirror; the first reachable one serves the index and the archive.
+    final found = await firstFetched(<Uri>[
+      for (final base in nodeDistMirrors()) base.resolve('index.json'),
+    ], fetch: (uri) => fetchText(uri, timeout: const Duration(seconds: 12)));
+    if (found == null) {
+      throw const LocalRuntimeException(
+        'node_download_failed',
+        'no Node.js mirror is reachable',
+      );
+    }
+    final (indexUri, indexJson) = found;
     final release = pickLatestLtsNode(
       indexJson,
       platform: 'linux',
@@ -982,9 +1214,29 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         'no Node.js LTS >= $_minimumNodeVersion for linux-$nodeArch',
       );
     }
-    final shasums = await _fetchText(release.checksums, 'node_download_failed');
     final fileName = release.download.pathSegments.last;
-    final digest = parseSha256Sums(shasums)[fileName];
+    final mirrorBase = indexUri.resolve('${release.version}/');
+    final downloads = _uniqueUris(<Uri>[
+      mirrorBase.resolve(fileName),
+      release.download,
+    ]);
+    final checksums = _uniqueUris(<Uri>[
+      mirrorBase.resolve('SHASUMS256.txt'),
+      release.checksums,
+    ]);
+    String? digest;
+    for (final checksum in checksums) {
+      try {
+        final shasums = await fetchText(
+          checksum,
+          timeout: const Duration(seconds: 12),
+        );
+        digest = parseSha256Sums(shasums)[fileName];
+      } on Object {
+        continue;
+      }
+      if (digest != null) break;
+    }
     if (digest == null) {
       throw LocalRuntimeException(
         'node_download_failed',
@@ -1000,42 +1252,51 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     }
     if (!verified) {
       var lastEmit = 0;
-      try {
-        await downloadToFile(
-          release.download,
-          archive,
-          expectedSha256: digest,
-          client: _httpClient,
-          onProgress: (received, total) {
-            final now = DateTime.now().millisecondsSinceEpoch;
-            if (now - lastEmit < 250) return;
-            lastEmit = now;
-            final fraction = total == null || total <= 0
-                ? null
-                : (received / total).clamp(0.0, 1.0).toDouble();
-            _emitStep(
-              onEvent,
-              LocalStep.node,
-              LocalStepState.running,
-              fraction: fraction,
-              detail:
-                  'Node.js ${release.version} · '
-                  '${_megabytes(received)} / '
-                  '${total == null ? '?' : _megabytes(total)}',
-            );
-          },
-        );
-      } on DownloadChecksumException {
+      Object? lastFailure;
+      var downloaded = false;
+      for (final mirror in downloads) {
+        try {
+          await downloadToFile(
+            mirror,
+            archive,
+            expectedSha256: digest,
+            client: _httpClient,
+            onProgress: (received, total) {
+              final now = DateTime.now().millisecondsSinceEpoch;
+              if (now - lastEmit < 250) return;
+              lastEmit = now;
+              final fraction = total == null || total <= 0
+                  ? null
+                  : (received / total).clamp(0.0, 1.0).toDouble();
+              _emitStep(
+                onEvent,
+                LocalStep.node,
+                LocalStepState.running,
+                fraction: fraction,
+                detail:
+                    'Node.js ${release.version} · '
+                    '${_megabytes(received)} / '
+                    '${total == null ? '?' : _megabytes(total)}',
+              );
+            },
+          );
+          downloaded = true;
+          break;
+        } on Object catch (error) {
+          lastFailure = error;
+        }
+      }
+      if (!downloaded) {
+        if (lastFailure is DownloadChecksumException) {
+          throw LocalRuntimeException(
+            'node_download_failed',
+            'SHA-256 mismatch for $fileName',
+          );
+        }
         throw LocalRuntimeException(
           'node_download_failed',
-          'SHA-256 mismatch for $fileName',
+          lastFailure == null ? 'no Node.js mirror answered' : '$lastFailure',
         );
-      } on SocketException catch (error) {
-        throw LocalRuntimeException('node_download_failed', error.message);
-      } on HttpException catch (error) {
-        throw LocalRuntimeException('node_download_failed', error.message);
-      } on FileSystemException catch (error) {
-        throw _asRuntimeError(error, 'node_download_failed');
       }
     }
 
@@ -1086,11 +1347,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     AndroidNativeInfo native,
     void Function(LocalDeployEvent event) onEvent,
   ) async {
+    final registry = await _selectNpmRegistry();
+    final command = StringBuffer(
+      '/opt/node/bin/npm install -g @deepseek-ai/dsh@latest --prefix /opt/dsh',
+    );
+    if (registry != null) command.write(' --registry $registry');
     final result = await _runGuest(
       native,
-      command:
-          '/opt/node/bin/npm install -g @deepseek-ai/dsh@latest '
-          '--prefix /opt/dsh',
+      command: command.toString(),
       failureCode: 'npm_failed',
       timeout: const Duration(minutes: 30),
       onLine: (line) => _emitLog(onEvent, LocalStep.dsh, line),
