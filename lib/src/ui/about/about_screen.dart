@@ -1,6 +1,8 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: MIT
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:libtailcat/libtailcat.dart';
 
@@ -80,7 +82,8 @@ final class AboutScreen extends StatelessWidget {
                           _AppearanceRow(
                             label: option.label(l10n),
                             selected: option.mode == themeMode,
-                            onTap: () => model.setThemeMode(option.mode),
+                            onTap: () =>
+                                unawaited(model.setThemeMode(option.mode)),
                           ),
                       ],
                     ),

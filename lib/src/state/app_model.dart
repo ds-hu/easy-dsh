@@ -12,6 +12,7 @@ import '../local/local_controller.dart';
 import '../local/network.dart';
 import '../local/runtime.dart';
 import '../platform/link_opener.dart';
+import '../storage/appearance_store.dart';
 
 /// Builds the tunnel driver for one plugin link. The app uses a real
 /// [TunnelSession]; tests use a fake that pushes statuses into streams.
@@ -39,6 +40,7 @@ final class AppModel extends ChangeNotifier {
     LinkOpener openLink = openInSystemBrowser,
     AddressInspector? inspector,
     DateTime Function()? clock,
+    AppearanceStore? appearanceStore,
     // The injected dependencies stay private: callers shape the model through
     // its methods, not by reading its wiring back.
     // ignore: prefer_initializing_formals
