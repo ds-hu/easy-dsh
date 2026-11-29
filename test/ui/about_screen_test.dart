@@ -157,6 +157,31 @@ void main() {
     expect(find.text('Open the release page'), findsOneWidget);
   });
 
+  testWidgets('a denied install permission opens the system settings', (
+    tester,
+  ) async {
+    final harness = await Harness.create();
+    final platform = FakeUpdatePlatform(
+      result: const UpdateInstallResult.failed(
+        UpdateInstallFailure.permissionDenied,
+      ),
+    );
+    final controller = testUpdateController(platform: platform);
+    addTearDown(controller.dispose);
+    await _pumpAbout(tester, harness, controller);
+
+    await _tap(tester, find.text('Check for updates'));
+    await _tap(tester, find.text('Download update'));
+    await _tap(tester, find.text('Install update'));
+
+    expect(
+      find.textContaining('Allow Easy DSH to install unknown apps'),
+      findsOneWidget,
+    );
+    await _tap(tester, find.text('Open settings'));
+    expect(platform.installSettingsQueries, 1);
+  });
+
   testWidgets('a missing APK offers a fresh download', (tester) async {
     final harness = await Harness.create();
     final platform = FakeUpdatePlatform(

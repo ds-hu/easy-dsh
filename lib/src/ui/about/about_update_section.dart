@@ -205,6 +205,17 @@ final class AboutUpdateSection extends StatelessWidget {
               ),
             );
           }
+          if (failure == UpdateInstallFailure.permissionDenied) {
+            // Android 8+ needs the per-app "install unknown apps" toggle; the
+            // settings page is one tap away instead of a scavenger hunt.
+            children.add(const SizedBox(height: DshSpace.xs));
+            children.add(
+              OutlinedButton(
+                onPressed: () => unawaited(controller.openInstallSettings()),
+                child: Text(l10n.aboutUpdateOpenSettings),
+              ),
+            );
+          }
           if (failure == UpdateInstallFailure.fileMissing) {
             // The cache was cleared between the download and the hand-off; the
             // same button that produced the file produces it again.

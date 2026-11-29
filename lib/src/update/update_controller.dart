@@ -248,6 +248,18 @@ final class UpdateController extends ChangeNotifier {
     }
   }
 
+  /// Opens the system page where installing unknown apps is allowed.
+  ///
+  /// Only meaningful after [install] reported a permission failure; returns
+  /// false when the platform has no such page or refused to open it.
+  Future<bool> openInstallSettings() async {
+    try {
+      return await _platform.openInstallSettings();
+    } on Object {
+      return false;
+    }
+  }
+
   /// Opens the release page in the system browser.
   ///
   /// Returns false when no release was read yet or the platform refused; never

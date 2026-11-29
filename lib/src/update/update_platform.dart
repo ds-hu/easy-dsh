@@ -54,6 +54,13 @@ abstract interface class UpdatePlatform {
 
   /// Hands the APK at [path] to the system package installer.
   Future<UpdateInstallResult> installApk(String path);
+
+  /// Opens the system page where the user allows this app to install packages.
+  ///
+  /// Android 8+ gates `REQUEST_INSTALL_PACKAGES` behind a per-app toggle, so
+  /// the permission failure has an actionable button instead of only a
+  /// sentence. Returns whether the settings page was opened.
+  Future<bool> openInstallSettings();
 }
 
 /// The production [UpdatePlatform], backed by `MethodChannel('easy_dsh/update')`
@@ -105,6 +112,20 @@ final class ChannelUpdatePlatform implements UpdatePlatform {
         UpdateInstallFailure.failed,
         detail: error.toString(),
       );
+    }
+  }
+
+  @override
+  Future<bool> openInstallSettings() async {
+    try {
+      await channel.invokeMethod<void>('openInstallSettings');
+      return true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    } on Object {
+      return false;
     }
   }
 }

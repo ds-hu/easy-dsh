@@ -27,7 +27,7 @@ void main() {
     final destination = File('${temporary.path}/updates/$arm64Asset');
     final progress = <int>[];
     await downloadApk(
-      _asset(server.uri.resolve(arm64Asset), size: body.length),
+      _asset(_serverUri(server, arm64Asset), size: body.length),
       destination,
       onProgress: (received, total) {
         progress.add(received);
@@ -50,7 +50,7 @@ void main() {
     });
     final destination = File('${temporary.path}/updates/$arm64Asset');
     await expectLater(
-      downloadApk(_asset(server.uri.resolve(arm64Asset), size: 8), destination),
+      downloadApk(_asset(_serverUri(server, arm64Asset), size: 8), destination),
       throwsA(isA<HttpException>()),
     );
     await served;
@@ -83,7 +83,7 @@ void main() {
   test('prepareUpdateApk rejects a short download and deletes it', () async {
     final body = const [7, 7, 7];
     final (server, served) = await _serveOnce(body);
-    final candidate = _candidate(server.uri.resolve(arm64Asset), size: 64);
+    final candidate = _candidate(_serverUri(server, arm64Asset), size: 64);
     await expectLater(
       prepareUpdateApk(
         candidate,
@@ -109,6 +109,14 @@ UpdateCandidate _candidate(Uri url, {required int size}) {
     arch: 'arm64',
   );
 }
+
+/// The loopback URI for [path] on [server]; `HttpServer` does not expose one.
+Uri _serverUri(HttpServer server, String path) => Uri(
+  scheme: 'http',
+  host: InternetAddress.loopbackIPv4.address,
+  port: server.port,
+  path: path,
+);
 
 Future<(HttpServer, Future<void>)> _serveOnce(List<int> body) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

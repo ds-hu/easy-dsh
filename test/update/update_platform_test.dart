@@ -21,7 +21,7 @@ void main() {
       expect(call.method, 'supportedAbis');
       return <String>['arm64-v8a', 'armeabi-v7a'];
     });
-    final platform = ChannelUpdatePlatform(channel: channel);
+    final platform = const ChannelUpdatePlatform();
 
     expect(await platform.supportedAbis(), <String>[
       'arm64-v8a',
@@ -35,7 +35,7 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         throw PlatformException(code: 'failed');
       });
-      final platform = ChannelUpdatePlatform(channel: channel);
+      final platform = const ChannelUpdatePlatform();
 
       expect(await platform.supportedAbis(), isEmpty);
     },
@@ -44,7 +44,7 @@ void main() {
   test(
     'supportedAbis degrades to an empty list with no native channel',
     () async {
-      final platform = ChannelUpdatePlatform(channel: channel);
+      final platform = const ChannelUpdatePlatform();
 
       expect(await platform.supportedAbis(), isEmpty);
     },
@@ -56,7 +56,7 @@ void main() {
       calls.add(call);
       return null;
     });
-    final platform = ChannelUpdatePlatform(channel: channel);
+    final platform = const ChannelUpdatePlatform();
 
     final result = await platform.installApk('/cache/updates/easy-dsh.apk');
 
@@ -75,7 +75,7 @@ void main() {
         message: 'the APK is signed with a different key',
       );
     });
-    final platform = ChannelUpdatePlatform(channel: channel);
+    final platform = const ChannelUpdatePlatform();
 
     final result = await platform.installApk('/cache/updates/easy-dsh.apk');
 
@@ -93,7 +93,7 @@ void main() {
       'unsupported': UpdateInstallFailure.unsupported,
       'surprising': UpdateInstallFailure.failed,
     };
-    final platform = ChannelUpdatePlatform(channel: channel);
+    final platform = const ChannelUpdatePlatform();
     for (final entry in expected.entries) {
       messenger.setMockMethodCallHandler(channel, (call) async {
         throw PlatformException(code: entry.key);
@@ -103,8 +103,29 @@ void main() {
     }
   });
 
+  test(
+    'openInstallSettings asks the native side for the settings page',
+    () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      final platform = const ChannelUpdatePlatform();
+
+      expect(await platform.openInstallSettings(), isTrue);
+      expect(calls.single.method, 'openInstallSettings');
+    },
+  );
+
+  test('openInstallSettings returns false with no native channel', () async {
+    final platform = const ChannelUpdatePlatform();
+
+    expect(await platform.openInstallSettings(), isFalse);
+  });
+
   test('installApk reports unsupported with no native channel', () async {
-    final platform = ChannelUpdatePlatform(channel: channel);
+    final platform = const ChannelUpdatePlatform();
 
     final result = await platform.installApk('/cache/updates/easy-dsh.apk');
 

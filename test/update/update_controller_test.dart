@@ -279,6 +279,16 @@ void main() {
     });
   });
 
+  group('openInstallSettings', () {
+    test('forwards the request to the platform', () async {
+      final platform = FakeUpdatePlatform();
+      final controller = testUpdateController(platform: platform);
+
+      expect(await controller.openInstallSettings(), isTrue);
+      expect(platform.installSettingsQueries, 1);
+    });
+  });
+
   group('openReleasePage', () {
     test('opens the release page once a release was read', () async {
       final opened = <Uri>[];

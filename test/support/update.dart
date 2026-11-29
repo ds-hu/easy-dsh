@@ -72,6 +72,12 @@ final class FakeUpdatePlatform implements UpdatePlatform {
   /// How often [supportedAbis] was asked.
   int abiQueries = 0;
 
+  /// How often [openInstallSettings] was asked.
+  int installSettingsQueries = 0;
+
+  /// Whether [openInstallSettings] reports success.
+  bool settingsOpened = true;
+
   @override
   Future<List<String>> supportedAbis() async {
     abiQueries++;
@@ -83,6 +89,12 @@ final class FakeUpdatePlatform implements UpdatePlatform {
   Future<UpdateInstallResult> installApk(String path) async {
     installedPaths.add(path);
     return result;
+  }
+
+  @override
+  Future<bool> openInstallSettings() async {
+    installSettingsQueries++;
+    return settingsOpened;
   }
 }
 

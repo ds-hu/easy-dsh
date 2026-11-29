@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Reads one small release document. Injected so tests never touch the network.
 typedef ReleaseFetcher = Future<String> Function(Uri url);

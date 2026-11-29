@@ -416,6 +416,7 @@
   "aboutUpdateDownloadFailed": "The update download failed. Check the network and retry.",
   "aboutUpdateNoAsset": "This release has no APK for this device. Open the release page to choose one.",
   "aboutUpdateInstallPermission": "Allow Easy DSH to install unknown apps in system settings, then try again.",
+  "aboutUpdateOpenSettings": "Open settings",
   "aboutUpdateInstallSignature": "The old Easy DSH was signed with a different key. Uninstall it, then install the update from the release page.",
   "aboutUpdateInstallMissing": "The downloaded file is missing. Download the update again.",
   "aboutUpdateInstallNoInstaller": "No package installer was found on this device.",

@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -35,9 +37,33 @@ internal class UpdateChannel(private val activity: Activity) {
                 when (call.method) {
                     "supportedAbis" -> result.success(Build.SUPPORTED_ABIS.toList())
                     "installApk" -> installApk(call.argument<String>("path"), result)
+                    "openInstallSettings" -> openInstallSettings(result)
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /**
+     * Opens the per-app "install unknown apps" page Android 8+ requires before
+     * [installApk] may hand an APK to the package installer.
+     */
+    private fun openInstallSettings(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            // Before Android 8 the permission is granted at install time and
+            // there is no such page; the app cannot be in this state.
+            result.error("unsupported", "this Android version has no such setting", null)
+            return
+        }
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${activity.packageName}"),
+            )
+            activity.startActivity(intent)
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("failed", error.message ?: error.javaClass.simpleName, null)
+        }
     }
 
     private fun installApk(path: String?, result: MethodChannel.Result) {

@@ -76,7 +76,7 @@ void main() {
 
   group('isNewerRelease', () {
     test('offers a newer final release', () {
-      expect(isNewerRelease(testRelease(tag: 'v0.3.0'), '0.2.1'), isTrue);
+      expect(isNewerRelease(testRelease(), '0.2.1'), isTrue);
       expect(isNewerRelease(testRelease(tag: 'v1.0.0'), '0.9.9'), isTrue);
     });
 
@@ -86,12 +86,10 @@ void main() {
     });
 
     test('does not offer drafts or prereleases', () {
-      final draft = parseLatestRelease(
-        updateReleaseDocument(tag: 'v0.3.0', draft: true),
-      );
+      final draft = parseLatestRelease(updateReleaseDocument(draft: true));
       expect(isNewerRelease(draft, '0.2.1'), isFalse);
       final prerelease = parseLatestRelease(
-        updateReleaseDocument(tag: 'v0.3.0', prerelease: true),
+        updateReleaseDocument(prerelease: true),
       );
       expect(isNewerRelease(prerelease, '0.2.1'), isFalse);
       final rc = parseLatestRelease(updateReleaseDocument(tag: 'v0.3.0-rc.1'));
@@ -101,7 +99,7 @@ void main() {
     test('never compares versions it cannot read', () {
       final odd = parseLatestRelease(updateReleaseDocument(tag: 'nightly'));
       expect(isNewerRelease(odd, '0.2.1'), isFalse);
-      expect(isNewerRelease(testRelease(tag: 'v0.3.0'), 'dev'), isFalse);
+      expect(isNewerRelease(testRelease(), 'dev'), isFalse);
     });
   });
 }
