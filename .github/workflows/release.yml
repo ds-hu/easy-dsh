@@ -31,6 +31,17 @@ jobs:
           merge-multiple: true
       - name: List what will be attached
         run: ls -la dist
+      - name: Write SHA256SUMS.txt
+        # The checksum file covers the artifacts exactly as published; users and
+        # scripts can verify a download against it. It is generated before the
+        # release upload so `dist/*` carries it along.
+        run: |
+          cd dist
+          # The checksum file itself is not part of the list: it cannot contain
+          # its own digest.
+          find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%f\n' \
+            | sort | xargs sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}

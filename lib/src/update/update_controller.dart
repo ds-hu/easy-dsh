@@ -1,0 +1,275 @@
+// Copyright (c) 2026 the Easy DSH authors.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../platform/link_opener.dart';
+import '../version.dart';
+import 'apk_download.dart';
+import 'github_release.dart';
+import 'release_client.dart';
+import 'update_platform.dart';
+import 'update_selection.dart';
+
+/// Where an update check stands.
+enum UpdateStatus {
+  /// No check has run in this app session.
+  idle,
+
+  /// A check is in flight.
+  checking,
+
+  /// The installed build is current (or the release was not comparable).
+  upToDate,
+
+  /// A newer release was found; [UpdateController.release] describes it.
+  available,
+
+  /// The last check failed; [UpdateController.checkFailure] says why.
+  error,
+}
+
+/// Why a check or a download failed.
+enum UpdateFailure {
+  /// The release document could not be read over the network.
+  network,
+
+  /// GitHub answered, but the document was not a usable release.
+  unreadable,
+
+  /// The APK could not be downloaded, or arrived incomplete.
+  download,
+}
+
+/// The app-update state machine behind the About page.
+///
+/// It owns the only network and installer calls the app makes for updating
+/// itself: GitHub's `releases/latest` document, the APK download into the app
+/// cache, and the Android package-installer hand-off. Every seam is injectable,
+/// so tests run without a network, a device or a file system, and no failure
+/// ever escapes as an exception into the widget tree.
+final class UpdateController extends ChangeNotifier {
+  /// Creates a controller for [installedVersion] (the app's own version by
+  /// default).
+  ///
+  /// [android] defaults to the running platform; tests set it to exercise the
+  /// APK path on a desktop test host.
+  UpdateController({
+    String? installedVersion,
+    ReleaseFetcher? fetchRelease,
+    ApkPreparer? prepareApk,
+    UpdatePlatform? platform,
+    LinkOpener? openLink,
+    bool? android,
+  }) : _installedVersion = installedVersion ?? appVersion,
+       _fetchRelease = fetchRelease ?? fetchReleaseDocument,
+       _prepareApk = prepareApk ?? prepareUpdateApk,
+       _platform = platform ?? const ChannelUpdatePlatform(),
+       _openLink = openLink ?? openInSystemBrowser,
+       _android = android ?? Platform.isAndroid;
+
+  final String _installedVersion;
+  final ReleaseFetcher _fetchRelease;
+  final ApkPreparer _prepareApk;
+  final UpdatePlatform _platform;
+  final LinkOpener _openLink;
+  final bool _android;
+
+  UpdateStatus _status = UpdateStatus.idle;
+  GitHubRelease? _release;
+  UpdateCandidate? _candidate;
+  UpdateFailure? _checkFailure;
+  UpdateFailure? _downloadFailure;
+  bool _downloading = false;
+  int _received = 0;
+  int? _total;
+  File? _downloaded;
+  bool _installing = false;
+  UpdateInstallResult? _installResult;
+  bool _disposed = false;
+
+  /// The installed version the check compares against.
+  String get installedVersion => _installedVersion;
+
+  /// Whether updates arrive as an APK installed by Android's package installer.
+  bool get isAndroid => _android;
+
+  /// Where the check stands.
+  UpdateStatus get status => _status;
+
+  /// The newest final release GitHub advertised, once a check succeeded.
+  GitHubRelease? get release => _release;
+
+  /// The APK picked for this device; null off Android, and on Android when the
+  /// release attached none.
+  UpdateCandidate? get candidate => _candidate;
+
+  /// Why the last check failed, when [status] is [UpdateStatus.error].
+  UpdateFailure? get checkFailure => _checkFailure;
+
+  /// Why the last download failed, when it failed.
+  UpdateFailure? get downloadFailure => _downloadFailure;
+
+  /// Whether an APK download is in flight.
+  bool get downloading => _downloading;
+
+  /// Bytes received by the current download.
+  int get received => _received;
+
+  /// Total bytes the download expects, when known.
+  int? get total => _total;
+
+  /// The fraction downloaded (0 to 1), or null while the size is unknown.
+  double? get progress {
+    final expected = _total;
+    if (expected == null || expected <= 0) return null;
+    return (_received / expected).clamp(0.0, 1.0).toDouble();
+  }
+
+  /// The APK downloaded and ready for the installer, if there is one.
+  File? get downloadedFile => _downloaded;
+
+  /// Whether the installer hand-off is in flight.
+  bool get installing => _installing;
+
+  /// The last installer result, once an install was attempted.
+  UpdateInstallResult? get installResult => _installResult;
+
+  /// Fetches GitHub's newest release and decides whether it is an update.
+  ///
+  /// Never throws: a network or document problem lands in [status] and
+  /// [checkFailure] so the page can show it and retry. Checking again forgets a
+  /// downloaded file from an earlier candidate.
+  Future<void> check() async {
+    if (_status == UpdateStatus.checking || _downloading || _installing) {
+      return;
+    }
+    _status = UpdateStatus.checking;
+    _checkFailure = null;
+    _downloadFailure = null;
+    _release = null;
+    _candidate = null;
+    _downloaded = null;
+    _installResult = null;
+    _received = 0;
+    _total = null;
+    _notify();
+    try {
+      final document = await _fetchRelease(Uri.parse(latestReleaseApiUrl));
+      final release = parseLatestRelease(document);
+      _release = release;
+      if (!isNewerRelease(release, _installedVersion)) {
+        _status = UpdateStatus.upToDate;
+        _notify();
+        return;
+      }
+      if (_android) {
+        // ABI discovery is best effort: without it the selector still falls back
+        // to the first APK in the release, so a broken native channel must not
+        // turn an available update into an error.
+        var abis = const <String>[];
+        try {
+          abis = await _platform.supportedAbis();
+        } on Object {
+          abis = const <String>[];
+        }
+        _candidate = selectAndroidUpdate(release, abis);
+      }
+      _status = UpdateStatus.available;
+    } on FormatException {
+      _checkFailure = UpdateFailure.unreadable;
+      _status = UpdateStatus.error;
+    } on Object {
+      _checkFailure = UpdateFailure.network;
+      _status = UpdateStatus.error;
+    }
+    _notify();
+  }
+
+  /// Downloads the candidate APK into the app cache, reporting progress.
+  ///
+  /// Never throws: failures land in [downloadFailure]. A complete file from an
+  /// earlier attempt is reused instead of downloaded again.
+  Future<void> download() async {
+    final candidate = _candidate;
+    if (_downloading ||
+        candidate == null ||
+        _status != UpdateStatus.available) {
+      return;
+    }
+    _downloading = true;
+    _downloadFailure = null;
+    _installResult = null;
+    _received = 0;
+    _total = candidate.asset.size > 0 ? candidate.asset.size : null;
+    _notify();
+    try {
+      _downloaded = await _prepareApk(candidate, onProgress: _onProgress);
+    } on Object {
+      _downloadFailure = UpdateFailure.download;
+      _downloaded = null;
+    } finally {
+      _downloading = false;
+      _notify();
+    }
+  }
+
+  void _onProgress(int received, int? total) {
+    _received = received;
+    final expected = total ?? _candidate?.asset.size;
+    if (expected != null && expected > 0) _total = expected;
+    _notify();
+  }
+
+  /// Hands the downloaded APK to the system package installer.
+  ///
+  /// Returns whether the installer was opened; a refusal lands in
+  /// [installResult] so the page can explain it.
+  Future<bool> install() async {
+    final file = _downloaded;
+    if (_installing || file == null) return false;
+    _installing = true;
+    _installResult = null;
+    _notify();
+    try {
+      final result = await _platform.installApk(file.path);
+      _installResult = result;
+      return result.launched;
+    } on Object {
+      _installResult = const UpdateInstallResult.failed(
+        UpdateInstallFailure.failed,
+      );
+      return false;
+    } finally {
+      _installing = false;
+      _notify();
+    }
+  }
+
+  /// Opens the release page in the system browser.
+  ///
+  /// Returns false when no release was read yet or the platform refused; never
+  /// throws.
+  Future<bool> openReleasePage() async {
+    final page = _release?.pageUrl;
+    if (page == null) return false;
+    try {
+      return await _openLink(page);
+    } on Object {
+      return false;
+    }
+  }
+
+  void _notify() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

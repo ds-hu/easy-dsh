@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one directory the update flow shares with Android's package installer:
+     the app cache's `updates/` folder, where lib/src/update/apk_download.dart
+     stores a downloaded APK before installing it. Nothing else is exposed. -->
+<paths>
+    <cache-path name="updates" path="updates/"/>
+</paths>

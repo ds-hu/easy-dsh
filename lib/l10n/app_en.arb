@@ -381,5 +381,44 @@
   "directInvalid": "That is not a usable dsh web address. Paste the URL dsh web printed.",
   "localErrorRootfs": "The Linux image is missing. Reinstall the environment.",
   "localErrorRelaunch": "Restart Easy DSH to finish removing the environment.",
-  "localErrorRemove": "The environment could not be removed."
+  "localErrorRemove": "The environment could not be removed.",
+  "aboutUpdatesTitle": "App updates",
+  "aboutUpdateCheck": "Check for updates",
+  "aboutUpdateChecking": "Checking for updates…",
+  "aboutUpdateUpToDate": "Easy DSH is up to date.",
+  "aboutUpdateAvailable": "Version {version} is available",
+  "@aboutUpdateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutUpdateDownload": "Download update",
+  "aboutUpdateDownloading": "Downloading update…",
+  "aboutUpdateProgress": "{received} of {total}",
+  "@aboutUpdateProgress": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutUpdateInstall": "Install update",
+  "aboutUpdateInstalling": "Opening the installer…",
+  "aboutUpdateInstallOpened": "The installer is open. Follow its prompts.",
+  "aboutUpdateOpenPage": "Open the release page",
+  "aboutUpdateCheckFailed": "Could not check for updates. Check the network and retry.",
+  "aboutUpdateUnreadable": "The release information could not be read.",
+  "aboutUpdateDownloadFailed": "The update download failed. Check the network and retry.",
+  "aboutUpdateNoAsset": "This release has no APK for this device. Open the release page to choose one.",
+  "aboutUpdateInstallPermission": "Allow Easy DSH to install unknown apps in system settings, then try again.",
+  "aboutUpdateInstallSignature": "The old Easy DSH was signed with a different key. Uninstall it, then install the update from the release page.",
+  "aboutUpdateInstallMissing": "The downloaded file is missing. Download the update again.",
+  "aboutUpdateInstallNoInstaller": "No package installer was found on this device.",
+  "aboutUpdateInstallUnsupported": "This build cannot install APKs itself. Open the release page instead.",
+  "aboutUpdateInstallFailed": "The package installer could not be opened."
 }

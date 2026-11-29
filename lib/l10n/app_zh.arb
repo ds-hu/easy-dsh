@@ -373,5 +373,44 @@
   "directInvalid": "这不是可用的 dsh web 地址，请粘贴 dsh web 启动时打印的链接。",
   "localErrorRootfs": "Linux 镜像缺失，请重新安装环境。",
   "localErrorRelaunch": "请重启 Easy DSH 以完成移除环境。",
-  "localErrorRemove": "环境移除失败。"
+  "localErrorRemove": "环境移除失败。",
+  "aboutUpdatesTitle": "应用更新",
+  "aboutUpdateCheck": "检查更新",
+  "aboutUpdateChecking": "正在检查更新…",
+  "aboutUpdateUpToDate": "Easy DSH 已是最新版本。",
+  "aboutUpdateAvailable": "有新版本 {version}",
+  "@aboutUpdateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutUpdateDownload": "下载更新",
+  "aboutUpdateDownloading": "正在下载更新…",
+  "aboutUpdateProgress": "已下载 {received} / {total}",
+  "@aboutUpdateProgress": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutUpdateInstall": "安装更新",
+  "aboutUpdateInstalling": "正在打开安装程序…",
+  "aboutUpdateInstallOpened": "安装程序已打开，请按提示操作。",
+  "aboutUpdateOpenPage": "打开发布页面",
+  "aboutUpdateCheckFailed": "检查更新失败，请检查网络后重试。",
+  "aboutUpdateUnreadable": "无法读取发布信息。",
+  "aboutUpdateDownloadFailed": "下载更新失败，请检查网络后重试。",
+  "aboutUpdateNoAsset": "这个版本没有适合本机架构的 APK，请到发布页面选择。",
+  "aboutUpdateInstallPermission": "请在系统设置中允许 Easy DSH 安装未知应用，然后重试。",
+  "aboutUpdateInstallSignature": "已安装的 Easy DSH 使用了不同的签名。请先卸载旧版，再从发布页面安装这个更新。",
+  "aboutUpdateInstallMissing": "下载的文件不见了，请重新下载。",
+  "aboutUpdateInstallNoInstaller": "这台设备上没有可用的安装程序。",
+  "aboutUpdateInstallUnsupported": "这个构建无法自行安装 APK，请到发布页面下载。",
+  "aboutUpdateInstallFailed": "无法打开安装程序。"
 }

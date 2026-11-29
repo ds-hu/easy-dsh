@@ -6,12 +6,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * The only native code the Android local deployment needs.
+ * The Android native surface of Easy DSH.
  *
- * The PRoot runtime is executed by Dart with `Process.start` from the app's
- * native library directory (see `lib/src/local/proot_runtime.dart`), so Dart
- * only has to ask where that directory is and which ABI this APK runs as. No
- * plugin and no additional JNI are involved.
+ * The local deployment asks where its PRoot runtime lives and which ABI this
+ * APK is; the PRoot process itself is started by Dart (see
+ * `lib/src/local/proot_runtime.dart`), so no plugin and no additional JNI are
+ * involved. The About page's update flow is wired in [UpdateChannel].
  */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -27,5 +27,9 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // The app-update channel: supported ABIs and the package-installer
+        // hand-off. Kept on its own channel so the local deployment's native
+        // surface above stays untouched.
+        UpdateChannel(this).register(flutterEngine)
     }
 }

@@ -10,10 +10,12 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../platform/link_opener.dart';
 import '../../state/scope.dart';
 import '../../theme/tokens.dart';
+import '../../update/update_scope.dart';
 import '../../version.dart';
 import '../widgets/brand.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
+import 'about_update_section.dart';
 
 /// Who made this, which tunnel library it stands on, and what it is not.
 final class AboutScreen extends StatelessWidget {
@@ -27,6 +29,7 @@ final class AboutScreen extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final diagnostics = _diagnostics();
     final model = AppScope.of(context);
+    final update = UpdateScope.maybeOf(context);
     final themeMode = model.themeMode;
     return Scaffold(
       body: SafeArea(
@@ -88,6 +91,8 @@ final class AboutScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(height: DshSpace.xxl),
+                  if (update != null) AboutUpdateSection(controller: update),
                   const SizedBox(height: DshSpace.xxl),
                   Panel(
                     padding: const EdgeInsets.symmetric(
