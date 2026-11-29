@@ -70,7 +70,7 @@ void main() {
 
   test('writes deb822 apt sources and backs up the originals', () async {
     await writeOsRelease();
-    await File(p.join(rootfs.path, 'etc', 'sources.list'))
+    await File(p.join(rootfs.path, 'etc', 'apt', 'sources.list'))
         .writeAsString('deb http://ports.ubuntu.com/ubuntu-ports noble main\n');
     final sourcesDir = Directory(
       p.join(rootfs.path, 'etc', 'apt', 'sources.list.d'),
@@ -99,11 +99,11 @@ void main() {
           .exists(),
       isTrue,
     );
-    final legacy = await File(p.join(rootfs.path, 'etc', 'sources.list'))
+    final legacy = await File(p.join(rootfs.path, 'etc', 'apt', 'sources.list'))
         .readAsString();
     expect(legacy, contains('Replaced by sources.list.d/ubuntu.sources'));
     expect(
-      await File(p.join(rootfs.path, 'etc', 'sources.list.easy-dsh-bak'))
+      await File(p.join(rootfs.path, 'etc', 'apt', 'sources.list.easy-dsh-bak'))
           .exists(),
       isTrue,
     );
