@@ -33,6 +33,13 @@ enum UbuntuBaseArch {
     _ => null,
   };
 
+  /// The Debian multiarch directory name for this guest (`aarch64-linux-gnu`).
+  String get multiarchTriplet => switch (this) {
+    UbuntuBaseArch.armhf => 'arm-linux-gnueabihf',
+    UbuntuBaseArch.arm64 => 'aarch64-linux-gnu',
+    UbuntuBaseArch.amd64 => 'x86_64-linux-gnu',
+  };
+
   /// The Node.js `linux-<arch>` tarball name for this guest, or null when
   /// upstream publishes no build (32-bit ARM since Node.js 24).
   String? get nodeArch => switch (this) {

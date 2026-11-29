@@ -30,6 +30,12 @@ void main() {
       expect(UbuntuBaseArch.armhf.nodeArch, isNull);
     });
 
+    test('names the Debian multiarch directory for each guest', () {
+      expect(UbuntuBaseArch.arm64.multiarchTriplet, 'aarch64-linux-gnu');
+      expect(UbuntuBaseArch.armhf.multiarchTriplet, 'arm-linux-gnueabihf');
+      expect(UbuntuBaseArch.amd64.multiarchTriplet, 'x86_64-linux-gnu');
+    });
+
     test('keeps the publisher strings used in archive file names', () {
       expect(UbuntuBaseArch.arm64.label, 'arm64');
       expect(UbuntuBaseArch.armhf.label, 'armhf');

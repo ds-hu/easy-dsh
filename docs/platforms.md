@@ -62,9 +62,14 @@ what each build supports for those three, and the native details behind them.
 - Flow: pick an Ubuntu LTS series (26.04 / 24.04 / 22.04; the newest point
   release with a published `SHA256SUMS` digest is discovered live) → the
   Ubuntu base image (~30 MB) and a Node.js LTS tarball (~60 MB) are downloaded,
-  checksum-verified and extracted → `apt` installs `ca-certificates` and
-  `libstdc++6` → Node and `@deepseek-ai/dsh@latest` are installed inside the
-  rootfs → `dsh web` starts on loopback.
+  checksum-verified and extracted → `apt` installs `ca-certificates`,
+  `libstdc++6` and `libatomic1` → Node and `@deepseek-ai/dsh@latest` are
+  installed inside the rootfs → `dsh web` starts on loopback. `libatomic1` is
+  not optional: the official Node.js Linux binaries link `libatomic.so.1` and
+  `ubuntu-base` does not ship it, so without the package `node --version`
+  aborts in the loader (exit 127, empty stdout) and the deploy stops at the
+  Node step. The base step re-checks the library on every install, so a rootfs
+  written by 0.3.0 is repaired in place.
 - The published `ubuntu-base` image is prepared for a phone before the guest
   starts. Its `/etc/resolv.conf` is an **empty file**, which is why apt could
   not resolve anything: it is rewritten with the phone's resolvers (read from

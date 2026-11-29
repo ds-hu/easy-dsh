@@ -12,6 +12,7 @@ import 'android_native.dart';
 import 'directory_files.dart';
 import 'download.dart';
 import 'environment_patch.dart';
+import 'guest_libraries.dart';
 // The `dsh web: <url>` announcement parser and its log redaction are shared
 // with the desktop runtime: the token in that URL is a process credential and
 // must not reach a log line on any platform.
@@ -271,7 +272,18 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       }
 
       step = LocalStep.base;
-      if (await _baseMarker.exists()) {
+      // The marker alone is not enough: 0.3.0 could write it without
+      // libatomic1, which leaves a rootfs whose Node.js cannot start. Check
+      // the loader-visible library on every install so an existing
+      // environment is repaired instead of failing the next step.
+      final baseReady =
+          await _baseMarker.exists() &&
+          await guestHasLibrary(
+            _rootfs,
+            release.release.arch,
+            nodeRuntimeLibraries.first,
+          );
+      if (baseReady) {
         _emitStep(
           onEvent,
           LocalStep.base,
@@ -283,14 +295,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
           onEvent,
           LocalStep.base,
           LocalStepState.running,
-          detail: 'apt-get ca-certificates libstdc++6',
+          detail: 'apt-get ${androidBasePackages.join(' ')}',
         );
         await _provisionBase(native, onEvent);
         _emitStep(
           onEvent,
           LocalStep.base,
           LocalStepState.done,
-          detail: 'ca-certificates, libstdc++6',
+          detail: androidBasePackages.join(', '),
         );
       }
 
@@ -1159,12 +1171,13 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       step: LocalStep.base,
       onEvent: onEvent,
     );
-    const command =
+    final packages = androidBasePackages.join(' ');
+    final command =
         'set -e\n'
         'export DEBIAN_FRONTEND=noninteractive\n'
         'apt-get -o DPkg::Lock::Timeout=60 -o Acquire::Retries=3 update\n'
         'apt-get -o DPkg::Lock::Timeout=60 -o Acquire::Retries=3 '
-        'install -y --no-install-recommends ca-certificates libstdc++6\n';
+        'install -y --no-install-recommends $packages\n';
     final result = await _runGuest(
       native,
       command: command,
@@ -1175,7 +1188,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       throw LocalRuntimeException('apt_failed', result.tail);
     }
     await _baseMarker.writeAsString(
-      'ca-certificates libstdc++6\n${utcNow().toIso8601String()}\n',
+      '$packages\n${utcNow().toIso8601String()}\n',
       flush: true,
     );
   }
@@ -1328,17 +1341,24 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       await _linkGuestBinary('/usr/local/bin/$name', '/opt/node/bin/$name');
     }
     // Run it inside the guest: the host cannot execute the guest binary, and
-    // this proves PRoot, the loader and the extracted tree all work.
-    final version = await _guestValue(
+    // this proves PRoot, the loader and the extracted tree all work. The
+    // failure detail carries the loader's own message: a tarball that cannot
+    // find libatomic.so.1 exits 127 with an empty stdout, which a bare "no
+    // version" message hid on devices.
+    final probe = await _runGuest(
       native,
-      '/opt/node/bin/node --version',
+      command: '/opt/node/bin/node --version',
       failureCode: 'node_download_failed',
       timeout: const Duration(seconds: 120),
     );
+    final version = probe.exitCode == 0 ? probe.firstStdoutLine : null;
     if (version == null || !nodeVersionIsUsable(version)) {
+      final reason = probe.exitCode != 0
+          ? 'exit ${probe.exitCode}${probe.tail.isEmpty ? '' : ': ${probe.tail}'}'
+          : 'unexpected output ${probe.firstStdoutLine ?? 'nothing'}';
       throw LocalRuntimeException(
         'node_download_failed',
-        'node --version reported ${version ?? 'nothing'}',
+        'node --version failed ($reason)',
       );
     }
     return version;
