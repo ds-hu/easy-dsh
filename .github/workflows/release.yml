@@ -29,6 +29,22 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Check the tag matches the app version
+        # The in-app updater compares the release tag with the version compiled
+        # into the app; a release whose tag and pubspec disagree would offer
+        # itself forever (or never), so refuse to publish one.
+        run: |
+          TAG='${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}'
+          version="$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)"
+          if [[ -z "$version" ]]; then
+            echo "pubspec.yaml has no version line" >&2
+            exit 1
+          fi
+          if [[ "v$version" != "$TAG" ]]; then
+            echo "tag $TAG does not match pubspec version v$version" >&2
+            exit 1
+          fi
+          echo "publishing $TAG (app version $version)"
       - name: List what will be attached
         run: ls -la dist
       - name: Write SHA256SUMS.txt
