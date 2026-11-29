@@ -44,7 +44,7 @@ enum UpdateFailure {
   download,
 }
 
-/// The app-update state machine behind the About page.
+/// The app-update state machine behind the Settings page.
 ///
 /// It owns the only network and installer calls the app makes for updating
 /// itself: GitHub's `releases/latest` document, the APK download into the app
@@ -147,7 +147,7 @@ final class UpdateController extends ChangeNotifier {
 
   /// The release tag the user asked not to be prompted about, if any.
   ///
-  /// The About page keeps offering the release; only the launch prompt
+  /// The Settings page keeps offering the release; only the launch prompt
   /// respects the choice.
   String? get skippedVersion => _skippedVersion;
 
@@ -169,7 +169,7 @@ final class UpdateController extends ChangeNotifier {
   /// downloaded file from an earlier candidate.
   ///
   /// [prompt] is the launch check's request to open the update dialog when a
-  /// newer release exists; a check the user asks for from the About page leaves
+  /// newer release exists; a check the user asks for from the Settings page leaves
   /// it false and reports inline only.
   Future<void> check({bool prompt = false}) async {
     if (_status == UpdateStatus.checking || _downloading || _installing) {
@@ -284,7 +284,7 @@ final class UpdateController extends ChangeNotifier {
 
   /// Dismisses the launch prompt for this app run.
   ///
-  /// The update stays available on the About page; the next launch asks again
+  /// The update stays available on the Settings page; the next launch asks again
   /// rather than skipping the release.
   void later() {
     if (!_promptOnAvailable) return;
@@ -294,7 +294,7 @@ final class UpdateController extends ChangeNotifier {
 
   /// Stops offering this release in the launch prompt, now and in later runs.
   ///
-  /// The About page still lists it, and [clearSkippedRelease] undoes the choice.
+  /// The Settings page still lists it, and [clearSkippedRelease] undoes the choice.
   Future<void> skipRelease() async {
     final tag = _release?.tag;
     if (tag == null) return;

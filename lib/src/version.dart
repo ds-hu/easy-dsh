@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /// The app version, mirroring `version:` in `pubspec.yaml`. Kept as a
-/// constant so the About screen needs no plugin, and checked by CI.
+/// constant so the Settings page needs no plugin, and checked by CI.
 const String appVersion = '0.3.2';
 
-/// The public home of the project, linked from the About screen.
+/// The public home of the project, linked from the Settings page.
 const String projectUrl = 'https://github.com/ds-hu/easy-dsh';
 
-/// Where the tunnel library comes from, quoted in the About screen.
+/// Where the tunnel library comes from, quoted in the Settings page.
 const String tunnelLibraryNote = 'libtailcat 1.0.2';

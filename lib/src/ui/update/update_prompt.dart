@@ -19,7 +19,7 @@ import '../about/update_texts.dart';
 /// The launch check runs once per app run; when it finds a newer release the
 /// prompt offers the choices the inline About section cannot (update now, open
 /// the release page, skip this release, ask later). One prompt per run: closing
-/// it counts as Later, the update stays available on the About page.
+/// it counts as Later, the update stays available on the Settings page.
 final class UpdatePromptHost extends StatefulWidget {
   /// Creates the host around [child].
   const UpdatePromptHost({super.key, required this.child});
@@ -64,7 +64,7 @@ final class _UpdatePromptHostState extends State<UpdatePromptHost> {
 /// The launch update dialog: release notes, then the update flow inline.
 ///
 /// Every state comes from the [UpdateController] it listens to, so the dialog
-/// and the About page show the same download, installer hand-off and failures
+/// and the Settings page show the same download, installer hand-off and failures
 /// instead of two implementations that can disagree.
 final class UpdatePromptDialog extends StatefulWidget {
   /// Creates the dialog over [controller].

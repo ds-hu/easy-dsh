@@ -14,7 +14,7 @@ import '../../update/update_platform.dart';
 import '../widgets/surface.dart';
 import 'update_texts.dart';
 
-/// The app-update group on the About page.
+/// The app-update group on the Settings page.
 ///
 /// Renders whatever [controller] reports and sends intents back to it; the page
 /// never calls a network or a platform channel itself, so checking, downloading,

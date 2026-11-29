@@ -8,7 +8,7 @@ import 'update_controller.dart';
 /// Makes the [UpdateController] available to the widget tree.
 ///
 /// The controller only exists when the app was started by the real `main()`;
-/// widget tests and screenshots pump `EasyDshApp` without one, so the About page
+/// widget tests and screenshots pump `EasyDshApp` without one, so the Settings page
 /// shows no update group and never touches the network on its own.
 final class UpdateScope extends InheritedNotifier<UpdateController> {
   /// Creates the scope over [controller], which may be null when this build has

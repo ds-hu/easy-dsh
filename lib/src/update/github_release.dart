@@ -138,7 +138,7 @@ GitHubRelease parseLatestRelease(String document) {
   );
 }
 
-/// [notes] cut down to something the About page can show without a wall of
+/// [notes] cut down to something the Settings page can show without a wall of
 /// release text: at most [maximumLines] lines and [maximumCharacters]
 /// characters, ending in one ellipsis when anything was dropped.
 String releaseNotesSummary(

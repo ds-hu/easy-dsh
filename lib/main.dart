@@ -37,7 +37,7 @@ Future<void> main() async {
   runApp(EasyDshApp(model: model, update: update));
   // The one network call the app makes on its own: a version check, after the
   // first frame is scheduled. A newer release opens the update prompt; a
-  // failure stays inside the About page's update group until it is opened.
+  // failure stays inside the Settings page's update group until it is opened.
   unawaited(update.check(prompt: true));
 }
 
