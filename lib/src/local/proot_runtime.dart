@@ -745,11 +745,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     // place threw UnsupportedError and made every Android deployment fail on
     // its first frame. Copy first.
     final releases = <UbuntuRelease>[
-      ...parseUbuntuBaseDirectory(
-        listingHtml,
-        arch: arch.label,
-        series: series,
-      ),
+      ...parseUbuntuBaseDirectory(listing.$2, arch: arch.label, series: series),
     ]..sort((a, b) => _compareVersions(b.version, a.version));
     for (final release in releases) {
       final fileName = release.download.pathSegments.last;
@@ -1058,18 +1054,23 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     return _aptMirror = probes[winner.toString()];
   }
 
-  /// Picks the fastest npm registry, or null to keep npm's default.
+  /// Picks the fastest npm registry that already knows `@deepseek-ai/dsh`.
+  ///
+  /// A plain `/‑/ping` is not enough: npmmirror answers it even when the
+  /// package has never been synchronised, and the install would then fail. The
+  /// package document has to answer before the mirror is used; null means npm
+  /// keeps its default registry.
   Future<Uri?> _selectNpmRegistry() async {
     final cached = _npmRegistry;
     if (cached != null) return cached;
     final bases = npmRegistryMirrors();
     final found = await firstFetched(<Uri>[
-      for (final base in bases) base.resolve('-/ping'),
-    ], fetch: (uri) => fetchText(uri, timeout: const Duration(seconds: 8)));
+      for (final base in bases) base.resolve('@deepseek-ai%2Fdsh'),
+    ], fetch: (uri) => fetchText(uri, timeout: const Duration(seconds: 10)));
     if (found == null) return null;
-    final ping = found.$1;
+    final package = found.$1;
     for (final base in bases) {
-      if (ping.toString().startsWith(base.toString())) {
+      if (package.toString().startsWith(base.toString())) {
         return _npmRegistry = base;
       }
     }
@@ -1348,19 +1349,31 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     void Function(LocalDeployEvent event) onEvent,
   ) async {
     final registry = await _selectNpmRegistry();
-    final command = StringBuffer(
-      '/opt/node/bin/npm install -g @deepseek-ai/dsh@latest --prefix /opt/dsh',
-    );
-    if (registry != null) command.write(' --registry $registry');
-    final result = await _runGuest(
-      native,
-      command: command.toString(),
-      failureCode: 'npm_failed',
-      timeout: const Duration(minutes: 30),
-      onLine: (line) => _emitLog(onEvent, LocalStep.dsh, line),
-    );
-    if (result.exitCode != 0) {
-      throw LocalRuntimeException('npm_failed', result.tail);
+    // The mirror is a speed choice, never a single point of failure: if the
+    // install fails there, npm runs again against its default registry.
+    final registries = <Uri?>[registry, if (registry != null) null];
+    _GuestResult? failed;
+    for (final candidate in registries) {
+      final command = StringBuffer(
+        '/opt/node/bin/npm install -g @deepseek-ai/dsh@latest '
+        '--prefix /opt/dsh',
+      );
+      if (candidate != null) command.write(' --registry $candidate');
+      final result = await _runGuest(
+        native,
+        command: command.toString(),
+        failureCode: 'npm_failed',
+        timeout: const Duration(minutes: 30),
+        onLine: (line) => _emitLog(onEvent, LocalStep.dsh, line),
+      );
+      if (result.exitCode == 0) {
+        failed = null;
+        break;
+      }
+      failed = result;
+    }
+    if (failed != null) {
+      throw LocalRuntimeException('npm_failed', failed.tail);
     }
     // Check the entry itself, not what it points at: npm may create an
     // absolute symlink such as /opt/dsh/lib/..., which only resolves inside
