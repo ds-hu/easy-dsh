@@ -37,7 +37,7 @@ what each build supports for those three, and the native details behind them.
   Android rejects the update with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The key
   is public on purpose; if this app ever ships through an app store, replace it
   with a private key and move the passwords into CI secrets. The 0.2.x
-  releases were debug-signed, so moving to this 0.3.0 build still needs one
+  releases were debug-signed, so moving to the 0.3.x line still needs one
   uninstall; updates after that install in place.
 - The Android Gradle Plugin is pinned to 8.13 (settings.gradle.kts) because
   `flutter_inappwebview_android` 1.1.x still calls a default ProGuard file that
