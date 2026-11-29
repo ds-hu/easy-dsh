@@ -356,6 +356,7 @@
   "localErrorNpm": "DSH could not be installed.",
   "localErrorStart": "DSH did not start.",
   "localErrorDisk": "There is not enough free space.",
+  "localErrorReleaseList": "Could not read the Ubuntu release list. Check the network and retry.",
   "localErrorRuntime": "The Linux runtime is missing from this build.",
   "localErrorExec": "This device does not allow running the Linux runtime.",
   "localErrorArch": "This device's architecture is not supported for local deployment.",

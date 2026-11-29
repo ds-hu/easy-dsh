@@ -348,6 +348,7 @@
   "localErrorNpm": "DSH 安装失败。",
   "localErrorStart": "DSH 没有启动。",
   "localErrorDisk": "存储空间不足。",
+  "localErrorReleaseList": "无法获取 Ubuntu 版本列表，请检查网络后重试。",
   "localErrorRuntime": "这个构建缺少 Linux 运行环境。",
   "localErrorExec": "这台设备不允许运行 Linux 环境。",
   "localErrorArch": "这台设备的架构不支持本地部署。",

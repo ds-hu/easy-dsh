@@ -86,6 +86,9 @@ String localErrorSentence(AppLocalizations l10n, String? code) {
   if (mentions(const ['download'])) return l10n.localErrorDownload;
   if (mentions(const ['extract', 'tar'])) return l10n.localErrorExtract;
   if (mentions(const ['disk', 'space', 'storage'])) return l10n.localErrorDisk;
+  if (mentions(const ['release', 'distro_list'])) {
+    return l10n.localErrorReleaseList;
+  }
   if (mentions(const [
     'unsupported_platform',
     'runtime',

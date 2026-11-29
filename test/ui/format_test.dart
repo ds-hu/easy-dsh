@@ -6,6 +6,7 @@ import 'package:easy_dsh/src/local/runtime.dart';
 import 'package:easy_dsh/src/theme/tokens.dart';
 import 'package:easy_dsh/src/ui/assistants/local_status.dart';
 import 'package:easy_dsh/src/ui/format.dart';
+import 'package:easy_dsh/src/ui/local/local_format.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,6 +103,15 @@ void main() {
       failureSentence(en, SessionFailure.localUnsupported),
       contains('cannot deploy'),
     );
+  });
+
+  test('release-list failures name the network', () {
+    for (final code in ['release_index_failed', 'distro_list_failed']) {
+      expect(localErrorSentence(en, code), contains('network'));
+      expect(localErrorSentence(zh, code), contains('网络'));
+    }
+    // The detail text never reaches the user.
+    expect(localErrorSentence(en, 'unknown'), contains('Try again'));
   });
 
   test('local phases read as words with a live colour', () {
