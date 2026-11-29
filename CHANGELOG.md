@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1
+
+- **Fix: the Node.js step aborted with "node --version reported nothing".**
+  The official Node.js Linux tarballs link `libatomic.so.1`, and
+  `ubuntu-base` does not contain `libatomic1`. Node therefore died in the
+  loader with exit 127 and an empty stdout, which the version probe only
+  reported as "nothing" after a nearly finished download. The base step now
+  installs `libatomic1`, re-checks the library on every install (so a rootfs
+  created by 0.3.0 is repaired in place when the deployment is retried), and a
+  failed version probe reports the loader's own message and exit code.
+
 ## 0.3.0
 
 Both open fixes are about Android, and both replace a per-build accident with a
