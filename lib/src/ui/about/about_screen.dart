@@ -6,6 +6,7 @@ import 'package:libtailcat/libtailcat.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../platform/link_opener.dart';
+import '../../state/scope.dart';
 import '../../theme/tokens.dart';
 import '../../version.dart';
 import '../widgets/brand.dart';
@@ -23,6 +24,8 @@ final class AboutScreen extends StatelessWidget {
     final colors = DshColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final diagnostics = _diagnostics();
+    final model = AppScope.of(context);
+    final themeMode = model.themeMode;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -62,6 +65,25 @@ final class AboutScreen extends StatelessWidget {
                     l10n.appTagline,
                     textAlign: TextAlign.center,
                     style: textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: DshSpace.xxl),
+                  SectionLabel(l10n.appearanceTitle),
+                  const SizedBox(height: DshSpace.xs),
+                  Panel(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: DshSpace.md,
+                    ),
+                    borderRadius: DshRadius.control,
+                    child: DetailRows(
+                      rows: [
+                        for (final option in _AppearanceOption.values)
+                          _AppearanceRow(
+                            label: option.label(l10n),
+                            selected: option.mode == themeMode,
+                            onTap: () => model.setThemeMode(option.mode),
+                          ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: DshSpace.xxl),
                   Panel(
@@ -125,6 +147,64 @@ final class AboutScreen extends StatelessWidget {
     } on Object {
       return null;
     }
+  }
+}
+
+/// The three appearance choices, in the order they are shown.
+enum _AppearanceOption {
+  system(ThemeMode.system),
+  light(ThemeMode.light),
+  dark(ThemeMode.dark);
+
+  const _AppearanceOption(this.mode);
+
+  final ThemeMode mode;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    _AppearanceOption.system => l10n.appearanceSystem,
+    _AppearanceOption.light => l10n.appearanceLight,
+    _AppearanceOption.dark => l10n.appearanceDark,
+  };
+}
+
+final class _AppearanceRow extends StatelessWidget {
+  const _AppearanceRow({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = DshColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(DshRadius.chip),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: DshSpace.sm + 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: selected ? colors.ink : colors.inkSecondary,
+                ),
+              ),
+            ),
+            if (selected)
+              Icon(Icons.check_rounded, size: 18, color: colors.accent)
+            else
+              const SizedBox(width: 18),
+          ],
+        ),
+      ),
+    );
   }
 }
 

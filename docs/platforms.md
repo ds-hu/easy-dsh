@@ -64,8 +64,8 @@ what each build supports for those three, and the native details behind them.
   keeps the assistant record and its settings. Choosing another Ubuntu series
   re-provisions the rootfs; the previous one is swapped out atomically.
 - PRoot is user-space syscall tracing, not a VM: expect slower shell work than
-  a native process, and a first install that needs the network. Later starts
-  work offline.
+  a native process. The first install downloads the image and Node; later
+  starts download nothing, but the model still needs a network connection.
 - `git` and `ripgrep` are not in the image; DSH's shell tools can `apk add`
   them at runtime if needed (they are not part of the install).
 

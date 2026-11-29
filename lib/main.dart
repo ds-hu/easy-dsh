@@ -8,16 +8,19 @@ import 'src/app.dart';
 import 'src/connect/io_probe.dart';
 import 'src/local/runtime_factory.dart';
 import 'src/state/app_model.dart';
+import 'src/storage/appearance_store.dart';
 import 'src/storage/file_book_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await FileBookStore.open();
+  final appearanceStore = await FileAppearanceStore.open();
   final model = AppModel(
     library: AssistantLibrary(store: store),
     pluginSessions: _openSession,
     directProbe: _probeDirect,
     localRuntime: createLocalRuntime,
+    appearanceStore: appearanceStore,
   );
   await model.init();
   runApp(EasyDshApp(model: model));

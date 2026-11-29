@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1
+
+- **Fix: Android deployment started with an error.** The local setup screen
+  failed on its first frame with "Cannot modify an unmodifiable list" because
+  the Ubuntu release listing was sorted in place. It is copied before sorting
+  now, so the series picker loads and deployment starts.
+- **Appearance.** The About page lets the app follow the system, or stay light
+  or dark. The choice is stored in `appearance.json` and survives restarts; the
+  app follows the system until a choice is made.
+- Copy: local deployment now says it runs on the phone instead of claiming it
+  works offline.
+
 ## 0.2.0
 
 Three ways to a Harness, and one of them runs on the device.
@@ -27,7 +39,7 @@ Three ways to a Harness, and one of them runs on the device.
   user-added direct origins (not only loopback), and iOS allows HTTP loads in
   Web content only; the app's own metadata requests stay HTTPS.
 
-## 0.1.2## 0.1.2
+## 0.1.2
 
 - The embedded Harness view now closes with an ✕ instead of a back arrow: the
   button leaves the page, it does not go back in the page's history.

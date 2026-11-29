@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 
 import '../connect/direct_session.dart';
 import '../local/local_controller.dart';
@@ -53,7 +54,8 @@ final class AppModel extends ChangeNotifier {
        // ignore: prefer_initializing_formals
        _openLink = openLink,
        _inspector = inspector ?? describeAddress,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _appearanceStore = appearanceStore;
 
   final AssistantLibrary _library;
   final PluginSessionFactory _pluginSessions;
@@ -63,6 +65,10 @@ final class AppModel extends ChangeNotifier {
   final LinkOpener _openLink;
   final AddressInspector _inspector;
   final DateTime Function() _clock;
+  final AppearanceStore? _appearanceStore;
+  final ValueNotifier<ThemeMode> _themeMode = ValueNotifier<ThemeMode>(
+    ThemeMode.system,
+  );
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final Map<String, AddressInfo> _addresses = {};
@@ -147,6 +153,7 @@ final class AppModel extends ChangeNotifier {
     if (stored != null && _localRuntime != null) {
       await _attachLocal(stored);
     }
+    _themeMode.value = await _loadThemeMode();
     final auto = book.autoOpen;
     if (auto != null) _autoOpenRequest = auto;
     _loading = false;
@@ -258,6 +265,28 @@ final class AppModel extends ChangeNotifier {
     await _local?.refresh();
     _notify();
     return assistant;
+  }
+
+  /// The app-wide appearance choice; follows the system until changed.
+  ThemeMode get themeMode => _themeMode.value;
+
+  /// Notifies the app of appearance changes without rebuilding the screens
+  /// for every session update.
+  ValueListenable<ThemeMode> get appearance => _themeMode;
+
+  /// Changes the appearance and persists the choice.
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (mode == _themeMode.value) return;
+    _themeMode.value = mode;
+    await _appearanceStore?.write(mode);
+  }
+
+  Future<ThemeMode> _loadThemeMode() async {
+    try {
+      return await _appearanceStore?.read() ?? ThemeMode.system;
+    } on Object {
+      return ThemeMode.system;
+    }
   }
 
   /// Whether a local deployment record exists.
@@ -623,6 +652,7 @@ final class AppModel extends ChangeNotifier {
     _disposed = true;
     unawaited(_stopSession());
     unawaited(_detachLocal());
+    _themeMode.dispose();
     super.dispose();
   }
 }

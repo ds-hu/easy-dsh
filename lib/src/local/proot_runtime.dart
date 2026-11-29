@@ -699,11 +699,16 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       'release_index_failed',
     );
     final sums = parseSha256Sums(sha256Sums);
-    final releases = parseUbuntuBaseDirectory(
-      listingHtml,
-      arch: arch.label,
-      series: series,
-    )..sort((a, b) => _compareVersions(b.version, a.version));
+    // parseUbuntuBaseDirectory hands back an unmodifiable list; sorting it in
+    // place threw UnsupportedError and made every Android deployment fail on
+    // its first frame. Copy first.
+    final releases = <UbuntuRelease>[
+      ...parseUbuntuBaseDirectory(
+        listingHtml,
+        arch: arch.label,
+        series: series,
+      ),
+    ]..sort((a, b) => _compareVersions(b.version, a.version));
     for (final release in releases) {
       final fileName = release.download.pathSegments.last;
       final digest = sums[fileName];

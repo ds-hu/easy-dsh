@@ -10,7 +10,7 @@ Read [README.md](README.md) for the product view and
 - `lib/` — the app: `src/state` (the one model), `src/ui` (screens and
   widgets; `src/ui/local` is the local-deployment surface), `src/theme`
   (tokens and themes), `src/platform` (capability switches and the link
-  opener), `src/storage` (the book file), `src/connect` (the direct session
+  opener), `src/storage` (the book and appearance files), `src/connect` (the direct session
   and its HTTP probe), and `src/local` (the local environment contract, the
   controller, downloads, and one runtime per platform).
 - `packages/easy_dsh_core/` — pure Dart, no Flutter: the assistant book,

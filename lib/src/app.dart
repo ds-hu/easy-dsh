@@ -25,21 +25,26 @@ final class EasyDshApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppScope(
       model: model,
-      child: MaterialApp(
-        onGenerateTitle: (context) => AppLocalizations.of(context).appName,
-        debugShowCheckedModeBanner: false,
-        theme: EasyTheme.of(Brightness.light),
-        darkTheme: EasyTheme.of(Brightness.dark),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: home ?? const AssistantsScreen(),
-        builder: (context, child) {
-          final dark = Theme.of(context).brightness == Brightness.dark;
-          return AnnotatedRegion<SystemUiOverlayStyle>(
-            value: dark ? EasyTheme.overlays : EasyTheme.overlaysLight,
-            child: child ?? const SizedBox.shrink(),
-          );
-        },
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: model.appearance,
+        builder: (context, themeMode, child) => MaterialApp(
+          onGenerateTitle: (context) => AppLocalizations.of(context).appName,
+          debugShowCheckedModeBanner: false,
+          theme: EasyTheme.of(Brightness.light),
+          darkTheme: EasyTheme.of(Brightness.dark),
+          // The user's choice, or the platform's while it is still "system".
+          themeMode: themeMode,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: home ?? const AssistantsScreen(),
+          builder: (context, child) {
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: dark ? EasyTheme.overlays : EasyTheme.overlaysLight,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
+        ),
       ),
     );
   }

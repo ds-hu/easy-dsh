@@ -14,6 +14,7 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 - **Plugin connection (recommended).** Scan or paste a `tc…` address and tailcat's tunnel handles traversal and relaying. Live latency is drawn on the wire: solid for a direct path, amber dashed when relayed.
 - **Direct connection.** Paste the URL `dsh web` printed (launch token included), no plugin needed. The form probes the port, confirms it is a DSH, and measures one round trip before saving.
 - **Local deployment.** Install a DSH that belongs to this device. No admin rights, no second machine.
+- **Appearance follows the system.** Light or dark by default follows the system, and each can be pinned in About.
 - **Local management.** Start and stop it, update DSH, browse and edit the sandbox workspace, manage environment variables, read the server log, remove the environment.
 - **Open at launch.** Every assistant has an *Open this DSH when the app starts* switch, and only one can be the automatic one.
 

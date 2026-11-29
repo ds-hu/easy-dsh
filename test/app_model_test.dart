@@ -5,9 +5,11 @@ import 'dart:io';
 
 import 'package:easy_dsh/src/storage/file_book_store.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'support/appearance_store.dart';
 import 'support/harness.dart';
 
 const String _v1Book =
@@ -329,6 +331,32 @@ void main() {
       await harness.model.saveLocalConfig(LocalEnvironmentConfig.defaults());
       expect(harness.model.hasLocal, isTrue);
       expect(harness.model.book.local?.runtime, LocalRuntimeKind.host);
+    });
+  });
+
+  group('appearance', () {
+    test('follows the system until a choice is stored', () async {
+      final harness = await Harness.create();
+      expect(harness.model.themeMode, ThemeMode.system);
+      expect(harness.appearance.writes, 0);
+    });
+
+    test('loads a stored choice and persists changes', () async {
+      final store = MemoryAppearanceStore();
+      final harness = await Harness.create(appearanceStore: store);
+      expect(harness.model.themeMode, ThemeMode.system);
+
+      await harness.model.setThemeMode(ThemeMode.dark);
+      expect(harness.model.themeMode, ThemeMode.dark);
+      expect(store.mode, ThemeMode.dark);
+      expect(store.writes, 1);
+
+      // Choosing the current mode again is not a write.
+      await harness.model.setThemeMode(ThemeMode.dark);
+      expect(store.writes, 1);
+
+      final reopened = await Harness.create(appearanceStore: store);
+      expect(reopened.model.themeMode, ThemeMode.dark);
     });
   });
 

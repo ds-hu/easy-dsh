@@ -12,6 +12,7 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'appearance_store.dart';
 import 'fake_session.dart';
 import 'memory_store.dart';
 
@@ -55,7 +56,14 @@ DshAssistant testAssistant({
 
 /// The book one test set up, with the wired-up model, store and fakes.
 final class Harness {
-  Harness._(this.model, this.store, this.tunnel, this.opened, this.probes);
+  Harness._(
+    this.model,
+    this.store,
+    this.appearance,
+    this.tunnel,
+    this.opened,
+    this.probes,
+  );
 
   /// The answer a fake direct probe gives unless the test asks for another.
   static const DirectProbeResult directAnswer = DirectProbeResult(
@@ -74,6 +82,7 @@ final class Harness {
         'nodekey:ffffffffffffffffffffffffffffffffffffffffffffffff',
     DirectProbeCheck? directProbe,
     LocalEnvironmentRuntime? localRuntime,
+    MemoryAppearanceStore? appearanceStore,
   }) async {
     final book = AssistantBook(
       assistants: assistants,
@@ -90,6 +99,7 @@ final class Harness {
     final tunnel = FakeTunnel();
     final opened = <Uri>[];
     final probes = <DirectAddress>[];
+    final appearance = appearanceStore ?? MemoryAppearanceStore();
     final model = AppModel(
       library: AssistantLibrary(
         store: store,
@@ -103,6 +113,7 @@ final class Harness {
         return (directProbe ?? _answerDirect)(address);
       },
       localRuntime: localRuntime == null ? null : () async => localRuntime,
+      appearanceStore: appearance,
       fetchText: (uri) async =>
           throw TextFetchException(uri, 'no network in tests'),
       openLink: (uri) async {
@@ -122,7 +133,7 @@ final class Harness {
             ),
     );
     await model.init();
-    return Harness._(model, store, tunnel, opened, probes);
+    return Harness._(model, store, appearance, tunnel, opened, probes);
   }
 
   static Future<DirectProbeResult> _answerDirect(DirectAddress address) async =>
@@ -133,6 +144,9 @@ final class Harness {
 
   /// Where the book is stored.
   final MemoryStore store;
+
+  /// Where the appearance preference is stored.
+  final MemoryAppearanceStore appearance;
 
   /// The plugin sessions the app started.
   final FakeTunnel tunnel;
