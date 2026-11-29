@@ -49,17 +49,27 @@ jobs:
           key: gradle-android-e2e-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-android-e2e-
-      - name: Report the KVM device
-        # The emulator action adds the runner user to the kvm group and
-        # relaxes the device permissions itself; this step only records what
-        # the runner provides, so a missing device shows up in the log.
-        run: ls -l /dev/kvm || true
+      - name: Enable KVM for the runner user
+        # The hosted runner creates /dev/kvm as root:kvm 0660, and the
+        # emulator action probes read/write access *before* it would grant
+        # any, so its "auto" hardware-acceleration detection otherwise turns
+        # itself off and the emulator refuses to start without a CPU
+        # accelerator. This is the documented Flutter CI recipe.
+        run: |
+          ls -l /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
       - name: Provision the environment and start dsh web
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
           target: google_apis
           arch: x86_64
+          cores: 4
           emulator-boot-timeout: 900
           disable-animations: true
           # The deployment needs roughly a gigabyte of guest storage and enough
