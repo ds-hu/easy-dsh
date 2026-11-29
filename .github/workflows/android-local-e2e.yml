@@ -78,14 +78,11 @@ jobs:
             -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
             -camera-back none -camera-front none -memory 3072
             -partition-size 6144
+          # The action runs each line of `script` in a separate `sh -c`, so
+          # the whole invocation, including the failure log collection, has to
+          # stay on one line.
           script: |
-            set +e
-            flutter test integration_test/android_local_deploy_test.dart \
-              -d emulator-5554 --reporter expanded
-            status=$?
-            adb logcat -d > android-logcat.txt 2>/dev/null || true
-            adb shell df -h > android-disk.txt 2>/dev/null || true
-            exit $status
+            flutter test integration_test/android_local_deploy_test.dart -d emulator-5554 --reporter expanded || { adb logcat -d > android-logcat.txt 2>/dev/null; adb shell df -h > android-disk.txt 2>/dev/null; exit 1; }
       - name: Upload device logs
         if: always()
         uses: actions/upload-artifact@v4
