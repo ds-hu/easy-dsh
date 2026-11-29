@@ -179,6 +179,7 @@ final class DirectSession implements SessionDriver {
     _status = SessionStatus(
       phase: _phase,
       origin: link.origin,
+      launchUri: link.launchUri,
       path: _path,
       failure: _failure,
       detail: _detail,

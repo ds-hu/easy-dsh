@@ -41,7 +41,7 @@ final class AboutScreen extends StatelessWidget {
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 icon: const Icon(Icons.arrow_back_rounded, size: 22),
               ),
-              title: l10n.aboutTitle,
+              title: l10n.settingsTitle,
             ),
             Expanded(
               child: ListView(
@@ -52,26 +52,6 @@ final class AboutScreen extends StatelessWidget {
                   DshSpace.xxl,
                 ),
                 children: [
-                  Center(child: WhaleMark(size: 64, color: colors.ink)),
-                  const SizedBox(height: DshSpace.lg),
-                  Text(
-                    l10n.appName,
-                    textAlign: TextAlign.center,
-                    style: textTheme.displayMedium,
-                  ),
-                  const SizedBox(height: DshSpace.xxs),
-                  Text(
-                    l10n.aboutVersion(appVersion),
-                    textAlign: TextAlign.center,
-                    style: DshType.mono(size: 12, color: colors.inkMuted),
-                  ),
-                  const SizedBox(height: DshSpace.lg),
-                  Text(
-                    l10n.appTagline,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: DshSpace.xxl),
                   SectionLabel(l10n.appearanceTitle),
                   const SizedBox(height: DshSpace.xs),
                   Panel(
@@ -94,6 +74,28 @@ final class AboutScreen extends StatelessWidget {
                   const SizedBox(height: DshSpace.xxl),
                   if (update != null) AboutUpdateSection(controller: update),
                   const SizedBox(height: DshSpace.xxl),
+                  SectionLabel(l10n.aboutTitle),
+                  const SizedBox(height: DshSpace.md),
+                  Center(child: WhaleMark(size: 56, color: colors.ink)),
+                  const SizedBox(height: DshSpace.md),
+                  Text(
+                    l10n.appName,
+                    textAlign: TextAlign.center,
+                    style: textTheme.displayMedium,
+                  ),
+                  const SizedBox(height: DshSpace.xxs),
+                  Text(
+                    l10n.aboutVersion(appVersion),
+                    textAlign: TextAlign.center,
+                    style: DshType.mono(size: 12, color: colors.inkMuted),
+                  ),
+                  const SizedBox(height: DshSpace.lg),
+                  Text(
+                    l10n.appTagline,
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: DshSpace.xl),
                   Panel(
                     padding: const EdgeInsets.symmetric(
                       horizontal: DshSpace.md,

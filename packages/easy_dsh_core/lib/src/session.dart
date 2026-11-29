@@ -36,6 +36,7 @@ final class SessionStatus {
     required this.phase,
     this.localPort,
     this.origin,
+    this.launchUri,
     this.path,
     this.failure,
     this.detail,
@@ -53,6 +54,14 @@ final class SessionStatus {
   /// The URL the Harness is reached at, when it is not the forwarder's
   /// loopback origin (direct and local connections set it).
   final Uri? origin;
+
+  /// The URL to load once so the Harness can authenticate this client, when it
+  /// needs a one-time token (direct and local `dsh web` print one).
+  ///
+  /// Never rendered and never logged: the token in it is a process credential.
+  /// The WebView navigates here first; the server answers with the cookie the
+  /// rest of the session rides on.
+  final Uri? launchUri;
 
   /// The latest path report, once there is one.
   final TunnelPath? path;
@@ -91,6 +100,7 @@ final class SessionStatus {
     SessionPhase? phase,
     int? localPort,
     Uri? origin,
+    Uri? launchUri,
     TunnelPath? path,
     SessionFailure? failure,
     String? detail,
@@ -101,6 +111,7 @@ final class SessionStatus {
     phase: phase ?? this.phase,
     localPort: localPort ?? this.localPort,
     origin: origin ?? this.origin,
+    launchUri: launchUri ?? this.launchUri,
     path: path ?? this.path,
     failure: failure ?? this.failure,
     detail: detail ?? this.detail,
@@ -115,6 +126,7 @@ final class SessionStatus {
       '${failure == null ? '' : ', ${failure!.name}'}'
       '${path == null ? '' : ', ${path!.latency.inMilliseconds}ms'}'
       '${origin == null ? '' : ', $origin'}'
+      '${launchUri == null ? '' : ', launch token'}'
       '${localPort == null ? '' : ', :$localPort'})';
 }
 

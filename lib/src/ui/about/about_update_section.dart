@@ -12,6 +12,7 @@ import '../../update/github_release.dart';
 import '../../update/update_controller.dart';
 import '../../update/update_platform.dart';
 import '../widgets/surface.dart';
+import 'update_texts.dart';
 
 /// The app-update group on the About page.
 ///
@@ -70,7 +71,7 @@ final class AboutUpdateSection extends StatelessWidget {
     ],
     UpdateStatus.error => [
       Text(
-        _checkFailureSentence(l10n, controller.checkFailure),
+        updateCheckFailureSentence(l10n, controller.checkFailure),
         style: textTheme.bodyMedium?.copyWith(color: colors.danger),
       ),
       const SizedBox(height: DshSpace.xxs),
@@ -117,6 +118,26 @@ final class AboutUpdateSection extends StatelessWidget {
       children.add(_openPageButton(l10n));
     } else {
       children.addAll(_apkActions(l10n, colors, textTheme));
+    }
+    if (release != null && controller.skippedVersion == release.tag) {
+      // The launch dialog will not offer this release again; say so here and
+      // leave a way back, without hiding the update itself.
+      children.add(
+        Text(
+          l10n.aboutUpdateSkipped(controller.release?.versionLabel ?? ''),
+          style: textTheme.bodySmall?.copyWith(color: colors.inkMuted),
+        ),
+      );
+      children.add(const SizedBox(height: DshSpace.xxs));
+      children.add(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => unawaited(controller.clearSkippedRelease()),
+            child: Text(l10n.aboutUpdateResume),
+          ),
+        ),
+      );
     }
     if (controller.downloadedFile == null && !controller.downloading) {
       children.add(_checkButton(l10n));
@@ -192,7 +213,7 @@ final class AboutUpdateSection extends StatelessWidget {
         } else {
           children.add(
             Text(
-              _installFailureSentence(l10n, failure),
+              updateInstallFailureSentence(l10n, failure),
               style: textTheme.bodySmall?.copyWith(color: colors.danger),
             ),
           );
@@ -294,24 +315,4 @@ final class AboutUpdateSection extends StatelessWidget {
       ),
     );
   }
-
-  String _checkFailureSentence(AppLocalizations l10n, UpdateFailure? failure) =>
-      switch (failure) {
-        UpdateFailure.unreadable => l10n.aboutUpdateUnreadable,
-        UpdateFailure.network ||
-        UpdateFailure.download ||
-        null => l10n.aboutUpdateCheckFailed,
-      };
-
-  String _installFailureSentence(
-    AppLocalizations l10n,
-    UpdateInstallFailure failure,
-  ) => switch (failure) {
-    UpdateInstallFailure.permissionDenied => l10n.aboutUpdateInstallPermission,
-    UpdateInstallFailure.signatureMismatch => l10n.aboutUpdateInstallSignature,
-    UpdateInstallFailure.fileMissing => l10n.aboutUpdateInstallMissing,
-    UpdateInstallFailure.noInstaller => l10n.aboutUpdateInstallNoInstaller,
-    UpdateInstallFailure.unsupported => l10n.aboutUpdateInstallUnsupported,
-    UpdateInstallFailure.failed => l10n.aboutUpdateInstallFailed,
-  };
 }

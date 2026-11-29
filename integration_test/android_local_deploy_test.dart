@@ -1,6 +1,7 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:easy_dsh/src/local/proot_runtime.dart';
@@ -101,6 +102,63 @@ void main() {
     );
     debugPrint('[e2e] dsh web answered on port ${server.port}');
     expect(server.port, greaterThan(0));
+
+    // What the in-app WebView does: open the exact URL `dsh web` printed, with
+    // the launch token. The clean origin refuses a stranger (this is the "dsh
+    // web authentication required" page the app used to show), the token visit
+    // mints the auth cookie and redirects, and that cookie opens the Harness.
+    final token = server.launchToken;
+    expect(token, isNotNull, reason: 'dsh web always prints a launch token');
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+
+    final refused = await (await client.getUrl(server.uri)).close();
+    final refusedBody = await refused.transform(utf8.decoder).join();
+    debugPrint('[e2e] tokenless request answered ${refused.statusCode}');
+    expect(refused.statusCode, HttpStatus.unauthorized);
+    expect(refusedBody, contains('dsh web authentication required'));
+
+    final launchUri = Uri(
+      scheme: server.uri.scheme,
+      host: server.uri.host,
+      port: server.uri.port,
+      path: '/',
+      queryParameters: <String, String>{'token': token!},
+    );
+    final exchangeRequest = await client.getUrl(launchUri);
+    exchangeRequest.followRedirects = false;
+    final exchange = await exchangeRequest.close();
+    final cookie = exchange.cookies
+        .where((cookie) => cookie.name.startsWith('dsh-auth-'))
+        .map((cookie) => '${cookie.name}=${cookie.value}')
+        .join('; ');
+    debugPrint(
+      '[e2e] token visit answered ${exchange.statusCode}, '
+      'minted cookie: ${cookie.isNotEmpty}',
+    );
+    expect(
+      exchange.statusCode,
+      anyOf(HttpStatus.found, HttpStatus.seeOther),
+      reason: 'the token visit must redirect to the authenticated origin',
+    );
+    expect(
+      cookie,
+      isNotEmpty,
+      reason: 'the token visit must mint the dsh-auth cookie',
+    );
+    await exchange.drain<void>();
+
+    final authenticatedRequest = await client.getUrl(server.uri);
+    authenticatedRequest.headers.set(HttpHeaders.cookieHeader, cookie);
+    final authenticated = await authenticatedRequest.close();
+    final authenticatedBody = await authenticated
+        .transform(utf8.decoder)
+        .join();
+    debugPrint(
+      '[e2e] authenticated request answered ${authenticated.statusCode}',
+    );
+    expect(authenticated.statusCode, HttpStatus.ok);
+    expect(authenticatedBody, isNotEmpty);
     await runtime.stop();
   }, timeout: const Timeout(Duration(minutes: 45)));
 }

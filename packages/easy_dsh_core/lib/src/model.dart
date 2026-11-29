@@ -173,7 +173,12 @@ final class DirectLink {
   Uri? get launchUri {
     final launchToken = token;
     if (launchToken == null) return null;
-    return origin.replace(queryParameters: {'token': launchToken});
+    // The token belongs on the root index request; a bare origin has no path,
+    // so the launch URL is `/?token=…` and not `?token=…`.
+    return origin.replace(
+      path: origin.path.isEmpty ? '/' : origin.path,
+      queryParameters: {'token': launchToken},
+    );
   }
 
   /// `host[:port]`; the path prefix, when there is one, is kept separate by

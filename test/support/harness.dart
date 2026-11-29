@@ -8,6 +8,7 @@ import 'package:easy_dsh/src/connect/direct_session.dart';
 import 'package:easy_dsh/src/local/network.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
 import 'package:easy_dsh/src/state/app_model.dart';
+import 'package:easy_dsh/src/update/update_controller.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -161,12 +162,15 @@ final class Harness {
   Future<void> pump(
     WidgetTester tester, {
     Widget? home,
+    UpdateController? update,
     Size size = const Size(400, 900),
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(EasyDshApp(model: model, home: home));
+    await tester.pumpWidget(
+      EasyDshApp(model: model, update: update, home: home),
+    );
     await settle(tester);
   }
 }

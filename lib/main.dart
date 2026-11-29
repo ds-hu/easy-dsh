@@ -13,6 +13,7 @@ import 'src/platform/link_opener.dart';
 import 'src/state/app_model.dart';
 import 'src/storage/appearance_store.dart';
 import 'src/storage/file_book_store.dart';
+import 'src/storage/update_skip_store.dart';
 import 'src/update/release_client.dart';
 import 'src/update/update_controller.dart';
 
@@ -31,12 +32,13 @@ Future<void> main() async {
   final update = UpdateController(
     fetchRelease: fetchReleaseDocument,
     openLink: openInSystemBrowser,
+    skipStore: await FileUpdateSkipStore.open(),
   );
   runApp(EasyDshApp(model: model, update: update));
   // The one network call the app makes on its own: a version check, after the
-  // first frame is scheduled. A failure stays inside the About page's update
-  // group until the user opens it.
-  unawaited(update.check());
+  // first frame is scheduled. A newer release opens the update prompt; a
+  // failure stays inside the About page's update group until it is opened.
+  unawaited(update.check(prompt: true));
 }
 
 SessionDriver _openSession(PluginLink link) =>

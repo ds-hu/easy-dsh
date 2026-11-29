@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../platform/link_opener.dart';
+import '../storage/update_skip_store.dart';
 import '../version.dart';
 import 'apk_download.dart';
 import 'github_release.dart';
@@ -62,12 +63,15 @@ final class UpdateController extends ChangeNotifier {
     ApkPreparer? prepareApk,
     UpdatePlatform? platform,
     LinkOpener? openLink,
+    UpdateSkipStore? skipStore,
     bool? android,
   }) : _installedVersion = installedVersion ?? appVersion,
        _fetchRelease = fetchRelease ?? fetchReleaseDocument,
        _prepareApk = prepareApk ?? prepareUpdateApk,
        _platform = platform ?? const ChannelUpdatePlatform(),
        _openLink = openLink ?? openInSystemBrowser,
+       // ignore: prefer_initializing_formals
+       _skipStore = skipStore,
        _android = android ?? Platform.isAndroid;
 
   final String _installedVersion;
@@ -75,6 +79,7 @@ final class UpdateController extends ChangeNotifier {
   final ApkPreparer _prepareApk;
   final UpdatePlatform _platform;
   final LinkOpener _openLink;
+  final UpdateSkipStore? _skipStore;
   final bool _android;
 
   UpdateStatus _status = UpdateStatus.idle;
@@ -88,6 +93,9 @@ final class UpdateController extends ChangeNotifier {
   File? _downloaded;
   bool _installing = false;
   UpdateInstallResult? _installResult;
+  String? _skippedVersion;
+  bool _promptOnAvailable = false;
+  bool _promptDismissed = false;
   bool _disposed = false;
 
   /// The installed version the check compares against.
@@ -137,15 +145,38 @@ final class UpdateController extends ChangeNotifier {
   /// The last installer result, once an install was attempted.
   UpdateInstallResult? get installResult => _installResult;
 
+  /// The release tag the user asked not to be prompted about, if any.
+  ///
+  /// The About page keeps offering the release; only the launch prompt
+  /// respects the choice.
+  String? get skippedVersion => _skippedVersion;
+
+  /// Whether the launch prompt should currently show an available update.
+  ///
+  /// A prompt only exists for a check started with `prompt: true` (the launch
+  /// check), only while that check found a newer release, and only until the
+  /// user answers it (Later) or skips that release.
+  bool get promptPending =>
+      _promptOnAvailable &&
+      !_promptDismissed &&
+      _status == UpdateStatus.available &&
+      _release?.tag != _skippedVersion;
+
   /// Fetches GitHub's newest release and decides whether it is an update.
   ///
   /// Never throws: a network or document problem lands in [status] and
   /// [checkFailure] so the page can show it and retry. Checking again forgets a
   /// downloaded file from an earlier candidate.
-  Future<void> check() async {
+  ///
+  /// [prompt] is the launch check's request to open the update dialog when a
+  /// newer release exists; a check the user asks for from the About page leaves
+  /// it false and reports inline only.
+  Future<void> check({bool prompt = false}) async {
     if (_status == UpdateStatus.checking || _downloading || _installing) {
       return;
     }
+    _promptOnAvailable = prompt;
+    _promptDismissed = false;
     _status = UpdateStatus.checking;
     _checkFailure = null;
     _downloadFailure = null;
@@ -165,6 +196,9 @@ final class UpdateController extends ChangeNotifier {
         _notify();
         return;
       }
+      // Read the stored choice before the dialog can see the offer; a failed
+      // read only means the release is offered again.
+      _skippedVersion = await _skipStore?.read();
       if (_android) {
         // ABI discovery is best effort: without it the selector still falls back
         // to the first APK in the release, so a broken native channel must not
@@ -246,6 +280,36 @@ final class UpdateController extends ChangeNotifier {
       _installing = false;
       _notify();
     }
+  }
+
+  /// Dismisses the launch prompt for this app run.
+  ///
+  /// The update stays available on the About page; the next launch asks again
+  /// rather than skipping the release.
+  void later() {
+    if (!_promptOnAvailable) return;
+    _promptDismissed = true;
+    _notify();
+  }
+
+  /// Stops offering this release in the launch prompt, now and in later runs.
+  ///
+  /// The About page still lists it, and [clearSkippedRelease] undoes the choice.
+  Future<void> skipRelease() async {
+    final tag = _release?.tag;
+    if (tag == null) return;
+    _skippedVersion = tag;
+    _promptDismissed = true;
+    _notify();
+    await _skipStore?.write(tag);
+  }
+
+  /// Offers the skipped release in the launch prompt again.
+  Future<void> clearSkippedRelease() async {
+    if (_skippedVersion == null) return;
+    _skippedVersion = null;
+    _notify();
+    await _skipStore?.write(null);
   }
 
   /// Opens the system page where installing unknown apps is allowed.

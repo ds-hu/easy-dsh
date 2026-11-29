@@ -31,10 +31,11 @@ void main() {
       reason: 'the home screen must show either the empty state or the list',
     );
 
-    await tester.tap(find.byIcon(Icons.info_outline_rounded));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
-    expect(find.text(l10n.aboutTitle), findsWidgets);
-    // The page scrolls now that it also carries the appearance picker.
+    expect(find.text(l10n.settingsTitle), findsWidgets);
+    // The page scrolls now that it carries the appearance picker, the update
+    // group and the about section.
     await tester.scrollUntilVisible(
       find.text(l10n.aboutDisclaimer),
       200,

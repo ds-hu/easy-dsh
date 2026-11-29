@@ -315,4 +315,76 @@ void main() {
       expect(await controller.openReleasePage(), isFalse);
     });
   });
+  group('launch prompt', () {
+    test('only a prompting check offers the prompt', () async {
+      final controller = testUpdateController();
+      addTearDown(controller.dispose);
+
+      await controller.check();
+      expect(controller.status, UpdateStatus.available);
+      expect(controller.promptPending, isFalse);
+
+      await controller.check(prompt: true);
+      expect(controller.promptPending, isTrue);
+    });
+
+    test('later closes the prompt for this run only', () async {
+      final controller = testUpdateController();
+      addTearDown(controller.dispose);
+      await controller.check(prompt: true);
+      expect(controller.promptPending, isTrue);
+
+      controller.later();
+
+      expect(controller.promptPending, isFalse);
+      expect(controller.status, UpdateStatus.available);
+      expect(controller.skippedVersion, isNull);
+    });
+
+    test('skip persists the release and suppresses the prompt', () async {
+      final store = MemoryUpdateSkipStore();
+      final controller = testUpdateController(skipStore: store);
+      addTearDown(controller.dispose);
+      await controller.check(prompt: true);
+      expect(controller.promptPending, isTrue);
+
+      await controller.skipRelease();
+
+      expect(controller.promptPending, isFalse);
+      expect(controller.skippedVersion, 'v0.3.0');
+      expect(store.skipped, 'v0.3.0');
+    });
+
+    test('a stored skip suppresses the prompt for that release only', () async {
+      final store = MemoryUpdateSkipStore(skipped: 'v0.3.0');
+      final controller = testUpdateController(skipStore: store);
+      addTearDown(controller.dispose);
+
+      await controller.check(prompt: true);
+
+      expect(controller.status, UpdateStatus.available);
+      expect(controller.skippedVersion, 'v0.3.0');
+      expect(controller.promptPending, isFalse);
+
+      await controller.clearSkippedRelease();
+      expect(controller.skippedVersion, isNull);
+      expect(store.writes.last, isNull);
+    });
+
+    test('a newer release is offered even after a skip', () async {
+      final store = MemoryUpdateSkipStore(skipped: 'v0.3.0');
+      final controller = testUpdateController(
+        skipStore: store,
+        fetchRelease: fakeReleaseFetcher(
+          document: updateReleaseDocument(tag: 'v0.4.0'),
+        ),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.check(prompt: true);
+
+      expect(controller.skippedVersion, 'v0.3.0');
+      expect(controller.promptPending, isTrue);
+    });
+  });
 }

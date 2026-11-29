@@ -22,14 +22,18 @@ what each build supports for those three, and the native details behind them.
   network.
 - Release APKs are split per ABI (`arm64`, `armv7`, `x86_64`). `arm64` is for
   phones, `x86_64` for emulators, `armv7` for old devices.
-- **In-app updates.** About → App updates checks
-  `api.github.com/repos/ds-hu/easy-dsh/releases/latest`, compares the version,
-  picks the APK matching this device's `Build.SUPPORTED_ABIS`, downloads it into
-  the app cache, and hands it to the system package installer (the native side
-  checks the signature first; unknown-source permission is explained instead of
-  failing silently). Every release also publishes `SHA256SUMS.txt`. The one
-  network call the app makes by itself is this check, once per launch; a
-  failure only shows up in the About page.
+- **In-app updates.** The launch check looks up
+  `api.github.com/repos/ds-hu/easy-dsh/releases/latest`; when it finds a newer
+  release it opens a dialog with Update now, Open the release page, Skip this
+  version and Later. Skip is stored (`update.json` in app support) and only
+  suppresses the dialog for that tag, never the Settings page. Settings → App
+  updates shows the same state machine inline at any time. On Android the APK
+  matching this device's `Build.SUPPORTED_ABIS` is downloaded into the app
+  cache and handed to the system package installer (the native side checks the
+  signature first; unknown-source permission is explained instead of failing
+  silently). Every release also publishes `SHA256SUMS.txt`. The one network
+  call the app makes by itself is this check, once per launch; a failure only
+  shows up in the Settings page.
 - Release APKs are signed with one fixed key checked in at
   `android/app/easy-dsh-release.p12` (PKCS#12, alias `easy-dsh`; the passwords
   are in `android/app/build.gradle.kts`). Sideloading needs a stable
@@ -117,8 +121,8 @@ what each build supports for those three, and the native details behind them.
 - `ios/Runner/PrivacyInfo.xcprivacy` declares the two APIs the tailcat runtime
   touches (file timestamps `C617.1`, boot time `35F9.1`).
 - CI builds with `--no-codesign`. Signing needs an Apple developer team.
-- App updates: About checks GitHub Releases and offers the release page; the
-  in-app APK installer exists on Android only.
+- App updates: Settings checks GitHub Releases and offers the release page;
+  the in-app APK installer exists on Android only.
 
 ### Local deployment (iSH)
 
@@ -229,8 +233,10 @@ what each build supports for those three, and the native details behind them.
   tokens and environment values: treat it like a password file.
 - Direct mode stores the origin plus the launch token `dsh web` printed. The
   token is a one-use process credential exchanged for the browser's session
-  cookie; it is never rendered in full, never logged, and is only used when the
-  WebView opens the origin.
+  cookie; it is never rendered in full or logged, and it is only loaded when
+  the Harness page opens (the in-app WebView, or the system browser on a
+  platform without one), so the server can answer that first request with the
+  cookie. A local deployment follows the same handshake.
 - Auto-open is exclusive: at most one assistant is opened when the app starts.
   A remote assistant connects and the UI opens; a local one starts its
   environment first, and lands on its management screen when the environment

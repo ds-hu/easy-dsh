@@ -9,6 +9,7 @@ import 'state/app_model.dart';
 import 'state/scope.dart';
 import 'theme/theme.dart';
 import 'ui/assistants/assistants_screen.dart';
+import 'ui/update/update_prompt.dart';
 import 'update/update_controller.dart';
 import 'update/update_scope.dart';
 
@@ -27,6 +28,10 @@ final class EasyDshApp extends StatelessWidget {
   final UpdateController? update;
 
   /// The first screen; tests pass a screen of their own.
+  ///
+  /// The real app leaves it null: the home screen then carries the launch
+  /// update prompt. A test-owned first screen keeps its run free of the
+  /// prompt, so a manually started check never opens a dialog over it.
   final Widget? home;
 
   @override
@@ -46,7 +51,7 @@ final class EasyDshApp extends StatelessWidget {
             themeMode: themeMode,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: home ?? const AssistantsScreen(),
+            home: home ?? const UpdatePromptHost(child: AssistantsScreen()),
             builder: (context, child) {
               final dark = Theme.of(context).brightness == Brightness.dark;
               return AnnotatedRegion<SystemUiOverlayStyle>(

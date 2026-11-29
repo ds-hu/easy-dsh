@@ -14,9 +14,10 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 - **Plugin connection (recommended).** Scan or paste a `tc…` address and tailcat's tunnel handles traversal and relaying. Live latency is drawn on the wire: solid for a direct path, amber dashed when relayed.
 - **Direct connection.** Paste the URL `dsh web` printed (launch token included), no plugin needed. The form probes the port, confirms it is a DSH, and measures one round trip before saving.
 - **Local deployment.** Install a DSH that belongs to this device. No admin rights, no second machine.
-- **Appearance follows the system.** Light or dark by default follows the system, and each can be pinned in About.
+- **Appearance follows the system.** Light or dark by default follows the system, and each can be pinned in **Settings**.
 - **Local management.** Start and stop it, update DSH, browse and edit the sandbox workspace, manage environment variables, read the server log, remove the environment.
-- **In-app updates.** About checks GitHub Releases: on Android the APK for this device's ABI is downloaded and handed to the system installer; other platforms get the release page.
+- **In-app updates.** A launch check opens a dialog when a newer release exists: update now, open the release page, skip that version, or ask later. The gear in the top-right corner opens **Settings**, whose **App updates** group checks GitHub Releases at any time: on Android the APK for this device's ABI is downloaded and handed to the system installer; other platforms get the release page.
+- **Back where you left off.** Close the Harness screen and open it again and it is still the page you left: the page stays alive for the app run instead of reloading. An app restart, or a local server that binds a new port, loads the UI again.
 - **Open at launch.** Every assistant has an *Open this DSH when the app starts* switch, and only one can be the automatic one.
 
 ![Adding an assistant: where it runs comes first](docs/screenshots/add-choose.png)
@@ -29,7 +30,7 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 
 **Local deployment:** choose **Local deployment** (on Android, pick an Ubuntu release), then **Deploy**. The runtime, Linux image, Node.js and DSH are prepared in order, and the Harness opens when they are ready.
 
-**Updating Easy DSH:** open **About** → **App updates**, then download and install when a new version is offered. Android picks the APK this device can run; upgrading a 0.2.x build to 0.3.0 needs one uninstall first (the old release signatures were not kept). That uninstall deletes the app's data, including a local environment and its workspace, so back the workspace up first and then install 0.3.0 from the release page; every later release installs in place.
+**Updating Easy DSH:** follow the launch dialog when it offers a newer release, or open the gear in the top-right corner → **Settings** → **App updates** and check by hand. Android picks the APK this device can run; upgrading a 0.2.x build to 0.3.0 needs one uninstall first (the old release signatures were not kept). That uninstall deletes the app's data, including a local environment and its workspace, so back the workspace up first and then install 0.3.0 from the release page; every later release installs in place.
 
 ![Plugin connection: the device key](docs/screenshots/add-server.png)
 

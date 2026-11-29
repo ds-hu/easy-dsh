@@ -131,7 +131,6 @@ final class LocalInstrument extends StatelessWidget {
     required this.controller,
     required this.status,
     required this.live,
-    required this.samples,
   });
 
   /// The local environment's controller, when this build attached one.
@@ -142,9 +141,6 @@ final class LocalInstrument extends StatelessWidget {
 
   /// Whether the local assistant owns the live session.
   final bool live;
-
-  /// The probes so far, oldest first.
-  final List<Duration> samples;
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +177,8 @@ final class LocalInstrument extends StatelessWidget {
                   style: textTheme.titleMedium?.copyWith(color: wordColor),
                 ),
               ),
-              if (live) StatusPill(phase: status.phase, path: path),
+              if (live)
+                StatusPill(phase: status.phase, path: path, local: true),
             ],
           ),
           const SizedBox(height: DshSpace.md),
@@ -189,9 +186,13 @@ final class LocalInstrument extends StatelessWidget {
             state: traceState,
             leftLabel: l10n.traceThisDevice,
             rightLabel: l10n.traceHarness,
-            meter: live ? meterReading(status.phase, path) : '—',
+            // The local Harness has no wire to measure: its meter names where
+            // it runs, and its caption never claims a latency.
+            meter: live && status.isOnline ? l10n.pathLocal : '—',
             caption: live
-                ? pathCaption(l10n, status.phase, path)
+                ? status.isOnline
+                      ? l10n.localTraceCaption
+                      : localPathCaption(l10n, status.phase)
                 : l10n.localBody,
             detail: detail,
           ),
@@ -224,10 +225,6 @@ final class LocalInstrument extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: DshSpace.sm),
-          const Hairline(),
-          const SizedBox(height: DshSpace.sm),
-          ProbeHistory(samples: samples, color: traceColor(traceState, colors)),
         ],
       ),
     );

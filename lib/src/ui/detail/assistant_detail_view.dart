@@ -138,7 +138,6 @@ final class AssistantDetailView extends StatelessWidget {
           controller: model.local,
           status: status,
           live: live,
-          samples: samples,
         ),
       },
       const SizedBox(height: DshSpace.md),

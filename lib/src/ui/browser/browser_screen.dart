@@ -22,6 +22,7 @@ import '../widgets/controls.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
+import 'browser_keep_alive.dart';
 
 /// The harness itself, inside the app where the platform has an embeddable
 /// WebView, and in the system browser on Linux.
@@ -44,6 +45,8 @@ final class _BrowserScreenState extends State<BrowserScreen> {
   bool _externalScheduled = false;
   bool _authRetried = false;
   int _generation = 0;
+  String? _keepAliveKey;
+  bool _restoredPage = false;
 
   void _reload() {
     final controller = _webView;
@@ -51,9 +54,14 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       unawaited(controller.reload());
       return;
     }
+    // A failed page is kept alive like any other; discard it so the next
+    // WebView starts from the launch URL instead of reattaching the failure.
+    final key = _keepAliveKey;
+    if (key != null) browserKeepAlives.release(key);
     setState(() {
       _failed = false;
       _loading = true;
+      _authRetried = false;
       _generation++;
     });
   }
@@ -67,7 +75,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
   }
 
   Future<void> _copyAddress(AppModel model) async {
-    final uri = model.localUri;
+    final uri = model.harnessUri;
     if (uri == null) return;
     await Clipboard.setData(ClipboardData(text: uri.toString()));
     if (mounted) {
@@ -80,16 +88,40 @@ final class _BrowserScreenState extends State<BrowserScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
-  Future<void> _healCookies() async {
-    if (_authRetried) return;
+  /// Drops the stored cookies and loads the Harness's launch URL again.
+  ///
+  /// A Harness that answers 401 wants the one-time token from the URL
+  /// `dsh web` printed; the tokenless origin can never authenticate. Loading
+  /// the launch URL exchanges the token for the cookie, so this heals a stale
+  /// or missing cookie instead of reloading the address that just failed.
+  Future<void> _healCookies(Uri launchUri) async {
+    if (_authRetried) {
+      // The token was rejected too. Show the ordinary failure instead of the
+      // server's raw 401 page; Retry builds a fresh WebView and token.
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
+      }
+      return;
+    }
     _authRetried = true;
     try {
       await CookieManager.instance().deleteAllCookies();
     } on Object {
       // The cookie store is per platform; when it cannot be cleared the
-      // reload below still gets a fresh bootstrap cookie from the door.
+      // launch URL still mints a fresh cookie for this authority.
     }
-    _reload();
+    if (!mounted) return;
+    final controller = _webView;
+    if (controller == null) {
+      _reload();
+      return;
+    }
+    await controller.loadUrl(
+      urlRequest: URLRequest(url: WebUri(launchUri.toString())),
+    );
   }
 
   @override
@@ -103,6 +135,12 @@ final class _BrowserScreenState extends State<BrowserScreen> {
         : const SessionStatus(phase: SessionPhase.idle);
     final uri = status.localUri;
     final online = uri != null;
+    if (!online) {
+      // The page of a dead session can never be reattached; release its native
+      // view instead of keeping a stale page alive for the whole app run.
+      browserKeepAlives.releaseAssistant(widget.assistant.id);
+      _keepAliveKey = null;
+    }
 
     if (online &&
         !Capabilities.browserMode.hasWebView &&
@@ -121,6 +159,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
             assistant: widget.assistant,
             status: status,
             live: live,
+            local: widget.assistant.kind == AssistantKind.local,
             onBack: () => Navigator.of(context).maybePop(),
             onRefresh: online ? _reload : null,
             onOpenExternal: online ? () => _openExternally(model) : null,
@@ -139,9 +178,18 @@ final class _BrowserScreenState extends State<BrowserScreen> {
               ),
             ),
           Expanded(
-            child: online
-                ? _buildBody(context, model, l10n, uri)
-                : _buildOffline(context, model, l10n, status),
+            child: uri == null
+                ? _buildOffline(context, model, l10n, status)
+                // Load the launch URL when the session has one: it is how a
+                // direct or local Harness authenticates this client, and the
+                // server answers with the cookie the rest of the session uses.
+                : _buildBody(
+                    context,
+                    model,
+                    l10n,
+                    status.launchUri ?? uri,
+                    uri,
+                  ),
           ),
         ],
       ),
@@ -152,22 +200,39 @@ final class _BrowserScreenState extends State<BrowserScreen> {
     BuildContext context,
     AppModel model,
     AppLocalizations l10n,
-    Uri uri,
+    Uri launchUri,
+    Uri origin,
   ) {
     if (!Capabilities.browserMode.hasWebView) {
       return _ExternalPane(
         l10n: l10n,
-        uri: uri,
+        uri: launchUri,
         onOpen: () => _openExternally(model),
         onCopy: () => _copyAddress(model),
       );
     }
     final colors = DshColors.of(context);
+    // The native page outlives this route: closing the Harness screen only
+    // detached it, and reopening the same Harness origin reattaches it, so the
+    // user returns to the page they left instead of the root URL.
+    final keepAliveKey = browserPageKey(widget.assistant.id, origin);
+    _keepAliveKey = keepAliveKey;
+    final restored = browserKeepAlives.isLive(keepAliveKey);
+    if (restored && !_restoredPage) {
+      _restoredPage = true;
+      // A reattached page fires no load event, so clear the initial progress
+      // bar once the first frame is up.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _loading = false);
+      });
+    }
+    final keepAlive = browserKeepAlives.acquire(keepAliveKey);
     return Stack(
       children: [
         InAppWebView(
-          key: ValueKey('${uri.toString()}#$_generation'),
-          initialUrlRequest: URLRequest(url: WebUri(uri.toString())),
+          key: ValueKey('${launchUri.toString()}#$_generation'),
+          keepAlive: keepAlive,
+          initialUrlRequest: URLRequest(url: WebUri(launchUri.toString())),
           initialSettings: InAppWebViewSettings(
             mediaPlaybackRequiresUserGesture: false,
             supportZoom: false,
@@ -197,7 +262,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
             if (!mounted || !(request.isForMainFrame ?? true)) return;
             final code = response.statusCode ?? 0;
             if (code == 401 || code == 403) {
-              unawaited(_healCookies());
+              unawaited(_healCookies(launchUri));
             } else if (code >= 500) {
               setState(() {
                 _loading = false;
@@ -301,6 +366,7 @@ final class _BrowserBar extends StatelessWidget {
     required this.assistant,
     required this.status,
     required this.live,
+    required this.local,
     required this.onBack,
     this.onRefresh,
     this.onOpenExternal,
@@ -311,6 +377,7 @@ final class _BrowserBar extends StatelessWidget {
   final DshAssistant assistant;
   final SessionStatus status;
   final bool live;
+  final bool local;
   final VoidCallback onBack;
   final VoidCallback? onRefresh;
   final VoidCallback? onOpenExternal;
@@ -361,8 +428,12 @@ final class _BrowserBar extends StatelessWidget {
         icon: const Icon(Icons.close_rounded, size: 22),
       ),
       title: assistant.label,
+      // A local Harness has no measured path: its subtitle names the
+      // environment instead of a loopback latency.
       subtitle: live
-          ? pathCaption(l10n, status.phase, status.path)
+          ? local
+                ? localPathCaption(l10n, status.phase)
+                : pathCaption(l10n, status.phase, status.path)
           : l10n.statusIdle,
       showBorder: true,
       actions: [

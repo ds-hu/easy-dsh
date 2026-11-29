@@ -13,6 +13,7 @@
   "statusStopping": "Disconnecting",
   "statusFailed": "Failed",
   "pathDirect": "Direct",
+  "pathLocal": "Local",
   "pathRelayed": "Relay {relay}",
   "latencyDirect": "{latency} · direct",
   "@latencyDirect": {
@@ -123,6 +124,7 @@
   "deleteTitle": "Delete this server?",
   "deleteBody": "Its saved key is deleted too. The harness itself keeps running.",
   "deleteConfirm": "Delete",
+  "settingsTitle": "Settings",
   "aboutTitle": "About",
   "aboutVersion": "Version {version}",
   "@aboutVersion": {
@@ -225,6 +227,7 @@
   "localNotInstalledNote": "The local environment is not deployed yet.",
   "localTitle": "Local deployment",
   "localBody": "DSH runs in a Linux environment on this device. Only this device can reach it.",
+  "localTraceCaption": "On this device; nothing crosses the network.",
   "localUnsupported": "Local deployment is not available on this platform. Use a remote connection.",
   "localAlreadyExists": "This device already has a local DSH. Open it instead.",
   "localDistro": "Ubuntu version",
@@ -387,6 +390,15 @@
   "aboutUpdateChecking": "Checking for updates…",
   "aboutUpdateUpToDate": "Easy DSH is up to date.",
   "aboutUpdateAvailable": "Version {version} is available",
+  "aboutUpdateSkipped": "Version {version} was skipped; the launch prompt will not offer it again.",
+  "@aboutUpdateSkipped": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutUpdateResume": "Offer it again",
   "@aboutUpdateAvailable": {
     "placeholders": {
       "version": {
@@ -421,5 +433,7 @@
   "aboutUpdateInstallMissing": "The downloaded file is missing. Download the update again.",
   "aboutUpdateInstallNoInstaller": "No package installer was found on this device.",
   "aboutUpdateInstallUnsupported": "This build cannot install APKs itself. Open the release page instead.",
-  "aboutUpdateInstallFailed": "The package installer could not be opened."
+  "aboutUpdateInstallFailed": "The package installer could not be opened.",
+  "updateDialogUpdateNow": "Update now",
+  "updateDialogSkip": "Skip this version"
 }

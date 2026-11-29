@@ -63,8 +63,12 @@ fast; delete that directory to force a rebuild.
 runs as part of `e2e.yml`: it provisions a complete local Harness on an
 Android device — the pinned PRoot runtime from the APK, a real `ubuntu-base`
 download, the real Node.js LTS tarball, `apt`, npm's `@deepseek-ai/dsh` and a
-real `dsh web` health check. It answers the one question unit tests cannot:
-does the guest environment actually come up on Android?
+real `dsh web` health check, then does what the in-app WebView does with the
+URL `dsh web` printed: the tokenless origin must answer 401, the token visit
+must redirect and mint the `dsh-auth-…` cookie, and that cookie must open the
+UI. It answers the questions unit tests cannot: does the guest environment
+actually come up on Android, and does the browser authentication handshake
+work against the real server?
 
 `.github/workflows/android-local-e2e.yml` runs it manually on a
 hardware-accelerated x86_64 emulator:
@@ -75,6 +79,7 @@ flutter test integration_test/android_local_deploy_test.dart -d emulator-5554
 
 It needs network access, a device with about a gigabyte of free guest storage
 and 20-40 minutes, which is why it is `workflow_dispatch` only. Run it after
-touching `lib/src/local/**`, the PRoot archive or the Android packaging. On
+touching `lib/src/local/**`, the direct/local session wiring, the PRoot archive
+or the Android packaging. On
 failure the workflow uploads the device `logcat` and disk usage from the
 emulator.

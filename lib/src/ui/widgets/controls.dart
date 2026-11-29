@@ -13,13 +13,21 @@ import 'brand.dart';
 /// The state of a session as a tinted pill: a dot and a word, nothing more.
 final class StatusPill extends StatelessWidget {
   /// Creates the pill.
-  const StatusPill({super.key, required this.phase, this.path});
+  const StatusPill({
+    super.key,
+    required this.phase,
+    this.path,
+    this.local = false,
+  });
 
   /// The session's phase.
   final SessionPhase phase;
 
   /// The latest path, to tell a direct connection from a detour.
   final TunnelPath? path;
+
+  /// Whether the Harness runs on this device, where no path is measured.
+  final bool local;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +43,7 @@ final class StatusPill extends StatelessWidget {
     // The page title already names the phase, so the pill answers the next
     // question: is this path direct, or going through a relay?
     final label = switch (phase) {
+      SessionPhase.online when local => l10n.pathLocal,
       SessionPhase.online when path != null && !path!.direct =>
         l10n.pathRelayed(path!.relayLabel),
       SessionPhase.online when path != null => l10n.pathDirect,

@@ -54,7 +54,11 @@ final class AssistantTile extends StatelessWidget {
     final traceState = status == null
         ? TraceState.idle
         : traceStateOf(status.phase, status.path);
-    final reading = _reading(l10n, status);
+    final reading = _reading(
+      l10n,
+      status,
+      local: assistant.kind == AssistantKind.local,
+    );
     final readingColor = switch (status?.phase) {
       SessionPhase.failed => colors.danger,
       SessionPhase.online =>
@@ -181,13 +185,20 @@ final class AssistantTile extends StatelessWidget {
     );
   }
 
-  static String _reading(AppLocalizations l10n, SessionStatus? status) {
+  static String _reading(
+    AppLocalizations l10n,
+    SessionStatus? status, {
+    required bool local,
+  }) {
     if (status == null) return '';
     return switch (status.phase) {
       SessionPhase.idle => '',
       SessionPhase.connecting => l10n.statusConnecting,
       SessionPhase.stopping => l10n.statusStopping,
       SessionPhase.failed => l10n.statusFailed,
+      // A local Harness is a loopback away: there is no round trip worth
+      // printing, so the tile says nothing rather than a meaningless figure.
+      SessionPhase.online when local => '',
       SessionPhase.online =>
         status.path == null
             ? l10n.probing

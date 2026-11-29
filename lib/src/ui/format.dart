@@ -31,6 +31,20 @@ String pathCaption(
       : l10n.latencyRelayed(latency, path.relayLabel);
 }
 
+/// The sentence under the trace for a Harness running on this device.
+///
+/// There is no round trip to talk about, so this never names a latency: the
+/// number would measure the loopback and mean nothing. It says what the local
+/// environment is doing instead.
+String localPathCaption(AppLocalizations l10n, SessionPhase phase) =>
+    switch (phase) {
+      SessionPhase.failed => l10n.statusFailed,
+      SessionPhase.connecting ||
+      SessionPhase.stopping => statusWord(l10n, phase),
+      SessionPhase.online => l10n.pathLocal,
+      SessionPhase.idle => l10n.statusIdle,
+    };
+
 /// The figure written on the wire in the trace.
 String meterReading(SessionPhase phase, TunnelPath? path) {
   if (path != null &&

@@ -310,8 +310,8 @@ final class _RailBar extends StatelessWidget {
       actions: [
         IconButton(
           onPressed: onAbout,
-          tooltip: l10n.aboutTitle,
-          icon: const Icon(Icons.info_outline_rounded, size: 21),
+          tooltip: l10n.settingsTitle,
+          icon: const Icon(Icons.settings_outlined, size: 21),
         ),
       ],
     );

@@ -119,7 +119,19 @@ final class AppModel extends ChangeNotifier {
   bool get isOnline => _status.isOnline;
 
   /// The URL the Harness is reachable at, once online.
+  ///
+  /// A direct or local Harness may require a launch token to authenticate the
+  /// first request; this getter is the tokenless address, for display and for
+  /// reachability. Use [harnessUri] to actually open the Harness.
   Uri? get localUri => _status.localUri;
+
+  /// The URL to open for the Harness, including its launch token when the
+  /// session has one.
+  ///
+  /// Never rendered and never logged: the token in it is a process
+  /// credential. The browser screen loads this URL first; the Harness answers
+  /// by setting the cookie the rest of the session uses.
+  Uri? get harnessUri => _status.launchUri ?? _status.localUri;
 
   /// The latest accepted probe.
   TunnelPath? get path => _path;
@@ -489,9 +501,13 @@ final class AppModel extends ChangeNotifier {
     await connect(assistant);
   }
 
-  /// Opens [localUri] in the system browser; false when there is no live URL.
+  /// Opens the live Harness in the system browser; false when there is none.
+  ///
+  /// Opens [harnessUri], not [localUri]: a direct or local Harness that needs
+  /// its launch token would otherwise answer 401. The system browser exchanges
+  /// the token for the same cookie the in-app WebView gets.
   Future<bool> openExternally() async {
-    final uri = localUri;
+    final uri = harnessUri;
     if (uri == null) return false;
     return _openLink(uri);
   }

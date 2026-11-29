@@ -51,6 +51,14 @@ void main() {
     expect(pathCaption(en, SessionPhase.idle, null), 'No probe yet');
   });
 
+  test('the local caption never names a latency', () {
+    expect(localPathCaption(en, SessionPhase.online), 'Local');
+    expect(localPathCaption(zh, SessionPhase.online), '本地');
+    expect(localPathCaption(en, SessionPhase.connecting), 'Connecting');
+    expect(localPathCaption(en, SessionPhase.failed), 'Failed');
+    expect(localPathCaption(en, SessionPhase.idle), 'Not connected');
+  });
+
   test('the meter keeps the last reading through a failure', () {
     expect(meterReading(SessionPhase.online, path()), '12 ms');
     expect(meterReading(SessionPhase.failed, path()), '12 ms');

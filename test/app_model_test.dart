@@ -268,12 +268,52 @@ void main() {
 
       expect(await harness.model.openExternally(), isFalse);
       expect(harness.opened, isEmpty);
+      expect(harness.model.harnessUri, isNull);
 
       await harness.model.connect(assistant);
       harness.tunnel.last.becomeOnline();
       expect(await harness.model.openExternally(), isTrue);
       expect(harness.opened.single.toString(), 'http://127.0.0.1:18080');
+      expect(
+        harness.model.harnessUri.toString(),
+        'http://127.0.0.1:18080',
+        reason: 'a tunnel Harness has no launch token',
+      );
     });
+
+    test(
+      'opens the launch URL of a direct Harness that needs a token',
+      () async {
+        final assistant = testAssistant(
+          kind: AssistantKind.direct,
+          origin: Uri.parse('http://192.168.1.20:3080'),
+          token: 'launch-capability',
+        );
+        final harness = await Harness.create(assistants: [assistant]);
+
+        await harness.model.connect(assistant);
+        await Future<void>.delayed(Duration.zero);
+        expect(harness.model.isOnline, isTrue);
+        expect(
+          harness.model.localUri.toString(),
+          'http://192.168.1.20:3080',
+          reason: 'the tokenless origin is still what the UI displays',
+        );
+        expect(
+          harness.model.harnessUri?.queryParameters['token'],
+          'launch-capability',
+          reason: 'opening the tokenless origin would meet a 401',
+        );
+
+        expect(await harness.model.openExternally(), isTrue);
+        expect(
+          harness.opened.single.queryParameters['token'],
+          'launch-capability',
+        );
+
+        await harness.model.disconnect();
+      },
+    );
 
     test('a local session without a runtime is unsupported', () async {
       final local = testAssistant(kind: AssistantKind.local);

@@ -52,7 +52,11 @@ logged and never rendered in full: the detail views show them shortened.
 process credential: the first request exchanges it for a `dsh-auth-…` cookie
 scoped to the printed authority. Easy DSH stores the origin plus the token, so
 the in-app WebView can exchange it on the first open; the token is shown masked
-and can be replaced by pasting the printed URL again.
+and can be replaced by pasting the printed URL again. The running session keeps
+the printed launch URL beside the tokenless origin: the in-app WebView and
+**Open in browser** both load the launch URL first, so DSH exchanges the token
+for its `dsh-auth-…` cookie. The tokenless origin alone is what answers
+`401 dsh web authentication required`.
 
 A `dsh web` host normally needs that token to authenticate, so the direct form
 expects the printed URL. A token-less origin is still accepted (with a warning)
@@ -73,7 +77,10 @@ text spells this out; it never changes the server's configuration.
 
 ## Local deployment
 
-The app runs `dsh web` inside a Linux environment it owns:
+The app runs `dsh web` inside a Linux environment it owns. The server binds
+loopback with a launch token like any `dsh web`; the UI opens the URL it
+printed, so the first request mints the auth cookie and the WebView never shows
+the 401 page. The token is a process credential and is never displayed.
 
 | Platform | Environment | Node | Notes |
 | --- | --- | --- | --- |
@@ -119,6 +126,13 @@ The local assistant screen owns the whole lifecycle:
 - reinstall/reset and "remove this deployment" (deletes the rootfs).
 
 ## Auto-open
+
+The in-app WebView keeps its page alive while the app runs: closing the
+Harness screen detaches the native view, and opening the same Harness origin
+again reattaches that page, so the user returns to the page and scroll position
+they left instead of the root URL. The page is released when the session goes
+offline or the assistant's origin changes (a restarted local server binds a new
+port); platforms without an in-app WebView have no such cache.
 
 Every assistant has one switch: **Open this DSH when the app starts**. Turning
 it on for one assistant turns it off everywhere else, because the app shows one

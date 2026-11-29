@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:easy_dsh/src/platform/link_opener.dart';
+import 'package:easy_dsh/src/storage/update_skip_store.dart';
 import 'package:easy_dsh/src/update/apk_download.dart';
 import 'package:easy_dsh/src/update/github_release.dart';
 import 'package:easy_dsh/src/update/release_client.dart';
@@ -122,6 +123,27 @@ ReleaseFetcher fakeReleaseFetcher({
   return document ?? updateReleaseDocument();
 };
 
+/// An in-memory [UpdateSkipStore]: a skipped release the test can inspect.
+final class MemoryUpdateSkipStore implements UpdateSkipStore {
+  /// Creates a store, optionally already holding [skipped].
+  MemoryUpdateSkipStore({this.skipped});
+
+  /// The stored tag, visible to the test.
+  String? skipped;
+
+  /// Every value written, in order.
+  final List<String?> writes = <String?>[];
+
+  @override
+  Future<String?> read() async => skipped;
+
+  @override
+  Future<void> write(String? version) async {
+    skipped = version;
+    writes.add(version);
+  }
+}
+
 /// A controller wired only to fakes: no network, no channel, no file system.
 UpdateController testUpdateController({
   String installedVersion = '0.2.1',
@@ -130,6 +152,7 @@ UpdateController testUpdateController({
   ApkPreparer? prepareApk,
   UpdatePlatform? platform,
   LinkOpener? openLink,
+  UpdateSkipStore? skipStore,
 }) => UpdateController(
   installedVersion: installedVersion,
   android: android,
@@ -137,6 +160,7 @@ UpdateController testUpdateController({
   prepareApk: prepareApk ?? fakeApkPreparer(),
   platform: platform ?? FakeUpdatePlatform(),
   openLink: openLink ?? (uri) async => true,
+  skipStore: skipStore,
 );
 
 /// Parses a fixture release the way a controller would see it.
