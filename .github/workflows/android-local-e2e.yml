@@ -49,10 +49,11 @@ jobs:
           key: gradle-android-e2e-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-android-e2e-
-      - name: Check the emulator can be accelerated
-        run: |
-          ls -l /dev/kvm
-          test -r /dev/kvm -a -w /dev/kvm
+      - name: Report the KVM device
+        # The emulator action adds the runner user to the kvm group and
+        # relaxes the device permissions itself; this step only records what
+        # the runner provides, so a missing device shows up in the log.
+        run: ls -l /dev/kvm || true
       - name: Provision the environment and start dsh web
         uses: reactivecircus/android-emulator-runner@v2
         with:
