@@ -161,7 +161,7 @@ Future<void> _writeResolver(Directory rootfs, List<String> servers) async {
 }
 
 Future<void> _writeHosts(Directory rootfs, String hostname) async {
-  final file = File(p.join(rootfs.path, 'etc', 'hosts'));
+  final file = await _fileAt(rootfs, 'etc/hosts');
   final current = await _readOrEmpty(file);
   final lines = current.split('\n');
   bool hasLoopback(String address) => lines.any((line) {
@@ -268,7 +268,7 @@ Future<void> _writeAptConfig(Directory rootfs) async {
 }
 
 Future<void> _writeGroups(Directory rootfs, List<int> gids) async {
-  final file = File(p.join(rootfs.path, 'etc', 'group'));
+  final file = await _fileAt(rootfs, 'etc/group');
   final current = await _readOrEmpty(file);
   final lines = current.split('\n');
   final existingIds = <int>{};
@@ -300,17 +300,9 @@ Future<void> _writeGroups(Directory rootfs, List<int> gids) async {
 /// to stay inside [rootfs].
 Future<File> _fileAt(Directory rootfs, String relative) async {
   final path = p.join(rootfs.path, relative);
+  await _ensureInside(rootfs, path);
   final parent = Directory(p.dirname(path));
   await parent.create(recursive: true);
-  final canonicalRoot = await rootfs.resolveSymbolicLinks();
-  final canonicalParent = await parent.resolveSymbolicLinks();
-  if (canonicalParent != canonicalRoot &&
-      !p.isWithin(canonicalRoot, canonicalParent)) {
-    throw FileSystemException(
-      'refusing to write outside the rootfs: $relative',
-      path,
-    );
-  }
   final type = FileSystemEntity.typeSync(path, followLinks: false);
   if (type == FileSystemEntityType.link) {
     await Link(path).delete();
@@ -322,17 +314,40 @@ Future<File> _fileAt(Directory rootfs, String relative) async {
 
 Future<void> _safeDirectory(Directory rootfs, String relative) async {
   final path = p.join(rootfs.path, relative);
+  await _ensureInside(rootfs, path);
+  await Directory(path).create(recursive: true);
+  // Recheck after creation: an existing symlink at the target itself would
+  // have been followed by create.
   final canonicalRoot = await rootfs.resolveSymbolicLinks();
-  final parent = Directory(p.dirname(path));
-  final canonicalParent = await parent.resolveSymbolicLinks();
-  if (canonicalParent != canonicalRoot &&
-      !p.isWithin(canonicalRoot, canonicalParent)) {
+  final canonicalTarget = await Directory(path).resolveSymbolicLinks();
+  if (canonicalTarget != canonicalRoot &&
+      !p.isWithin(canonicalRoot, canonicalTarget)) {
     throw FileSystemException(
       'refusing to create outside the rootfs: $relative',
       path,
     );
   }
-  await Directory(path).create(recursive: true);
+}
+
+/// Checks that [path] (which need not exist yet) cannot resolve outside
+/// [rootfs].
+///
+/// The deepest existing ancestor is resolved before anything is created, so a
+/// symlinked directory inside the archive cannot redirect a write outside the
+/// guest tree. Callers create the path only after this check passes.
+Future<void> _ensureInside(Directory rootfs, String path) async {
+  var existing = Directory(p.dirname(path));
+  while (!await existing.exists()) {
+    final parent = existing.parent;
+    if (parent.path == existing.path) break;
+    existing = parent;
+  }
+  final canonicalRoot = await rootfs.resolveSymbolicLinks();
+  final canonicalAncestor = await existing.resolveSymbolicLinks();
+  if (canonicalAncestor != canonicalRoot &&
+      !p.isWithin(canonicalRoot, canonicalAncestor)) {
+    throw FileSystemException('refusing to write outside the rootfs', path);
+  }
 }
 
 Future<String> _readOrEmpty(File file) async {

@@ -71,10 +71,23 @@ void main() {
   test(
     'node and npm candidates ship the mirror layouts the parser expects',
     () {
-      expect(nodeDistMirrors(), hasLength(3));
+      expect(nodeDistMirrors(), hasLength(4));
       expect(
         nodeDistMirrors()[1].toString(),
         'https://npmmirror.com/mirrors/node/',
+      );
+      expect(
+        nodeDistMirrors().map((uri) => uri.host),
+        containsAll(<String>[
+          'nodejs.org',
+          'npmmirror.com',
+          'mirrors.huaweicloud.com',
+          'mirrors.cloud.tencent.com',
+        ]),
+      );
+      expect(
+        ubuntuReleaseBases('24.04').first.toString(),
+        startsWith('https://cdimage.ubuntu.com/'),
       );
       expect(npmRegistryMirrors().last.host, 'registry.npmmirror.com');
     },

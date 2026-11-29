@@ -995,7 +995,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     final mirrors = ubuntuRootfsMirrors(official);
     final fastest = await firstReachable(mirrors, probe: _probeUri);
     return <Uri>[
-      if (fastest != null) fastest,
+      ?fastest,
       for (final mirror in mirrors)
         if (mirror != fastest) mirror,
     ];
