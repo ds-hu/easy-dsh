@@ -78,6 +78,14 @@ jobs:
           EASY_DSH_TEST_RELAY: ${{ steps.relay.outputs.path }}
         run: xvfb-run -a flutter test integration_test/tunnel_test.dart -d linux
 
+  android-local:
+    name: android local deployment
+    # Real PRoot, Ubuntu, Node and npm on an emulator: slow and network-heavy,
+    # so push and pull-request runs never pay for it. Dispatch e2e manually to
+    # run it next to the desktop jobs.
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/android-local-e2e.yml
+
   macos:
     name: macos tunnel and WebView
     runs-on: macos-latest

@@ -1,0 +1,86 @@
+name: android-local-e2e
+
+# Runs the real Android local deployment once, on a hardware-accelerated
+# emulator: real PRoot binaries from the APK, a real ubuntu-base download, a
+# real Node.js LTS tarball, a real npm install of @deepseek-ai/dsh and a real
+# `dsh web` health check. The unit suite keeps this path fake because it needs
+# a device, a few hundred MB of downloads and 20-40 minutes.
+#
+# Manual only: it is the slowest workflow in the repository and only a change to
+# lib/src/local/**, the PRoot archive or the Android packaging can break it.
+on:
+  workflow_dispatch:
+  # Called by e2e.yml when that workflow is dispatched manually, so the real
+  # deployment can be validated on a branch before it reaches main.
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.6
+
+jobs:
+  emulator:
+    name: android local deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Resolve packages and localizations
+        run: |
+          flutter pub get
+          flutter gen-l10n
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-e2e-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-android-e2e-
+      - name: Check the emulator can be accelerated
+        run: |
+          ls -l /dev/kvm
+          test -r /dev/kvm -a -w /dev/kvm
+      - name: Provision the environment and start dsh web
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 900
+          disable-animations: true
+          # The deployment needs roughly a gigabyte of guest storage and enough
+          # RAM for npm under PRoot.
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+            -camera-back none -camera-front none -memory 3072
+            -partition-size 6144
+          script: |
+            set +e
+            flutter test integration_test/android_local_deploy_test.dart \
+              -d emulator-5554 --reporter expanded
+            status=$?
+            adb logcat -d > android-logcat.txt 2>/dev/null || true
+            adb shell df -h > android-disk.txt 2>/dev/null || true
+            exit $status
+      - name: Upload device logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-local-e2e-device-logs
+          path: |
+            android-logcat.txt
+            android-disk.txt
+          if-no-files-found: ignore

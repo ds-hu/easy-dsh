@@ -89,3 +89,7 @@ dot and the relay probe marching, both of which mean something.
   desktop launch from the same invocation loses the debug connection on Linux.
   macOS debug builds drop the App Sandbox (see `DebugProfile.entitlements`)
   because the tests start the relay as a child process.
+- `integration_test/android_local_deploy_test.dart` is the one real-device
+  deployment check (real PRoot, Ubuntu, Node, npm, `dsh web`). It is manual,
+  through `android-local-e2e.yml`, because it is slow and downloads hundreds of
+  megabytes; see [docs/e2e.md](docs/e2e.md).

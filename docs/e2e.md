@@ -1,6 +1,7 @@
 # End-to-end tests
 
-Two layers, both hermetic: no public relay, no real Harness, no test account.
+Two hermetic layers (no public relay, no test account) plus one deliberate
+non-hermetic check of the Android local deployment.
 
 ## What they prove
 
@@ -55,3 +56,25 @@ EASY_DSH_TEST_RELAY=$RELAY flutter test integration_test -d macos
 CI wiring: `.github/workflows/e2e.yml`. The relay build caches its checkout and
 binary under `packages/easy_dsh_core/.dart_tool/e2e/`, so a local rerun is
 fast; delete that directory to force a rebuild.
+
+## The Android local deployment
+
+`integration_test/android_local_deploy_test.dart` is not hermetic and never
+runs as part of `e2e.yml`: it provisions a complete local Harness on an
+Android device — the pinned PRoot runtime from the APK, a real `ubuntu-base`
+download, the real Node.js LTS tarball, `apt`, npm's `@deepseek-ai/dsh` and a
+real `dsh web` health check. It answers the one question unit tests cannot:
+does the guest environment actually come up on Android?
+
+`.github/workflows/android-local-e2e.yml` runs it manually on a
+hardware-accelerated x86_64 emulator:
+
+```sh
+flutter test integration_test/android_local_deploy_test.dart -d emulator-5554
+```
+
+It needs network access, a device with about a gigabyte of free guest storage
+and 20-40 minutes, which is why it is `workflow_dispatch` only. Run it after
+touching `lib/src/local/**`, the PRoot archive or the Android packaging. On
+failure the workflow uploads the device `logcat` and disk usage from the
+emulator.
