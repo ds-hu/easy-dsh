@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.2
+
+- **Fix: the local Harness opened on "dsh web authentication required".**
+  `dsh web` prints `http://127.0.0.1:<port>/?token=…` and exchanges that token
+  for its `dsh-auth-…` cookie; Easy DSH kept the token but opened the WebView on
+  the tokenless origin, so every local deployment (and a direct Harness that
+  needs a token) landed on DSH's 401 page. The session now carries the printed
+  launch URL next to the origin, and the in-app WebView, its cookie-healing
+  retry and "Open in browser" all load that URL first. The Android deployment
+  e2e now proves the exchange against the real `dsh web`: anonymous request →
+  401, token visit → redirect plus cookie, cookie request → the UI.
+- **The local Harness no longer shows a latency.** A loopback round trip says
+  nothing about the connection; the local instrument, the browser subtitle and
+  the assistant tile now name the environment instead of printing a
+  millisecond figure, and the probe strip is gone from the local instrument.
+- **Updates now ask first.** When the launch check finds a newer release it
+  opens a dialog with **Update now**, **Open the release page**, **Skip this
+  version** and **Later**; the update progress and installer hand-off happen
+  inside it. Skip is remembered (`update.json` in app support) for that tag
+  only, and the Settings page still offers the release with a "Skip" note and a
+  way to undo it.
+- **The Harness screen keeps its page.** Closing the Harness screen and opening
+  it again reattaches the same WebView page (the plugin's keep-alive) instead
+  of reloading the root URL, so the user returns to the page and scroll
+  position they left — like switching back to a browser tab. A session that
+  goes offline or a local server that binds a new port releases the page.
+- **The top-right corner is now a gear** that opens **Settings** (the former
+  About page, which still carries the version, diagnostics and licences). The
+  update check, appearance picker and update choices live there.
+
 ## 0.3.1
 
 - **Fix: the Node.js step aborted with "node --version reported nothing".**
