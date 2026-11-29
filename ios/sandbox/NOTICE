@@ -1,11 +1,11 @@
 Easy DSH iOS sandbox: third-party notices and source pin
 =========================================================
 
-This repository's own source code is MIT (see /LICENSE and /NOTICE).
+This repository's own source code is AGPL-3.0 (see /LICENSE and /NOTICE).
 The iOS app built from this repository is different: when the iSH sandbox is
 linked in (the default for iOS builds), the Runner binary is a combined work
 that includes GPLv3 software and is distributed under the GNU General Public
-License version 3. The MIT licence continues to apply to Easy DSH's own files
+License version 3. The AGPL-3.0 continues to apply to Easy DSH's own files
 where they are used on their own; it does not replace the GPLv3 obligations of
 the combined iOS application.
 
@@ -121,7 +121,7 @@ the guest's own apk and preserves apk's database.
   handling and signals)                       unmodified at build time; see 2.
 
 Everything under ios/Runner/Ish/ is therefore also offered under GPLv3 as part
-of the combined work, while the repository's other files remain MIT.
+of the combined work, while the repository's other files remain AGPL-3.0.
 
 ----------------------------------------------------------------------------
 5. What a distributor must do

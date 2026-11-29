@@ -1,5 +1,5 @@
 // Copyright (c) 2026 the Easy DSH authors.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-only
 
 import 'dart:convert';
 

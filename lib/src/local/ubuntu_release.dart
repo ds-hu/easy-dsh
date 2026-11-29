@@ -1,5 +1,5 @@
 // Copyright (c) 2026 the Easy DSH authors.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-only
 
 /// Android-only mapping behind the local deployment: how the device ABI maps
 /// onto the Ubuntu base architecture and the Node.js Linux build.

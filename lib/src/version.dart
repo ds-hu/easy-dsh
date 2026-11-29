@@ -1,5 +1,5 @@
 // Copyright (c) 2026 the Easy DSH authors.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-only
 
 /// The app version, mirroring `version:` in `pubspec.yaml`. Kept as a
 /// constant so the About screen needs no plugin, and checked by CI.

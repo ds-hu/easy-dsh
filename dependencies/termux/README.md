@@ -21,7 +21,7 @@ files are gitignored and rebuilt on demand.
 
 These are third-party binaries with their own licenses (PRoot
 GPL-2.0-or-later, libtalloc LGPL-3.0-or-later, libandroid-shmem BSD-3-Clause),
-not part of Easy DSH's MIT-licensed source. They are executed as separate
+not part of Easy DSH's AGPL-3.0-licensed source. They are executed as separate
 processes, never linked into the app. The full notice, upstream sources and
 per-file SHA-256s are in
 [`android/app/src/main/jniLibs/NOTICE`](../../android/app/src/main/jniLibs/NOTICE).

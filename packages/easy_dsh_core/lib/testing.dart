@@ -1,5 +1,5 @@
 // Copyright (c) 2026 the Easy DSH authors.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-only
 
 /// Test doubles for end-to-end runs: a local DERP relay and a stand-in for
 /// the DeepSeek Harness remote-access door. They live in `lib/` because both

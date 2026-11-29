@@ -1,6 +1,6 @@
 #!/bin/bash
 # Copyright (c) 2026 the Easy DSH authors.
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Build the iOS iSH sandbox artifacts before Xcode compiles the app.
 #

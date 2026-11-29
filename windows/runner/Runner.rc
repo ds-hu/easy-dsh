@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "Easy DSH" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "easy_dsh" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 the Easy DSH authors. MIT licence." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 the Easy DSH authors. AGPL-3.0 licence." "\0"
             VALUE "OriginalFilename", "easy_dsh.exe" "\0"
             VALUE "ProductName", "Easy DSH" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

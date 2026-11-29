@@ -1,5 +1,5 @@
 // Copyright (c) 2026 the Easy DSH authors.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-only
 
 /// The whole client path against a real tunnel: the native library dials a
 /// server on a local DERP relay, the forwarder binds loopback, and a plain

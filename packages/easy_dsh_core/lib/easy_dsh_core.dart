@@ -1,5 +1,5 @@
 // Copyright (c) 2026 the Easy DSH authors.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-only
 
 /// The parts of Easy DSH that have nothing to do with widgets: the assistant
 /// book, the invite parser, the tunnel session, the loopback forwarder, the

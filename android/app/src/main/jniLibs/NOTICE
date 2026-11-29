@@ -8,7 +8,7 @@ every file against `tool/proot_checksums.txt` before an Android build packages
 them. The archive is kept in git because Termux's rolling package pool removes
 old versions.
 
-Easy DSH's own code is MIT licensed. The binaries below keep their own
+Easy DSH's own code is AGPL-3.0 licensed. The binaries below keep their own
 licences. They are **executed as separate processes** by
 `lib/src/local/proot_runtime.dart` (PRoot as the tracer, and libtalloc /
 libandroid-shmem as its shared libraries loaded from the app's native library
