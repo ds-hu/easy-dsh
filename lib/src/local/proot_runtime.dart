@@ -641,9 +641,9 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         native,
         command:
             "printf 'node=%s\\nnpm=%s\\ndsh=%s\\n' "
-            '\"\$(/opt/node/bin/node --version 2>/dev/null)\" '
-            '\"\$(/opt/node/bin/npm --version 2>/dev/null)\" '
-            '\"\$(/opt/dsh/bin/dsh --version 2>/dev/null)\"',
+            '"\$(/opt/node/bin/node --version 2>/dev/null)" '
+            '"\$(/opt/node/bin/npm --version 2>/dev/null)" '
+            '"\$(/opt/dsh/bin/dsh --version 2>/dev/null)"',
         failureCode: 'node_download_failed',
         timeout: const Duration(seconds: 90),
       );
@@ -652,8 +652,9 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         final separator = line.indexOf('=');
         if (separator <= 0) continue;
         final value = line.substring(separator + 1).trim();
-        if (value.isNotEmpty)
+        if (value.isNotEmpty) {
           values[line.substring(0, separator).trim()] = value;
+        }
       }
       return LocalVersions(
         node: values['node'],

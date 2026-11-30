@@ -205,7 +205,11 @@ final class _SandboxFilesScreenState extends State<SandboxFilesScreen> {
     }
     return Column(
       children: [
-        _Breadcrumb(path: _path, onOpen: (path) => unawaited(_go(path))),
+        _Breadcrumb(
+          path: _path,
+          root: _root ?? SandboxPaths.home,
+          onOpen: (path) => unawaited(_go(path)),
+        ),
         if (_loading)
           const SizedBox(
             height: 1.5,
@@ -359,15 +363,19 @@ final class _SandboxFilesScreenState extends State<SandboxFilesScreen> {
 }
 
 final class _Breadcrumb extends StatelessWidget {
-  const _Breadcrumb({required this.path, required this.onOpen});
+  const _Breadcrumb({
+    required this.path,
+    required this.root,
+    required this.onOpen,
+  });
 
   final String path;
+  final String root;
   final ValueChanged<String> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final colors = DshColors.of(context);
-    final root = _root ?? SandboxPaths.home;
     final segments = sandboxSegments(path, root: root);
     return Container(
       width: double.infinity,
