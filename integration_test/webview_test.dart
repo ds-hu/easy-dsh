@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:easy_dsh/app.dart';
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
+import 'package:easy_dsh/src/ui/widgets/top_bar.dart';
 import 'package:easy_dsh_core/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -59,8 +60,22 @@ void main() {
       findsOneWidget,
       reason: 'the window is drawn over the page with its own bar',
     );
+    await pumpUntil(
+      (duration) => tester.pump(duration),
+      () => world.door.requests >= 3,
+      timeout: const Duration(minutes: 1),
+      reason: 'the window never loaded the page it was moved to',
+    );
 
-    await tester.tap(find.byTooltip(l10n.close));
+    // The app bar's Back button carries the same "Close" tooltip; tap the one
+    // inside the window's own bar.
+    final windowBar = find.ancestor(
+      of: find.text(l10n.browserWindow),
+      matching: find.byType(TopBar),
+    );
+    await tester.tap(
+      find.descendant(of: windowBar, matching: find.byTooltip(l10n.close)),
+    );
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(
