@@ -182,7 +182,9 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       distroLabel: platformLabel,
       arch: arch,
       diskBytes: await _diskFreeBytes(),
-      sandboxPath: _layout.home.path,
+      // The UI and DSH speak POSIX guest paths; on the desktop they map to
+      // the `<support>/home` directory.
+      sandboxPath: SandboxPaths.home,
       nodeVersion: nodeVersion,
       nodeTarget: nodeTarget,
     );
@@ -531,7 +533,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     await _layout.home.create(recursive: true);
     final fileSystem = DirectoryFileSystem(
       root: _layout.home,
-      guestRoot: _layout.home.path,
+      guestRoot: SandboxPaths.home,
     );
     _fileSystem = fileSystem;
     return fileSystem;

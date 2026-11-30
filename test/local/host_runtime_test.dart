@@ -257,8 +257,8 @@ void main() {
       expect(before.arch, 'x64');
       expect(
         before.sandboxPath,
-        runtime.layout.home.path,
-        reason: 'the sandbox home is the file manager root',
+        SandboxPaths.home,
+        reason: 'the sandbox is shown with its guest path',
       );
       expect(before.nodeVersion, 'v26.13.1');
       expect(before.nodeTarget, isNull);
@@ -563,7 +563,7 @@ void main() {
       );
       expect(first, isA<DirectoryFileSystem>());
       final fileSystem = first as DirectoryFileSystem;
-      expect(fileSystem.guestRoot, runtime.layout.home.path);
+      expect(fileSystem.guestRoot, SandboxPaths.home);
       expect(fileSystem.root.path, runtime.layout.home.path);
       expect(identical(await runtime.files(), first), isTrue);
     });
@@ -587,7 +587,7 @@ void main() {
         isFalse,
         reason: 'the file moved out of the legacy directory',
       );
-      final entries = await fileSystem.list(runtime.layout.home.path);
+      final entries = await fileSystem.list(SandboxPaths.home);
       expect(entries.map((entry) => entry.name), contains('notes.txt'));
     });
 

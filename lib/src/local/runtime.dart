@@ -140,7 +140,8 @@ final class LocalProbe {
   /// Free bytes on the volume that holds the environment, when known.
   final int? diskBytes;
 
-  /// The sandbox path the file manager and `dsh web` use.
+  /// The sandbox path the file manager and DSH see. The desktop maps it onto
+  /// its `<support>/home` directory, so the UI only ever shows guest paths.
   final String? sandboxPath;
 
   /// A Node.js version already available on the device or recorded in the
