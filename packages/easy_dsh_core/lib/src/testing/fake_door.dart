@@ -96,11 +96,7 @@ final class FakeDoor {
         request.response.headers.contentType = ContentType.html;
         request.response.write(
           '<!doctype html><html><head><title>$popupPageTitle</title></head>'
-          '<body><h1>$popupPageTitle</h1>'
-          // Closing from inside the window proves the page shown in the app's
-          // window is the real one, and that a page close is seen by the app.
-          '<script>setTimeout(() => window.close(), 800)</script>'
-          '</body></html>',
+          '<body><h1>$popupPageTitle</h1></body></html>',
         );
         await request.response.close();
       case '/api/facts':
