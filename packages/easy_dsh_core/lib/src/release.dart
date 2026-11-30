@@ -261,7 +261,7 @@ NodeRelease? _pickNode(
     final extension = target.zip ? 'zip' : 'tar.gz';
     return NodeRelease(
       version: version,
-      lts: ltsValue is String ? ltsValue : '',
+      lts: ltsValue,
       platform: platform,
       arch: arch,
       download: Uri.parse(

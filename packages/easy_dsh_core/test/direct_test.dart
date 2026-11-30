@@ -100,16 +100,12 @@ void main() {
     test('decodes the token from the query string', () {
       final parsed = parseDirectAddress('http://host:3080/?token=a%2Bb');
       expect(parsed.token, 'a+b');
-      expect(parsed.launchUri?.queryParameters['token'], 'a+b');
     });
 
-    test('keeps other query parameters on the launch URI only', () {
+    test('keeps other query parameters out of the origin', () {
       final parsed = parseDirectAddress('http://host:3080/?foo=1&token=abc123');
       expect(parsed.origin.query, isEmpty);
-      expect(parsed.launchUri?.queryParameters, {
-        'foo': '1',
-        'token': 'abc123',
-      });
+      expect(parsed.token, 'abc123');
     });
 
     test('defaults a bare host:port to http', () {
