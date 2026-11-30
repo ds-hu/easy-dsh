@@ -85,7 +85,10 @@ final class FakeDoor {
         final windowScript = openWindow
             ? '<script>'
                   'const w = window.open("about:blank", "_blank");'
-                  'if (w) setTimeout(() => w.location.replace("/popup"), 300);'
+                  // Resolve against the opener: a relative URL cannot be
+                  // resolved from the new window's own about:blank document.
+                  'if (w) setTimeout(() => w.location.replace('
+                  'location.origin + "/popup"), 300);'
                   '</script>'
             : '';
         request.response.write(
