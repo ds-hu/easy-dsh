@@ -118,6 +118,7 @@
   "browserOpenFailed": "没能打开浏览器。",
   "browserRefresh": "刷新",
   "browserCopyUrl": "复制本地地址",
+  "browserWindow": "新窗口",
   "externalTitle": "在浏览器中打开界面",
   "externalBody": "Android、iOS、macOS 与 Windows 会把界面显示在应用内。Linux 上隧道在应用内运行，界面在系统浏览器中打开。",
   "browserDisconnected": "通道已断开，请重新连接后再打开界面。",

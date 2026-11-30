@@ -143,6 +143,11 @@ they left instead of the root URL. The page is released when the session goes
 offline or the assistant's origin changes (a restarted local server binds a new
 port); platforms without an in-app WebView have no such cache.
 
+A page that opens a window (`window.open()` or `target="_blank"`, as DSH's
+account sign-in does) gets an in-app window layered over the Harness instead of
+having its first document replace the page; closing that window returns to the
+page exactly as it was, with any sign-in dialog still waiting.
+
 Every assistant has one switch: **Open this DSH when the app starts**. Turning
 it on for one assistant turns it off everywhere else, because the app shows one
 Harness at a time. At launch the assistant is selected and opened: a remote

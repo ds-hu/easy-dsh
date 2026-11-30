@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.4
+
+- **Fix: signing in to the Harness account no longer whites out the page.**
+  DSH starts its authorization in a new browser tab opened with
+  `window.open()`; the embedded WebView was not told to open windows, so the
+  new tab's first document replaced the Harness page with a blank one. The
+  page's script, DSH's "waiting for sign in" dialog and the authorization tab
+  were all lost, and refreshing only reloaded the blank document. The WebView
+  now opens windows in an in-app window drawn over the Harness: the page stays
+  alive behind it, the authorization page loads in the window, and closing the
+  window returns to the page that opened it. This fixes the account sign-in on
+  remote and local assistants, and `target="_blank"` links use the same window.
+- **A blanked page repairs itself.** If a foreign document still replaces the
+  Harness page, the page recovers its origin once instead of staying white, and
+  Refresh reloads the Harness rather than the blank document.
+
 ## 0.3.3
 
 - **The local deployment runs as root, without a `/workspace` directory.**

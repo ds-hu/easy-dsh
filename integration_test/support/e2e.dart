@@ -55,7 +55,10 @@ final class E2eWorld {
 
   /// Starts the relay, the server and the door, and builds the app model over
   /// them. Returns null when no local relay was provided.
-  static Future<E2eWorld?> start() async {
+  ///
+  /// [openWindow] makes the door's page open a window on load, for the e2e
+  /// that proves the embedded WebView shows it in-app.
+  static Future<E2eWorld?> start({bool openWindow = false}) async {
     final relayPath = testRelayPath;
     if (relayPath == null) return null;
     final relay = await LocalRelay.start(relayPath);
@@ -63,7 +66,7 @@ final class E2eWorld {
       final server = await TailcatServer.start(
         TailcatServerConfig(region: relay.region),
       );
-      final door = await FakeDoor.start(server);
+      final door = await FakeDoor.start(server, openWindow: openWindow);
       final built = await buildModel();
       return E2eWorld._(
         relay: relay,

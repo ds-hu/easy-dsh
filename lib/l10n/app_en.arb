@@ -118,6 +118,7 @@
   "browserOpenFailed": "The browser could not be opened.",
   "browserRefresh": "Refresh",
   "browserCopyUrl": "Copy local address",
+  "browserWindow": "New window",
   "externalTitle": "Open the harness in your browser",
   "externalBody": "Android, iOS, macOS and Windows show the harness inside the app. On Linux the tunnel runs here and the harness opens in your default browser.",
   "browserDisconnected": "The tunnel is off. Connect again to open the harness.",
