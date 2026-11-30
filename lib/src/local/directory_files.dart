@@ -31,6 +31,10 @@ final class DirectoryFileSystem implements LocalFileSystem {
     if (!await directory.exists()) {
       throw FileSystemException('not a directory', path);
     }
+    // The sandbox root may itself sit behind a symlink (macOS /var), and the
+    // directory handed to `list` is the resolved one; translate entries
+    // against the resolved root so the guest path stays `/root/...`.
+    final rootReal = await root.resolveSymbolicLinks();
     final entries = <LocalFileEntry>[];
     await for (final entity in directory.list(followLinks: false)) {
       final name = p.basename(entity.path);
@@ -39,7 +43,7 @@ final class DirectoryFileSystem implements LocalFileSystem {
       entries.add(
         LocalFileEntry(
           name: name,
-          path: _guestOf(entity.path),
+          path: _guestOf(entity.path, rootReal),
           isDirectory: stat.type == FileSystemEntityType.directory,
           size: stat.type == FileSystemEntityType.directory ? 0 : stat.size,
           modified: stat.modified,
@@ -100,7 +104,7 @@ final class DirectoryFileSystem implements LocalFileSystem {
   @override
   Future<void> delete(String path) async {
     final target = await _resolve(path);
-    if (p.normalize(target) == _rootName) {
+    if (p.normalize(target) == await root.resolveSymbolicLinks()) {
       throw FileSystemException('the sandbox itself cannot be deleted', path);
     }
     if (await FileSystemEntity.isDirectory(target)) {
@@ -118,7 +122,7 @@ final class DirectoryFileSystem implements LocalFileSystem {
     final folder = await _resolve(directory);
     final name = p.basename(source.path);
     final target = p.join(folder, name);
-    if (!p.isWithin(_rootName, target)) {
+    if (!p.isWithin(await root.resolveSymbolicLinks(), target)) {
       throw FileSystemException('that name would leave the sandbox', name);
     }
     await Directory(folder).create(recursive: true);
@@ -190,8 +194,8 @@ final class DirectoryFileSystem implements LocalFileSystem {
     return normalized;
   }
 
-  String _guestOf(String hostPath) {
-    final relative = p.relative(hostPath, from: _rootName);
+  String _guestOf(String hostPath, String rootReal) {
+    final relative = p.relative(hostPath, from: rootReal);
     // The UI and DSH speak POSIX paths, even when the host is Windows.
     return relative == '.'
         ? guestRoot
