@@ -31,7 +31,7 @@ static NSString *const ISHCodeBootFailed = @"ish_boot_failed";
 static NSString *const ISHCodeRootfsMissing = @"rootfs_missing";
 static NSString *const ISHCodeNotBooted = @"ish_not_booted";
 static NSString *const ISHCodeCommandStartFailed = @"command_start_failed";
-static NSString *const ISHCodeWorkspaceFsFailed = @"workspace_fs_failed";
+static NSString *const ISHCodeSandboxFsFailed = @"sandbox_fs_failed";
 static NSString *const ISHCodeImportFailed = @"import_failed";
 static NSString *const ISHCodeUnknownRun = @"unknown_run";
 static NSString *const ISHCodeBadArguments = @"bad_arguments";
@@ -59,7 +59,7 @@ static FlutterError *ISHFlutterError(NSError *error) {
             code = ISHCodeCommandStartFailed;
             break;
         case ISHErrorFilesystem:
-            code = ISHCodeWorkspaceFsFailed;
+            code = ISHCodeSandboxFsFailed;
             break;
         case ISHErrorUnknownRun:
             code = ISHCodeUnknownRun;
@@ -275,7 +275,7 @@ static ISHBridge *gBridge = nil;
         [[ISHRuntime shared]
             startRunWithId:runId
                    command:command
-                       cwd:cwd ?: @"/workspace"
+                       cwd:cwd ?: @"/root"
                environment:environment
                  timeoutMs:timeoutMs
                    onChunk:^(int chunkRunId, NSData *bytes, BOOL stderrStream) {
@@ -324,7 +324,7 @@ static ISHBridge *gBridge = nil;
                               }];
 }
 
-#pragma mark - Workspace filesystem
+#pragma mark - Sandbox filesystem
 
 - (void)handleFsList:(NSDictionary *)arguments result:(FlutterResult)result {
     NSString *path = ISHStringArgument(arguments, @"path");

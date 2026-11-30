@@ -4,7 +4,7 @@
 // ISHRuntime.m
 // Easy DSH
 //
-// In-process iSH aarch64 environment: boot, command execution, workspace
+// In-process iSH aarch64 environment: boot, command execution, sandbox
 // filesystem and the iOS safety machinery (fault containment, memory guard).
 //
 // iSH is GPLv3 with the iOS App Store exception; this file is part of the Easy
@@ -103,9 +103,13 @@ NSString *const ISHEntryIsDirectoryKey = @"isDirectory";
 NSString *const ISHEntrySizeKey = @"size";
 NSString *const ISHEntryModifiedKey = @"modified";
 
-static NSString *const ISHWorkspacePath = @"/workspace";
-static const char *const ISHWorkspacePathC = "/workspace";
-static const size_t ISHWorkspacePathLength = 10;
+static NSString *const ISHSandboxPath = @"/root";
+static const char *const ISHSandboxPathC = "/root";
+static const size_t ISHSandboxPathLength = 5;
+
+// 0.3.2 kept the file-manager root in /workspace. Boot moves anything left
+// there into /root once, so an updated app still shows those files.
+static const char *const ISHLegacyWorkspacePathC = "/workspace";
 
 // A macro, not a const: the run slots are file-scope arrays and C only
 // accepts integer constant expressions as their size.
@@ -434,6 +438,59 @@ static void ish_start_memory_governor(void) {
           (double)ceiling / (1024.0 * 1024.0), (double)physical / (1024.0 * 1024.0));
 }
 
+// Moves entries from the 0.3.2 /workspace directory into /root, one at a time.
+// Existing names win, unreadable entries are left alone, and a fresh image
+// (no /workspace) returns immediately. Called at boot before any guest command
+// or filesystem call can observe the old layout.
+static void ish_migrate_legacy_workspace(void) {
+    struct statbuf legacyStat;
+    if (generic_statat(AT_PWD, ISHLegacyWorkspacePathC, &legacyStat, true) < 0 ||
+        !S_ISDIR(legacyStat.mode)) {
+        return;
+    }
+    for (;;) {
+        struct fd *directory = generic_open(ISHLegacyWorkspacePathC,
+                                            O_RDONLY_ | O_DIRECTORY_, 0);
+        if (IS_ERR(directory)) {
+            return;
+        }
+        char name[ISHMaxPath + 1] = {0};
+        struct dir_entry entry;
+        while (true) {
+            int read = directory->ops->readdir(directory, &entry);
+            if (read <= 0) {
+                break;
+            }
+            if (strcmp(entry.name, ".") == 0 || strcmp(entry.name, "..") == 0) {
+                continue;
+            }
+            char target[ISHMaxPath + 1];
+            int written = snprintf(target, sizeof(target), "%s/%s",
+                                   ISHSandboxPathC, entry.name);
+            if (written < 0 || (size_t)written >= sizeof(target)) {
+                continue;
+            }
+            struct statbuf targetStat;
+            if (generic_statat(AT_PWD, target, &targetStat, true) >= 0) {
+                continue;
+            }
+            snprintf(name, sizeof(name), "%s", entry.name);
+            break;
+        }
+        fd_close(directory);
+        if (name[0] == '\0') {
+            return;
+        }
+        char source[ISHMaxPath + 1];
+        char target[ISHMaxPath + 1];
+        snprintf(source, sizeof(source), "%s/%s", ISHLegacyWorkspacePathC, name);
+        snprintf(target, sizeof(target), "%s/%s", ISHSandboxPathC, name);
+        if (generic_renameat(AT_PWD, source, AT_PWD, target) < 0) {
+            return;
+        }
+    }
+}
+
 #pragma mark - Kernel helpers (called with `current` = init)
 
 static struct task *ish_enter_kernel(void) {
@@ -446,10 +503,10 @@ static void ish_leave_kernel(struct task *previous) {
     current = previous;
 }
 
-// Canonicalises a guest path and requires it to stay inside /workspace.
-// path_normalize resolves every symlink, so a symlink inside the workspace
-// that points outside it is rejected by the prefix check below.
-static int ish_resolve_workspace_path(NSString *rawPath, BOOL allowRoot,
+// Canonicalises a guest path and requires it to stay inside /root, the one
+// sandbox. path_normalize resolves every symlink, so a symlink inside the
+// sandbox that points outside it is rejected by the prefix check below.
+static int ish_resolve_sandbox_path(NSString *rawPath, BOOL allowRoot,
                                       char out[ISHMaxPath + 1]) {
     if (rawPath == nil || rawPath.length == 0 || ![rawPath hasPrefix:@"/"]) {
         return _EINVAL;
@@ -462,11 +519,11 @@ static int ish_resolve_workspace_path(NSString *rawPath, BOOL allowRoot,
     if (error < 0) {
         return error;
     }
-    if (strcmp(out, ISHWorkspacePathC) == 0) {
+    if (strcmp(out, ISHSandboxPathC) == 0) {
         return allowRoot ? 0 : _EACCES;
     }
-    if (strncmp(out, ISHWorkspacePathC, ISHWorkspacePathLength) != 0 ||
-        out[ISHWorkspacePathLength] != '/') {
+    if (strncmp(out, ISHSandboxPathC, ISHSandboxPathLength) != 0 ||
+        out[ISHSandboxPathLength] != '/') {
         return _EACCES;
     }
     return 0;
@@ -821,7 +878,7 @@ static NSString *ish_posix_timezone(void) {
     generic_mkdirat(AT_PWD, "/tmp", 0755);
     generic_mkdirat(AT_PWD, "/run", 0755);
     generic_mkdirat(AT_PWD, "/root", 0700);
-    generic_mkdirat(AT_PWD, ISHWorkspacePathC, 0755);
+    ish_migrate_legacy_workspace();
 
     generic_mknodat(AT_PWD, "/dev/null", S_IFCHR | 0666, dev_make(MEM_MAJOR, DEV_NULL_MINOR));
     generic_mknodat(AT_PWD, "/dev/zero", S_IFCHR | 0666, dev_make(MEM_MAJOR, DEV_ZERO_MINOR));
@@ -1079,7 +1136,7 @@ static NSString *ish_posix_timezone(void) {
         stderrFd->real_fd = stderrRealFd;
         task->files->files[2] = stderrFd;
 
-        NSString *workingDirectory = (cwd.length > 0) ? cwd : ISHWorkspacePath;
+        NSString *workingDirectory = (cwd.length > 0) ? cwd : ISHSandboxPath;
         char resolvedCwd[ISHMaxPath + 1];
         int cwdError = path_normalize(AT_PWD, workingDirectory.UTF8String, resolvedCwd,
                                       N_SYMLINK_FOLLOW);
@@ -1088,11 +1145,11 @@ static NSString *ish_posix_timezone(void) {
                                     cwdError);
             break;
         }
-        if (strcmp(resolvedCwd, ISHWorkspacePathC) != 0 &&
-            (strncmp(resolvedCwd, ISHWorkspacePathC, ISHWorkspacePathLength) != 0 ||
-             resolvedCwd[ISHWorkspacePathLength] != '/')) {
+        if (strcmp(resolvedCwd, ISHSandboxPathC) != 0 &&
+            (strncmp(resolvedCwd, ISHSandboxPathC, ISHSandboxPathLength) != 0 ||
+             resolvedCwd[ISHSandboxPathLength] != '/')) {
             failure = ISHError(ISHErrorCommandStartFailed,
-                               @"working directory is outside /workspace");
+                               @"working directory is outside /root");
             break;
         }
         struct fd *pwd = generic_open(resolvedCwd, O_RDONLY_, 0);
@@ -1342,7 +1399,7 @@ static NSString *ish_posix_timezone(void) {
     }
 }
 
-#pragma mark Workspace filesystem
+#pragma mark Sandbox filesystem
 
 - (NSArray<NSDictionary *> *)listDirectory:(NSString *)path error:(NSError **)error {
     if (!gKernelBooted) {
@@ -1351,7 +1408,7 @@ static NSString *ish_posix_timezone(void) {
     }
     char resolved[ISHMaxPath + 1];
     struct task *previous = ish_enter_kernel();
-    int resolveError = ish_resolve_workspace_path(path, YES, resolved);
+    int resolveError = ish_resolve_sandbox_path(path, YES, resolved);
     if (resolveError < 0) {
         ish_leave_kernel(previous);
         ISHSetError(error, ISHErrorErrno(ISHErrorFilesystem, @"list rejected", resolveError));
@@ -1411,10 +1468,10 @@ static NSString *ish_posix_timezone(void) {
         if (entryName == nil) {
             continue;
         }
-        // Hide anything that escapes the workspace through a symlink.
+        // Hide anything that escapes the sandbox through a symlink.
         NSString *childPath = [NSString stringWithUTF8String:child];
         char canonical[ISHMaxPath + 1];
-        if (ish_resolve_workspace_path(childPath, YES, canonical) < 0) {
+        if (ish_resolve_sandbox_path(childPath, YES, canonical) < 0) {
             continue;
         }
         NSString *canonicalPath = [NSString stringWithUTF8String:canonical];
@@ -1451,7 +1508,7 @@ static NSString *ish_posix_timezone(void) {
     }
     char resolved[ISHMaxPath + 1];
     struct task *previous = ish_enter_kernel();
-    int resolveError = ish_resolve_workspace_path(path, NO, resolved);
+    int resolveError = ish_resolve_sandbox_path(path, NO, resolved);
     if (resolveError < 0) {
         ish_leave_kernel(previous);
         ISHSetError(error, ISHErrorErrno(ISHErrorFilesystem, @"read rejected", resolveError));
@@ -1520,7 +1577,7 @@ static NSString *ish_posix_timezone(void) {
     }
     char resolved[ISHMaxPath + 1];
     struct task *previous = ish_enter_kernel();
-    int resolveError = ish_resolve_workspace_path(path, NO, resolved);
+    int resolveError = ish_resolve_sandbox_path(path, NO, resolved);
     if (resolveError < 0) {
         ish_leave_kernel(previous);
         ISHSetError(error, ISHErrorErrno(ISHErrorFilesystem, @"write rejected", resolveError));
@@ -1548,7 +1605,7 @@ static NSString *ish_posix_timezone(void) {
     }
     char resolved[ISHMaxPath + 1];
     struct task *previous = ish_enter_kernel();
-    int resolveError = ish_resolve_workspace_path(path, NO, resolved);
+    int resolveError = ish_resolve_sandbox_path(path, NO, resolved);
     int mkdirError = 0;
     if (resolveError < 0) {
         mkdirError = resolveError;
@@ -1574,8 +1631,8 @@ static NSString *ish_posix_timezone(void) {
     char from[ISHMaxPath + 1];
     char to[ISHMaxPath + 1];
     struct task *previous = ish_enter_kernel();
-    int fromError = ish_resolve_workspace_path(fromPath, NO, from);
-    int toError = (fromError < 0) ? fromError : ish_resolve_workspace_path(toPath, NO, to);
+    int fromError = ish_resolve_sandbox_path(fromPath, NO, from);
+    int toError = (fromError < 0) ? fromError : ish_resolve_sandbox_path(toPath, NO, to);
     int renameError = 0;
     if (fromError < 0 || toError < 0) {
         renameError = (fromError < 0) ? fromError : toError;
@@ -1600,7 +1657,7 @@ static NSString *ish_posix_timezone(void) {
     }
     char resolved[ISHMaxPath + 1];
     struct task *previous = ish_enter_kernel();
-    int resolveError = ish_resolve_workspace_path(path, NO, resolved);
+    int resolveError = ish_resolve_sandbox_path(path, NO, resolved);
     int deleteError = (resolveError < 0) ? resolveError : ish_delete_tree_at(resolved, 0);
     ish_leave_kernel(previous);
     if (deleteError < 0) {
@@ -1631,7 +1688,7 @@ static NSString *ish_posix_timezone(void) {
     char resolvedDirectory[ISHMaxPath + 1];
     char resolvedTarget[ISHMaxPath + 1];
     struct task *previous = ish_enter_kernel();
-    int directoryError = ish_resolve_workspace_path(directory, YES, resolvedDirectory);
+    int directoryError = ish_resolve_sandbox_path(directory, YES, resolvedDirectory);
     int targetError = 0;
     if (directoryError < 0) {
         targetError = directoryError;
@@ -1641,7 +1698,7 @@ static NSString *ish_posix_timezone(void) {
         if (written < 0 || (size_t)written >= sizeof(resolvedTarget)) {
             targetError = _ENAMETOOLONG;
         } else {
-            targetError = ish_resolve_workspace_path([NSString stringWithUTF8String:resolvedTarget],
+            targetError = ish_resolve_sandbox_path([NSString stringWithUTF8String:resolvedTarget],
                                                      NO, resolvedTarget);
         }
     }

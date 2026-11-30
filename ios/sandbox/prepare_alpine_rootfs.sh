@@ -150,7 +150,7 @@ configure_tree() {
     # iSH creates some of these on boot, but having them in the image means a
     # freshly booted guest can write /tmp and /run before the app touches it.
     mkdir -p "$tree/dev/pts" "$tree/proc" "$tree/sys" "$tree/tmp" "$tree/run" \
-        "$tree/root" "$tree/home" "$tree/workspace" "$tree/lib"
+        "$tree/root" "$tree/home" "$tree/lib"
 
     cat >"$tree/etc/apk/repositories" <<EOF
 ${ALPINE_MIRROR}/v${ALPINE_SERIES}/main
@@ -193,7 +193,7 @@ export LANG=C.UTF-8
 export CHARSET=UTF-8
 export TERM=xterm-256color
 export NO_COLOR=1
-cd /workspace 2>/dev/null || true
+cd /root 2>/dev/null || true
 EOF
 
     # iSH's kernel injects --require=/lib/wasm-polyfill.js and
@@ -246,7 +246,7 @@ install_packages() {
     if ! "$HOST_BIN_DIR/ish" -f "$fakefs" /bin/sh -ec '
         set -eu
         apk add --no-cache --no-progress bash coreutils ca-certificates nodejs npm
-        mkdir -p /workspace /root/.dsh /dev/pts /proc /sys /tmp /run
+        mkdir -p /root/.dsh /dev/pts /proc /sys /tmp /run
         node --version
         npm --version
         bash --version | head -n 1

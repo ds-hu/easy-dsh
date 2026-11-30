@@ -72,30 +72,6 @@ final RegExp _versionPattern = RegExp(r'^v?\d+\.\d+\.\d+');
   );
 }
 
-/// Compares dotted version strings numerically, ignoring a leading `v` and any
-/// suffix. Returns a negative number when [left] is older than [right].
-///
-/// Only major/minor/patch are significant here: the check this backs is
-/// DSH's minimum Node.js, which no prerelease is allowed to satisfy.
-int compareVersions(String left, String right) {
-  List<int> parse(String value) {
-    final trimmed = value.trim().replaceFirst(RegExp(r'^v'), '');
-    return <int>[
-      for (final part in trimmed.split('.'))
-        int.tryParse(RegExp(r'^\d+').stringMatch(part) ?? '') ?? 0,
-    ];
-  }
-
-  final a = parse(left);
-  final b = parse(right);
-  for (var index = 0; index < 3; index++) {
-    final x = index < a.length ? a[index] : 0;
-    final y = index < b.length ? b[index] : 0;
-    if (x != y) return x - y;
-  }
-  return 0;
-}
-
 final RegExp _alpineVersionPattern = RegExp(
   r'^alpine-(\d+\.\d+\.\d+(?:-r\d+)?)',
 );

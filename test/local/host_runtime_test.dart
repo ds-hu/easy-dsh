@@ -7,6 +7,7 @@ import 'package:easy_dsh/src/local/directory_files.dart';
 import 'package:easy_dsh/src/local/host_layout.dart';
 import 'package:easy_dsh/src/local/host_runtime.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
+import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -147,7 +148,6 @@ void main() {
         ),
       );
       expect(layout.dshHome.path, p.join(layout.support.path, 'dsh-home'));
-      expect(layout.workspace.path, p.join(layout.support.path, 'workspace'));
       expect(layout.home.path, p.join(layout.support.path, 'home'));
       expect(layout.logs.path, p.join(layout.support.path, 'logs'));
       expect(layout.downloads.path, p.join(layout.support.path, 'downloads'));
@@ -256,7 +256,11 @@ void main() {
       expect(before.rootfsReady, isFalse);
       expect(before.distroLabel, 'Linux');
       expect(before.arch, 'x64');
-      expect(before.workspacePath, '/workspace');
+      expect(
+        before.sandboxPath,
+        SandboxPaths.home,
+        reason: 'the sandbox is shown with its guest path',
+      );
       expect(before.nodeVersion, 'v26.13.1');
       expect(before.nodeTarget, isNull);
 
@@ -550,19 +554,72 @@ void main() {
   });
 
   group('files', () {
-    test('creates the one workspace and caches the file system', () async {
+    test('creates the sandbox home and caches the file system', () async {
       final runtime = _runtime(_supportDirectory());
       final first = await runtime.files();
       expect(
-        await runtime.layout.workspace.exists(),
+        await runtime.layout.home.exists(),
         isTrue,
         reason: 'the file manager root is created lazily on first use',
       );
       expect(first, isA<DirectoryFileSystem>());
       final fileSystem = first as DirectoryFileSystem;
-      expect(fileSystem.guestRoot, '/workspace');
-      expect(fileSystem.root.path, runtime.layout.workspace.path);
+      expect(fileSystem.guestRoot, SandboxPaths.home);
+      expect(fileSystem.root.path, runtime.layout.home.path);
       expect(identical(await runtime.files(), first), isTrue);
+    });
+
+    test('moves 0.3.2 workspace files into the sandbox home', () async {
+      final runtime = _runtime(_supportDirectory());
+      final legacy = Directory(
+        p.join(runtime.layout.support.path, 'workspace'),
+      );
+      await legacy.create(recursive: true);
+      await File(p.join(legacy.path, 'notes.txt')).writeAsString('kept');
+
+      final fileSystem = await runtime.files();
+      expect(
+        await File(p.join(runtime.layout.home.path, 'notes.txt'))
+            .readAsString(),
+        'kept',
+      );
+      expect(
+        await File(p.join(legacy.path, 'notes.txt')).exists(),
+        isFalse,
+        reason: 'the file moved out of the legacy directory',
+      );
+      final entries = await fileSystem.list(SandboxPaths.home);
+      expect(entries.map((entry) => entry.name), contains('notes.txt'));
+
+      // Entry paths stay POSIX guest paths on every host.
+      final nested = Directory(p.join(runtime.layout.home.path, 'sub'))
+        ..createSync(recursive: true);
+      File(p.join(nested.path, 'nested.txt')).writeAsStringSync('x');
+      final nestedEntries = await fileSystem.list('${SandboxPaths.home}/sub');
+      expect(nestedEntries.single.path, '${SandboxPaths.home}/sub/nested.txt');
+    });
+
+    test('keeps an existing home file over a legacy one', () async {
+      final runtime = _runtime(_supportDirectory());
+      await runtime.layout.home.create(recursive: true);
+      await File(p.join(runtime.layout.home.path, 'notes.txt'))
+          .writeAsString('new');
+      final legacy = Directory(
+        p.join(runtime.layout.support.path, 'workspace'),
+      );
+      await legacy.create(recursive: true);
+      await File(p.join(legacy.path, 'notes.txt')).writeAsString('old');
+
+      await runtime.files();
+      expect(
+        await File(p.join(runtime.layout.home.path, 'notes.txt'))
+            .readAsString(),
+        'new',
+      );
+      expect(
+        await File(p.join(legacy.path, 'notes.txt')).readAsString(),
+        'old',
+      );
     });
   });
 
@@ -575,7 +632,6 @@ void main() {
         layout.nodeRoot,
         layout.npmGlobal,
         layout.dshHome,
-        layout.workspace,
         layout.home,
         layout.logs,
         layout.downloads,
@@ -583,7 +639,7 @@ void main() {
       for (final directory in directories) {
         await directory.create(recursive: true);
       }
-      await File(p.join(layout.workspace.path, 'notes.txt')).writeAsString('x');
+      await File(p.join(layout.home.path, 'notes.txt')).writeAsString('x');
 
       await runtime.remove();
       expect(await layout.support.exists(), isTrue);

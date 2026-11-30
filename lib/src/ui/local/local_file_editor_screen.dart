@@ -17,7 +17,7 @@ import '../widgets/top_bar.dart';
 import 'local_setup_screen.dart';
 import 'local_widgets.dart';
 
-/// One text file in `/workspace`, edited in place with a monospaced field.
+/// One text file in the sandbox, edited in place with a monospaced field.
 final class LocalFileEditorScreen extends StatefulWidget {
   /// Creates the editor.
   const LocalFileEditorScreen({
@@ -27,10 +27,10 @@ final class LocalFileEditorScreen extends StatefulWidget {
     required this.name,
   });
 
-  /// The local assistant whose workspace this file lives in.
+  /// The local assistant whose sandbox this file lives in.
   final DshAssistant assistant;
 
-  /// The absolute guest path, inside `/workspace`.
+  /// The absolute sandbox path, inside the sandbox home.
   final String path;
 
   /// The basename, used as the title.

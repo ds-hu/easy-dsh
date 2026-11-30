@@ -44,19 +44,14 @@ final class DirectAddressException implements Exception {
 /// `dsh-auth-…` cookie. It is stored beside the origin but never rendered in
 /// full; see [maskedToken].
 final class DirectAddress {
-  /// Creates an address. [origin] is expected to be a clean HTTP(S) URL and
-  /// [launchUri] the same origin with the token as its query, but callers
+  /// Creates an address. [origin] is expected to be a clean HTTP(S) URL;
   /// normally get one from [parseDirectAddress] instead.
-  const DirectAddress({required this.origin, this.launchUri, this.token});
+  const DirectAddress({required this.origin, this.token});
 
   /// The server origin: scheme `http` or `https`, a host, an optional
   /// explicit port and an optional path prefix such as `/ui/`. Never a
   /// query, fragment or userinfo.
   final Uri origin;
-
-  /// [origin] with the launch token added to the query, or null when no token
-  /// was found. This is what the WebView opens first.
-  final Uri? launchUri;
 
   /// The launch token from the printed URL. Secret: never log it or show it
   /// in full.
@@ -393,22 +388,7 @@ DirectAddress _build({
     path: path,
   );
   final token = _tokenFrom(query);
-  final launchUri = token == null ? null : _launchUri(origin, query, token);
-  return DirectAddress(origin: origin, launchUri: launchUri, token: token);
-}
-
-Uri _launchUri(Uri origin, Map<String, String> query, String token) {
-  final parameters = <String, String>{
-    for (final entry in query.entries)
-      if (entry.key != 'token') entry.key: entry.value,
-    'token': token,
-  };
-  // `dsh web` prints a URL with the root path, so a token on a bare origin is
-  // added to `/?token=…` rather than to the origin's empty path.
-  return origin.replace(
-    path: origin.path.isEmpty ? '/' : origin.path,
-    queryParameters: parameters,
-  );
+  return DirectAddress(origin: origin, token: token);
 }
 
 String _normalizePathPrefix(String rawPath) {

@@ -13,10 +13,9 @@ import 'package:path/path.dart' as p;
 /// node/VERSION/      portable Node, when the system one is unusable
 /// npm-global/        the `npm install -g` prefix: bin/dsh on Unix, dsh.cmd on Windows
 /// dsh-home/          DSH_HOME, the Harness's own data
-/// workspace/         the one workspace, `/workspace` in the guest contract
 /// downloads/         transient Node archives
 /// logs/dsh-web.log   server output, appended so it survives a restart
-/// home/              HOME for the child: npm's cache stays in app support
+/// home/              HOME for the child, the sandbox home `dsh web` runs in
 /// ```
 ///
 /// All of it lives under the app's private storage, so removing the app
@@ -58,10 +57,7 @@ final class HostLayout {
   /// `dsh-home/`, the child's `DSH_HOME`.
   Directory get dshHome => Directory(p.join(support.path, 'dsh-home'));
 
-  /// `workspace/`, the one workspace and the `dsh web` working directory.
-  Directory get workspace => Directory(p.join(support.path, 'workspace'));
-
-  /// `home/`, the child's `HOME`.
+  /// `home/`, the child's `HOME` and the `dsh web` working directory.
   Directory get home => Directory(p.join(support.path, 'home'));
 
   /// `node/VERSION/`.

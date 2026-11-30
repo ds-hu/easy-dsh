@@ -43,7 +43,7 @@ void main() {
 
   ProotLaunch build({
     bool bash = true,
-    String guestCwd = '/workspace',
+    String guestCwd = '/root',
     String command = 'echo hello',
     Map<String, String> environment = const <String, String>{},
   }) {
@@ -65,7 +65,7 @@ void main() {
         nativeLibraryDir: paths.nativeDir,
         rootfsDir: paths.rootfs,
         tmpDir: paths.tmp,
-        guestCwd: '/workspace',
+        guestCwd: '/root',
         command: 'echo hello',
       );
       expect(
@@ -78,7 +78,7 @@ void main() {
         '--kill-on-exit',
       ]);
       expect(launch.argv, containsAllInOrder(<String>['-r', paths.rootfs]));
-      expect(launch.argv, containsAllInOrder(<String>['-w', '/workspace']));
+      expect(launch.argv, containsAllInOrder(<String>['-w', '/root']));
       expect(
         launch.argv,
         containsAllInOrder(<String>['-b', '/dev', '-b', '/proc', '-b', '/sys']),
@@ -97,7 +97,7 @@ void main() {
         '-lc',
         'cd -- "\$1" && eval "\$2"',
         'easy-dsh',
-        '/workspace',
+        '/root',
         'apt-get update && apt-get install -y x',
       ]);
     });
@@ -128,8 +128,8 @@ void main() {
     );
 
     test('normalises a trailing slash in the guest cwd', () {
-      final launch = build(guestCwd: '/workspace/');
-      expect(launch.argv[launch.argv.indexOf('-w') + 1], '/workspace');
+      final launch = build(guestCwd: '/root/');
+      expect(launch.argv[launch.argv.indexOf('-w') + 1], '/root');
     });
   });
 
@@ -140,7 +140,7 @@ void main() {
         nativeLibraryDir: paths.nativeDir,
         rootfsDir: paths.rootfs,
         tmpDir: paths.tmp,
-        guestCwd: '/workspace',
+        guestCwd: '/root',
         command: 'true',
       );
       expect(launch.processEnvironment, <String, String>{
@@ -160,7 +160,7 @@ void main() {
           nativeLibraryDir: 'native',
           rootfsDir: '/rootfs',
           tmpDir: '/tmp',
-          guestCwd: '/workspace',
+          guestCwd: '/root',
           command: 'true',
         ),
         throwsArgumentError,
@@ -170,7 +170,7 @@ void main() {
           nativeLibraryDir: '/native',
           rootfsDir: 'rootfs',
           tmpDir: '/tmp',
-          guestCwd: '/workspace',
+          guestCwd: '/root',
           command: 'true',
         ),
         throwsArgumentError,
@@ -180,7 +180,7 @@ void main() {
           nativeLibraryDir: '/native',
           rootfsDir: '/rootfs',
           tmpDir: 'tmp',
-          guestCwd: '/workspace',
+          guestCwd: '/root',
           command: 'true',
         ),
         throwsArgumentError,
@@ -189,11 +189,11 @@ void main() {
 
     test('refuses a guest cwd that is not an absolute, plain path', () {
       for (final guestCwd in <String>[
-        'workspace',
+        'root',
         '',
-        '/workspace/../etc',
-        '/workspace\\bin',
-        '/workspace\u0000',
+        '/root/../etc',
+        '/root\\bin',
+        '/root\u0000',
       ]) {
         expect(
           () => ProotCommand.validateGuestCwd(guestCwd),
@@ -201,8 +201,8 @@ void main() {
           reason: guestCwd,
         );
       }
-      expect(ProotCommand.validateGuestCwd('/workspace'), '/workspace');
-      expect(ProotCommand.validateGuestCwd('/workspace/sub'), '/workspace/sub');
+      expect(ProotCommand.validateGuestCwd('/root'), '/root');
+      expect(ProotCommand.validateGuestCwd('/root/sub'), '/root/sub');
     });
 
     test('refuses an empty or NUL-carrying command', () {

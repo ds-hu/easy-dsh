@@ -89,15 +89,20 @@ what each build supports for those three, and the native details behind them.
   in 0.2.x succeeds after updating the app.
 - A first install needs network and ~600 MB free and takes a few minutes. It
   all lives under the app-private `<app support>/local-dsh/` directory
-  (`rootfs/`, `rootfs/workspace/`, `tmp/`, `downloads/`, `staging/`) and is
-  deleted when the app is uninstalled. There is no `logs/` directory: the
-  controller keeps the visible log in memory.
-- The guest has one workspace, `/workspace` (the host side is
-  `rootfs/workspace/`); DSH stores its own state in `/root/.dsh` inside the
-  guest. `dsh web` binds `127.0.0.1` with a launch token and is only ever
-  opened in the in-app WebView.
-- Updating DSH reinstalls the npm package and leaves workspace/data alone.
-  Removing the deployment deletes the rootfs, workspace files and downloads but
+  (`rootfs/`, `tmp/`, `downloads/`, `staging/`) and is deleted when the app is
+  uninstalled. There is no `logs/` directory: the controller keeps the visible
+  log in memory.
+- PRoot starts the guest as root (`--root-id`), so the one sandbox is the
+  guest's home directory `/root` (the host side is `rootfs/root/`); DSH keeps
+  its own state in `/root/.dsh`. `dsh web` runs with that as its working
+  directory and `HOME`, binds `127.0.0.1` with a launch token, and is only ever
+  opened in the in-app WebView. There is no `/workspace` directory.
+- The app opens the URL the server printed; it does not wait on a health
+  endpoint first. The server prefers loopback port 3080 and falls back to a
+  free port only when 3080 is taken, so the WebView origin (and DSH's cookies
+  and local storage) survive app restarts.
+- Updating DSH reinstalls the npm package and leaves sandbox data alone.
+  Removing the deployment deletes the rootfs, sandbox files and downloads but
   keeps the assistant record and its settings. Choosing another Ubuntu series
   re-provisions the rootfs; the previous one is swapped out atomically.
 - PRoot is user-space syscall tracing, not a VM: expect slower shell work than
@@ -144,10 +149,10 @@ what each build supports for those three, and the native details behind them.
   one a few minutes.
 - First run installs `@deepseek-ai/dsh@latest` inside the guest from npm
   (minutes under the emulator); later runs start the provisioned
-  `dsh web --port N --no-open` on loopback and health-check it before the UI
-  opens.
-- One environment, workspace `/workspace`, `DSH_HOME=/root/.dsh`. The guest
-  kernel boots in-process and cannot be "unbooted", so removing a booted
+  `dsh web --port N --no-open` on loopback and open the URL it prints.
+- One environment, sandbox `/root` (the guest runs as root),
+  `DSH_HOME=/root/.dsh`. The guest kernel boots in-process and cannot be
+  "unbooted", so removing a booted
   environment writes a relaunch marker and finishes on the next app launch;
   the UI asks the user to restart.
 - iOS suspends a backgrounded app, so a local `dsh web` pauses while the app is
@@ -172,8 +177,8 @@ what each build supports for those three, and the native details behind them.
   system-wide changes.
 - `@deepseek-ai/dsh@latest` is installed with `npm install -g --prefix
   <app support>/local-dsh/npm-global`; the server runs `dsh web --port N
-  --no-open --host 127.0.0.1` with the workspace, `HOME` and `DSH_HOME` under
-  the app support directory, and its output is appended to
+  --no-open --host 127.0.0.1` with `HOME` (the `local-dsh/home/` sandbox) and
+  `DSH_HOME` under the app support directory, and its output is appended to
   `local-dsh/logs/dsh-web.log`.
 - The Release build keeps the App Sandbox enabled, so spawning the downloaded
   Node and npm from the app's own container is the one path a store-signed
@@ -221,8 +226,9 @@ what each build supports for those three, and the native details behind them.
 - Ports: a plugin assistant's harness door listens on the server's virtual port
   13080 (the far side of the panel's forward), and the app binds loopback port
   18080 by default. A direct assistant uses the port in its stored origin. A
-  local assistant asks for a port (0 = automatic, reserved on loopback before
-  `dsh web` starts), so the browser's address is always truthful.
+  local assistant with port 0 uses 3080 when it is free and otherwise a free
+  loopback port, decided before `dsh web` starts, so the browser's address is
+  always truthful; an explicit port is used as-is.
 - One live session at a time. Switching assistants disconnects the previous
   one.
 - The book of assistants lives in the app support directory

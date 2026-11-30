@@ -15,7 +15,8 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 - **Direct connection.** Paste the URL `dsh web` printed (launch token included), no plugin needed. The form probes the port, confirms it is a DSH, and measures one round trip before saving.
 - **Local deployment.** Install a DSH that belongs to this device. No admin rights, no second machine.
 - **Appearance follows the system.** Light or dark by default follows the system, and each can be pinned in **Settings**.
-- **Local management.** Start and stop it, update DSH, browse and edit the sandbox workspace, manage environment variables, read the server log, remove the environment.
+- **Local management.** Start and stop it, update DSH, browse and edit sandbox files, manage environment variables, read the server log, remove the environment.
+- **Fast local startup.** Opening a local assistant prewarms the server in the background; the start path opens the interface as soon as `dsh web` prints its URL. It prefers port 3080 and falls back to a free port when that is taken, so the login and page survive a restart.
 - **In-app updates.** A launch check opens a dialog when a newer release exists: update now, open the release page, skip that version, or ask later. The gear in the top-right corner opens **Settings**, whose **App updates** group checks GitHub Releases at any time: on Android the APK for this device's ABI is downloaded and handed to the system installer; other platforms get the release page.
 - **Back where you left off.** Close the Harness screen and open it again and it is still the page you left: the page stays alive for the app run instead of reloading. An app restart, or a local server that binds a new port, loads the UI again.
 - **Open at launch.** Every assistant has an *Open this DSH when the app starts* switch, and only one can be the automatic one.
@@ -28,9 +29,9 @@ Easy DSH is an **unofficial** client, not affiliated with or endorsed by DeepSee
 
 **Direct connection:** start `dsh web` on the Harness machine; choose **Remote connection** → **Direct connection** and paste the full printed URL; once the probe answers, **Add and connect**. To reach it from another device, start it with `--host` and `--trusted-host`; prefer TLS for anything public.
 
-**Local deployment:** choose **Local deployment** (on Android, pick an Ubuntu release), then **Deploy**. The runtime, Linux image, Node.js and DSH are prepared in order, and the Harness opens when they are ready.
+**Local deployment:** choose **Local deployment** (on Android, pick an Ubuntu release), then **Deploy**. The runtime, Linux image, Node.js and DSH are prepared in order, and the Harness opens when they are ready. The deployment runs as root and its sandbox is the root home directory `/root`; there is no separate `/workspace`, and **Sandbox files** browses that directory.
 
-**Updating Easy DSH:** follow the launch dialog when it offers a newer release, or open the gear in the top-right corner → **Settings** → **App updates** and check by hand. Android picks the APK this device can run; upgrading a 0.2.x build to 0.3.0 needs one uninstall first (the old release signatures were not kept). That uninstall deletes the app's data, including a local environment and its workspace, so back the workspace up first and then install 0.3.0 from the release page; every later release installs in place.
+**Updating Easy DSH:** follow the launch dialog when it offers a newer release, or open the gear in the top-right corner → **Settings** → **App updates** and check by hand. Android picks the APK this device can run; upgrading a 0.2.x build to 0.3.0 needs one uninstall first (the old release signatures were not kept). That uninstall deletes the app's data, including a local environment and its sandbox files, so back those up first and then install 0.3.0 from the release page; every later release installs in place.
 
 ![Plugin connection: the device key](docs/screenshots/add-server.png)
 

@@ -25,7 +25,6 @@ final class IshRunEvent {
     required this.kind,
     this.bytes,
     this.exitCode,
-    this.timedOut = false,
   });
 
   /// The run this event belongs to.
@@ -42,9 +41,6 @@ final class IshRunEvent {
   /// The guest exit status for [IshRunEventKind.exit], or -1 when the guest
   /// process could not be reaped.
   final int? exitCode;
-
-  /// Whether the exit was caused by the run's timeout rather than the command.
-  final bool timedOut;
 }
 
 /// A failure reported by the native iSH bridge.
@@ -109,20 +105,6 @@ final class IshNative {
     await _events.close();
   }
 
-  /// Whether the native bridge is linked into this build at all.
-  Future<bool> isAvailable() async {
-    try {
-      await probe();
-      return true;
-    } on MissingPluginException {
-      return false;
-    } on IshBridgeException {
-      return false;
-    } on PlatformException {
-      return false;
-    }
-  }
-
   /// Reads the kernel and device snapshot (`booted`, `arch`, `diskBytes`, …).
   Future<Map<String, Object?>> probe() async {
     final result = await _invoke<Map<Object?, Object?>>('probe');
@@ -151,7 +133,7 @@ final class IshNative {
   /// exists. Output and the exit arrive on [events].
   ///
   /// [timeout] of [Duration.zero] means no timeout; the native side enforces
-  /// it and reports `timedOut` on the exit event.
+  /// it and reports an exit event either way.
   Future<void> run({
     required int runId,
     required String command,
@@ -265,12 +247,7 @@ final class IshNative {
           ? rawCode.toInt()
           : -1;
       _emit(
-        IshRunEvent(
-          runId: runId,
-          kind: IshRunEventKind.exit,
-          exitCode: code,
-          timedOut: arguments['timedOut'] == true,
-        ),
+        IshRunEvent(runId: runId, kind: IshRunEventKind.exit, exitCode: code),
       );
       return null;
     }

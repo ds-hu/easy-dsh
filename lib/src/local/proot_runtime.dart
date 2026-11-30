@@ -17,7 +17,12 @@ import 'guest_libraries.dart';
 // with the desktop runtime: the token in that URL is a process credential and
 // must not reach a log line on any platform.
 import 'host_process.dart'
-    show DshWebAnnouncement, parseDshWebAnnouncement, redactDshWebLaunchToken;
+    show
+        DshWebAnnouncement,
+        clippedLogLine,
+        parseDshWebAnnouncement,
+        redactDshWebLaunchToken,
+        summarizeHostFailure;
 import 'mirrors.dart';
 import 'network.dart';
 import 'proot_command.dart';
@@ -78,11 +83,10 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
 
   Process? _serverProcess;
   int? _serverExitCode;
-  int? _serverPort;
+  bool _legacyWorkspaceMoved = false;
 
   Directory get _rootfs => Directory(p.join(_support.path, 'rootfs'));
-  Directory get _workspaceGuestDir =>
-      Directory(p.join(_rootfs.path, 'workspace'));
+  Directory get _sandboxGuestDir => Directory(p.join(_rootfs.path, 'root'));
   Directory get _tmpDir => Directory(p.join(_support.path, 'tmp'));
   Directory get _downloadsDir => Directory(p.join(_support.path, 'downloads'));
   Directory get _stagingDir => Directory(p.join(_support.path, 'staging'));
@@ -149,7 +153,6 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
           id: target.id,
           label: target.label,
           detail: target.detail,
-          downloadBytes: target.release.bytes,
         ),
     ];
     _cachedOptions = List<LocalDistroOption>.unmodifiable(options);
@@ -207,7 +210,9 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       distroLabel: _stringField(marker, 'label'),
       arch: arch.label,
       diskBytes: await _diskFreeBytes(),
-      workspacePath: '/workspace',
+      sandboxPath: SandboxPaths.home,
+      // Recorded at install/update time, so showing it costs no guest boot.
+      nodeVersion: _stringField(marker, 'node'),
     );
   }
 
@@ -304,6 +309,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
 
       step = LocalStep.node;
       final installedNode = await _installedNodeVersion(native);
+      String? nodeVersion = installedNode;
       if (installedNode != null && nodeVersionIsUsable(installedNode)) {
         _emitStep(
           onEvent,
@@ -318,12 +324,12 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
           LocalStepState.running,
           detail: 'Node.js LTS (>= $_minimumNodeVersion)',
         );
-        final version = await _provisionNode(arch, native, onEvent);
+        nodeVersion = await _provisionNode(arch, native, onEvent);
         _emitStep(
           onEvent,
           LocalStep.node,
           LocalStepState.done,
-          detail: 'Node.js $version',
+          detail: 'Node.js $nodeVersion',
         );
       }
 
@@ -331,6 +337,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       final existingDsh = freshRootfs
           ? null
           : await _installedDshVersion(native);
+      String? dshVersion = existingDsh;
       if (existingDsh != null) {
         _emitStep(
           onEvent,
@@ -345,12 +352,12 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
           LocalStepState.running,
           detail: '@deepseek-ai/dsh@latest',
         );
-        final version = await _provisionDsh(native, onEvent);
+        dshVersion = await _provisionDsh(native, onEvent);
         _emitStep(
           onEvent,
           LocalStep.dsh,
           LocalStepState.done,
-          detail: '@deepseek-ai/dsh $version',
+          detail: '@deepseek-ai/dsh $dshVersion',
         );
       }
 
@@ -363,6 +370,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
           'dsh --version did not answer after install',
         );
       }
+      dshVersion = version;
+      // Cache what the check just learned (plus npm's bundled version, read
+      // from the host file) so opening the app later costs no PRoot boot.
+      await _writeMarkerVersions(
+        node: nodeVersion,
+        npm: await _installedNpmVersion(),
+        dsh: dshVersion,
+      );
       _emitStep(
         onEvent,
         LocalStep.check,
@@ -416,6 +431,12 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         onEvent: onEvent,
       );
       final version = await _provisionDsh(native, onEvent);
+      final marker = await _readMarker();
+      await _writeMarkerVersions(
+        node: _stringField(marker, 'node'),
+        npm: _stringField(marker, 'npm'),
+        dsh: version,
+      );
       _emitStep(
         onEvent,
         LocalStep.dsh,
@@ -451,23 +472,25 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     // A second start must not leave a second dsh web holding the port.
     await stop();
     final native = await _requireNative();
+    await _migrateLegacyWorkspace();
     if (!await _rootfsReady()) {
       throw const LocalRuntimeException(
         'rootfs_missing',
         'install the local deployment first',
       );
     }
-    await _workspaceGuestDir.create(recursive: true);
+    await _sandboxGuestDir.create(recursive: true);
     await _tmpDir.create(recursive: true);
     ProotCommand.stageTalloc(native.nativeLibraryDir!, _tmpDir.path);
     final guestEnvironment = <String, String>{
       // Keep DSH's data inside the guest root, not on the host.
-      'DSH_HOME': '/root/.dsh',
+      'DSH_HOME': SandboxPaths.dshHome,
       ...environment,
     };
-    // Port 0 means "pick one": reserve a free loopback port ourselves and pass
-    // the concrete number, which every `dsh web` version understands.
-    final startPort = port > 0 ? port : await _reserveLoopbackPort();
+    // A stable port is the default, so the WebView keeps the same origin (and
+    // with it the Harness's cookies and local storage) across app restarts. A
+    // port that is already taken falls back to a free one.
+    final startPort = await localStartPort(port);
     // Bind loopback only: the WebView is the only client, and the guest shares
     // the device's network namespace, so an all-interfaces bind would expose
     // the Harness on the LAN.
@@ -477,7 +500,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       nativeLibraryDir: native.nativeLibraryDir!,
       rootfsDir: _rootfs.path,
       tmpDir: _tmpDir.path,
-      guestCwd: '/workspace',
+      guestCwd: SandboxPaths.home,
       command: command,
       environment: guestEnvironment,
     );
@@ -494,53 +517,47 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     }
     _serverProcess = process;
     _serverExitCode = null;
-    _serverPort = startPort;
 
-    DshWebAnnouncement? announcement;
+    final announcement = Completer<DshWebAnnouncement>();
     void handleLine(String line) {
       // Redact before the line reaches the controller's in-memory log: the
       // printed URL carries the launch token, a process credential.
       onLog(redactDshWebLaunchToken(line));
-      if (announcement != null) return;
+      if (announcement.isCompleted) return;
       final parsed = parseDshWebAnnouncement(line);
-      if (parsed == null) return;
-      announcement = parsed;
-      _serverPort = parsed.port;
+      if (parsed != null) announcement.complete(parsed);
     }
 
     _pipeLines(process, handleLine);
     unawaited(_watchServerExit(process, onLog));
 
+    // The printed URL is the readiness signal: `dsh web` prints it once it is
+    // listening, so there is no extra HTTP round trip to wait for. Wait for
+    // that line (or a failure) instead of polling a health endpoint.
     final stopwatch = Stopwatch()..start();
-    String? problem = 'dsh web did not print a port';
-    var healthy = false;
-    while (stopwatch.elapsed < const Duration(seconds: 90)) {
+    while (!announcement.isCompleted) {
       final exitCode = _serverExitCode;
       if (exitCode != null) {
-        problem = 'dsh web exited with code $exitCode before answering';
-        break;
+        await stop();
+        throw LocalRuntimeException(
+          'dsh_start_timeout',
+          'dsh web exited with code $exitCode before printing its URL',
+        );
       }
-      final candidate = _serverPort;
-      if (candidate != null) {
-        final health = await _probeHealth(candidate);
-        if (health.healthy) {
-          healthy = true;
-          break;
-        }
-        problem = health.problem;
+      if (stopwatch.elapsed > const Duration(seconds: 90)) {
+        await stop();
+        throw const LocalRuntimeException(
+          'dsh_start_timeout',
+          'dsh web did not print its URL',
+        );
       }
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    if (!healthy) {
-      await stop();
-      throw LocalRuntimeException('dsh_start_timeout', problem);
-    }
-    final announced = announcement;
-    final boundPort = announced?.port ?? startPort;
+    final announced = await announcement.future;
     return LocalServer(
-      port: boundPort,
-      uri: announced?.uri ?? Uri.parse('http://127.0.0.1:$boundPort'),
-      launchToken: announced?.token,
+      port: announced.port,
+      uri: announced.uri,
+      launchToken: announced.token,
     );
   }
 
@@ -549,7 +566,6 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     final process = _serverProcess;
     _serverProcess = null;
     _serverExitCode = null;
-    _serverPort = null;
     if (process == null) return;
     try {
       // The default signal is SIGTERM: let PRoot stop its traced tree.
@@ -582,18 +598,119 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     if (native == null || !native.isComplete || !await _rootfsReady()) {
       return LocalVersions(arch: arch?.label);
     }
+    // The ready marker records versions at install time, so the common path is
+    // a host file read: no PRoot boot watches the user wait for the UI.
     final marker = await _readMarker();
-    return LocalVersions(
-      node: await _installedNodeVersion(native),
-      npm: await _guestValue(
-        native,
-        '/opt/node/bin/npm --version',
-        failureCode: 'npm_failed',
-      ),
-      dsh: await _installedDshVersion(native),
-      rootfs: _stringField(marker, 'label'),
+    final node = _stringField(marker, 'node');
+    final npm = _stringField(marker, 'npm');
+    final dsh = _stringField(marker, 'dsh');
+    final rootfs = _stringField(marker, 'label');
+    if (node != null && npm != null && dsh != null) {
+      return LocalVersions(
+        node: node,
+        npm: npm,
+        dsh: dsh,
+        rootfs: rootfs,
+        arch: arch?.label,
+      );
+    }
+    // A deployment installed by an older version has no versions in its
+    // marker; read all three in one guest launch and remember them.
+    final probed = await _probeVersions(native);
+    final merged = LocalVersions(
+      node: node ?? probed.node,
+      npm: npm ?? probed.npm,
+      dsh: dsh ?? probed.dsh,
+      rootfs: rootfs,
       arch: arch?.label,
     );
+    await _writeMarkerVersions(
+      node: merged.node,
+      npm: merged.npm,
+      dsh: merged.dsh,
+    );
+    return merged;
+  }
+
+  /// Reads all three installed versions with one guest launch. Every command
+  /// substitution is quoted, so a missing binary prints an empty value instead
+  /// of failing the whole probe.
+  Future<LocalVersions> _probeVersions(AndroidNativeInfo native) async {
+    try {
+      final result = await _runGuest(
+        native,
+        command:
+            "printf 'node=%s\\nnpm=%s\\ndsh=%s\\n' "
+            '"\$(/opt/node/bin/node --version 2>/dev/null)" '
+            '"\$(/opt/node/bin/npm --version 2>/dev/null)" '
+            '"\$(/opt/dsh/bin/dsh --version 2>/dev/null)"',
+        failureCode: 'node_download_failed',
+        timeout: const Duration(seconds: 90),
+      );
+      final values = <String, String>{};
+      for (final line in result.stdout) {
+        final separator = line.indexOf('=');
+        if (separator <= 0) continue;
+        final value = line.substring(separator + 1).trim();
+        if (value.isNotEmpty) {
+          values[line.substring(0, separator).trim()] = value;
+        }
+      }
+      return LocalVersions(
+        node: values['node'],
+        npm: values['npm'],
+        dsh: values['dsh'],
+      );
+    } on LocalRuntimeException {
+      return const LocalVersions();
+    }
+  }
+
+  /// Caches version facts in the ready marker; [versions] then answers from
+  /// disk. Partial answers are not written, so a half-provisioned rootfs keeps
+  /// retrying instead of caching nulls.
+  Future<void> _writeMarkerVersions({
+    String? node,
+    String? npm,
+    String? dsh,
+  }) async {
+    if (node == null || npm == null || dsh == null) return;
+    final marker = await _readMarker();
+    if (marker == null) return;
+    marker['node'] = node;
+    marker['npm'] = npm;
+    marker['dsh'] = dsh;
+    try {
+      await _readyMarker.writeAsString(jsonEncode(marker), flush: true);
+    } on FileSystemException {
+      // The cache is optional; versions() falls back to one guest probe.
+    }
+  }
+
+  /// Moves files from the 0.3.2 `workspace/` directory inside the rootfs into
+  /// the guest home `/root` (host side `rootfs/root/`).
+  ///
+  /// The move happens on the host, before the guest starts, so `dsh web` sees
+  /// the same files in its new working directory. Existing names win and
+  /// failures leave the legacy files untouched.
+  Future<void> _migrateLegacyWorkspace() async {
+    if (_legacyWorkspaceMoved) return;
+    _legacyWorkspaceMoved = true;
+    final legacy = Directory(p.join(_rootfs.path, 'workspace'));
+    if (!await legacy.exists()) return;
+    await _sandboxGuestDir.create(recursive: true);
+    await for (final entity in legacy.list()) {
+      final target = p.join(_sandboxGuestDir.path, p.basename(entity.path));
+      if (await FileSystemEntity.type(target) !=
+          FileSystemEntityType.notFound) {
+        continue;
+      }
+      try {
+        await entity.rename(target);
+      } on FileSystemException {
+        // Leave it where it is; the app never deletes legacy files.
+      }
+    }
   }
 
   @override
@@ -604,10 +721,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         'install the local deployment first',
       );
     }
-    await _workspaceGuestDir.create(recursive: true);
-    // DirectoryFileSystem already defaults guestRoot to '/workspace'; it also
-    // refuses '..' and symlink escapes, so the workspace maps one-to-one.
-    return DirectoryFileSystem(root: _workspaceGuestDir);
+    await _migrateLegacyWorkspace();
+    await _sandboxGuestDir.create(recursive: true);
+    // The guest runs as root, so home is the sandbox root the UI shows; the
+    // file system refuses '..' and symlink escapes.
+    return DirectoryFileSystem(
+      root: _sandboxGuestDir,
+      guestRoot: SandboxPaths.home,
+    );
   }
 
   @override
@@ -959,7 +1080,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       step: LocalStep.rootfs,
       onEvent: onEvent,
     );
-    for (final name in <String>['workspace', 'dev', 'proc', 'sys']) {
+    for (final name in <String>['dev', 'proc', 'sys']) {
       await Directory(p.join(staging.path, name)).create(recursive: true);
     }
     // The ready marker is written only after the extraction, resolv.conf and
@@ -1181,7 +1302,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       onLine: (line) => _emitLog(onEvent, LocalStep.base, line),
     );
     if (result.exitCode != 0) {
-      throw LocalRuntimeException('apt_failed', result.tail);
+      throw LocalRuntimeException(
+        'apt_failed',
+        summarizeHostFailure(
+          exitCode: result.exitCode,
+          stderr: result.stderr,
+          stdout: result.stdout,
+        ),
+      );
     }
     await _baseMarker.writeAsString(
       '$packages\n${utcNow().toIso8601String()}\n',
@@ -1349,8 +1477,13 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     );
     final version = probe.exitCode == 0 ? probe.firstStdoutLine : null;
     if (version == null || !nodeVersionIsUsable(version)) {
+      final problem = summarizeHostFailure(
+        exitCode: probe.exitCode,
+        stderr: probe.stderr,
+        stdout: probe.stdout,
+      );
       final reason = probe.exitCode != 0
-          ? 'exit ${probe.exitCode}${probe.tail.isEmpty ? '' : ': ${probe.tail}'}'
+          ? 'exit ${probe.exitCode}: $problem'
           : 'unexpected output ${probe.firstStdoutLine ?? 'nothing'}';
       throw LocalRuntimeException(
         'node_download_failed',
@@ -1389,7 +1522,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       failed = result;
     }
     if (failed != null) {
-      throw LocalRuntimeException('npm_failed', failed.tail);
+      throw LocalRuntimeException(
+        'npm_failed',
+        summarizeHostFailure(
+          exitCode: failed.exitCode,
+          stderr: failed.stderr,
+          stdout: failed.stdout,
+        ),
+      );
     }
     // Check the entry itself, not what it points at: npm may create an
     // absolute symlink such as /opt/dsh/lib/..., which only resolves inside
@@ -1426,6 +1566,33 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       '/opt/node/bin/node --version',
       failureCode: 'node_download_failed',
     );
+  }
+
+  /// npm's version from the package Node ships in the rootfs; a host file read
+  /// instead of another guest launch.
+  Future<String?> _installedNpmVersion() async {
+    final manifest = File(
+      p.join(
+        _rootfs.path,
+        'opt',
+        'node',
+        'lib',
+        'node_modules',
+        'npm',
+        'package.json',
+      ),
+    );
+    try {
+      if (!await manifest.exists()) return null;
+      final decoded = jsonDecode(await manifest.readAsString());
+      return decoded is Map<String, dynamic>
+          ? _stringField(decoded, 'version')
+          : null;
+    } on FormatException {
+      return null;
+    } on FileSystemException {
+      return null;
+    }
   }
 
   Future<String?> _installedDshVersion(AndroidNativeInfo native) async {
@@ -1475,7 +1642,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     required String failureCode,
     Duration timeout = const Duration(minutes: 15),
     Map<String, String> environment = const <String, String>{},
-    String guestCwd = '/root',
+    String guestCwd = SandboxPaths.home,
     void Function(String line)? onLine,
   }) async {
     await _support.create(recursive: true);
@@ -1573,22 +1740,6 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     onLog('[dsh web exited with code $exitCode]');
   }
 
-  /// Binds and immediately releases an ephemeral loopback port, so `dsh web`
-  /// gets a concrete `--port` value.
-  Future<int> _reserveLoopbackPort() async {
-    try {
-      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final port = socket.port;
-      await socket.close();
-      return port;
-    } on SocketException catch (error) {
-      throw LocalRuntimeException(
-        'dsh_start_timeout',
-        'could not reserve a loopback port: ${error.message}',
-      );
-    }
-  }
-
   void _pipeLines(Process process, void Function(String line) onLine) {
     void drain(Stream<List<int>> stream) {
       stream
@@ -1599,46 +1750,6 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
 
     drain(process.stdout);
     drain(process.stderr);
-  }
-
-  Future<_Health> _probeHealth(int port) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
-    try {
-      final request = await client
-          .getUrl(Uri.parse('http://127.0.0.1:$port/'))
-          .timeout(const Duration(seconds: 5));
-      request.headers.set(HttpHeaders.acceptHeader, 'text/html');
-      final response = await request.close().timeout(
-        const Duration(seconds: 8),
-      );
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 8));
-      // Without a cookie the Harness answers 401 and names the reason; that is
-      // the healthy answer. A 200 means an already authenticated client.
-      if (response.statusCode == HttpStatus.unauthorized &&
-          body.contains('dsh web authentication required')) {
-        return const _Health(healthy: true);
-      }
-      if (response.statusCode == HttpStatus.ok) {
-        return const _Health(healthy: true);
-      }
-      return _Health(
-        healthy: false,
-        problem: 'HTTP ${response.statusCode} on port $port',
-      );
-    } on SocketException catch (error) {
-      return _Health(healthy: false, problem: error.message);
-    } on TimeoutException {
-      return _Health(healthy: false, problem: 'no answer on port $port');
-    } on HttpException catch (error) {
-      return _Health(healthy: false, problem: error.message);
-    } catch (error) {
-      return _Health(healthy: false, problem: '$error');
-    } finally {
-      client.close(force: true);
-    }
   }
 
   // ------------------------------------------------------------------ helpers
@@ -1752,14 +1863,9 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     LocalStep step,
     String line,
   ) {
-    final trimmed = line.trimRight();
-    if (trimmed.trim().isEmpty) return;
-    onEvent(
-      LocalDeployEvent.log(
-        step,
-        trimmed.length > 500 ? '${trimmed.substring(0, 500)}…' : trimmed,
-      ),
-    );
+    final clipped = clippedLogLine(line);
+    if (clipped.trim().isEmpty) return;
+    onEvent(LocalDeployEvent.log(step, clipped));
   }
 }
 
@@ -1814,25 +1920,4 @@ final class _GuestResult {
     }
     return null;
   }
-
-  /// The last few output lines, for a short failure detail (never a secret).
-  String get tail {
-    final lines = <String>[
-      for (final line in <String>[...stderr, ...stdout])
-        if (line.trim().isNotEmpty) line.trim(),
-    ];
-    final tailed = lines.length <= 4 ? lines : lines.sublist(lines.length - 4);
-    final joined = tailed.join(' | ');
-    return joined.length > 400
-        ? '…${joined.substring(joined.length - 400)}'
-        : joined;
-  }
-}
-
-/// The result of one health check against the loopback port.
-final class _Health {
-  const _Health({required this.healthy, this.problem});
-
-  final bool healthy;
-  final String? problem;
 }

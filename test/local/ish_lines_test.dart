@@ -80,20 +80,6 @@ void main() {
     });
   });
 
-  group('compareVersions', () {
-    test('orders versions numerically, not lexically', () {
-      expect(compareVersions('v24.22.3', '24.9.0'), greaterThan(0));
-      expect(compareVersions('24.9.0', '24.22.3'), lessThan(0));
-      expect(compareVersions('24.9.0', '24.9.0'), 0);
-    });
-
-    test('treats missing components as zero and tolerates suffixes', () {
-      expect(compareVersions('24', '24.0.0'), 0);
-      expect(compareVersions('24.22.3-rc.1', '24.22.3'), 0);
-      expect(compareVersions('23.11.1', '24.0.0'), lessThan(0));
-    });
-  });
-
   group('rootfsLabelFromVersion', () {
     test('turns the build marker into a display label', () {
       expect(

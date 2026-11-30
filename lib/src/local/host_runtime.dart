@@ -30,16 +30,14 @@ import 'runtime.dart';
 /// node/VERSION/      portable Node, only when the system one is unusable
 /// npm-global/        the `npm install -g` prefix that owns `dsh`
 /// dsh-home/          DSH_HOME
-/// workspace/         the one workspace, `/workspace` in the guest contract
 /// downloads/         transient Node archives
 /// logs/dsh-web.log   server output, appended so the log survives a restart
-/// home/              HOME for the child: npm's cache stays in app support
+/// home/              HOME for the child, and the `dsh web` working directory
 /// ```
 ///
-/// The one-workspace rule is why `dsh web` is started with the workspace as
-/// its working directory and the file manager is rooted there as
-/// `/workspace`: there is no second place to manage files, and removing the
-/// deployment removes all state the app created.
+/// `dsh web` runs with the child's HOME as its working directory and the file
+/// manager is rooted there: there is no second directory to manage, and
+/// removing the deployment removes all state the app created.
 ///
 /// The runtime never prints the launch token: the `dsh web:` URL line is
 /// parsed for [LocalServer.launchToken] and redacted before it reaches the
@@ -102,6 +100,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
   int? _serverExitCode;
   IOSink? _logSink;
   DirectoryFileSystem? _fileSystem;
+  bool _legacyWorkspaceMoved = false;
   List<LocalDistroOption>? _distroOptions;
   _NodeFacts? _facts;
   Future<String?>? _archFuture;
@@ -158,7 +157,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     } on Object {
       // An unreadable deployment directory is reported as "not installed"
       // rather than failing the probe; refresh can retry.
-      facts = (node: null, systemNode: null, npmVersion: null);
+      facts = (node: null, systemNode: null);
     }
     final rootfsReady = await _dshLauncherExists();
     final systemNode = facts.systemNode;
@@ -183,7 +182,9 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       distroLabel: platformLabel,
       arch: arch,
       diskBytes: await _diskFreeBytes(),
-      workspacePath: '/workspace',
+      // The UI and DSH speak POSIX guest paths; on the desktop they map to
+      // the `<support>/home` directory.
+      sandboxPath: core.SandboxPaths.home,
       nodeVersion: nodeVersion,
       nodeTarget: nodeTarget,
     );
@@ -335,6 +336,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     required Map<String, String> environment,
     required void Function(String line) onLog,
   }) async {
+    await _migrateLegacyWorkspace();
     try {
       return await _startServer(
         port: port,
@@ -363,7 +365,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     }
     // A second start must not leave a second dsh web holding the port.
     await stop();
-    final boundPort = port > 0 ? port : await _reserveLoopbackPort();
+    final boundPort = await localStartPort(port);
     final node = await _locateNode();
     final command = await _dshCommand(node, dshWebArguments(port: boundPort));
     if (command == null) {
@@ -372,7 +374,6 @@ final class HostRuntime implements LocalEnvironmentRuntime {
         'the DSH launcher is not installed',
       );
     }
-    await _layout.workspace.create(recursive: true);
     await _layout.home.create(recursive: true);
     await _layout.dshHome.create(recursive: true);
     await _layout.logs.create(recursive: true);
@@ -394,7 +395,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       process = await _startProcess(
         command,
         environment: childEnvironment,
-        workingDirectory: _layout.workspace.path,
+        workingDirectory: _layout.home.path,
         failureCode: 'dsh_start_failed',
       );
     } on Object {
@@ -422,29 +423,23 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     _pipeLines(process.stderr, handleLine);
     unawaited(_watchServerExit(process, handleLine));
 
-    final fallbackOrigin = Uri.parse('http://127.0.0.1:$boundPort');
+    // The printed URL is the readiness signal: `dsh web` prints it once it is
+    // listening, so there is no health request to wait for.
     final stopwatch = Stopwatch()..start();
-    var healthy = false;
     var problem = 'dsh web did not print its URL';
-    while (stopwatch.elapsed < const Duration(seconds: _startTimeoutSeconds)) {
+    while (announced == null) {
       final exitCode = _serverExitCode;
       if (exitCode != null) {
-        problem = 'dsh web exited with code $exitCode before answering';
+        problem = 'dsh web exited with code $exitCode before printing its URL';
         break;
       }
-      final current = announced;
-      final origin = current?.uri ?? fallbackOrigin;
-      if (await _answers(origin)) {
-        healthy = true;
-        if (current != null) break;
-        problem = 'dsh web answered but did not print its URL';
-      } else {
-        problem = 'no answer from $origin';
+      if (stopwatch.elapsed > const Duration(seconds: _startTimeoutSeconds)) {
+        break;
       }
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     final serverAnnouncement = announced;
-    if (!healthy || serverAnnouncement == null) {
+    if (serverAnnouncement == null) {
       final lastOutput = clippedLogLine(tail.join(' | '));
       await stop();
       throw LocalRuntimeException(
@@ -473,6 +468,31 @@ final class HostRuntime implements LocalEnvironmentRuntime {
         await sink.close();
       } on Object {
         // The OS may already have closed the file; stopping is idempotent.
+      }
+    }
+  }
+
+  /// Moves files from the 0.3.2 `workspace/` directory into the sandbox home.
+  ///
+  /// Versions before 0.3.3 made `workspace/` the `dsh web` working directory;
+  /// moving its entries here keeps them visible in the sandbox file manager.
+  /// Existing names win, and failures leave the legacy files in place.
+  Future<void> _migrateLegacyWorkspace() async {
+    if (_legacyWorkspaceMoved) return;
+    _legacyWorkspaceMoved = true;
+    final legacy = Directory(p.join(_layout.support.path, 'workspace'));
+    if (!await legacy.exists()) return;
+    await _layout.home.create(recursive: true);
+    await for (final entity in legacy.list()) {
+      final target = p.join(_layout.home.path, p.basename(entity.path));
+      if (await FileSystemEntity.type(target) !=
+          FileSystemEntityType.notFound) {
+        continue;
+      }
+      try {
+        await entity.rename(target);
+      } on FileSystemException {
+        // Leave it where it is; the app never deletes legacy files.
       }
     }
   }
@@ -509,8 +529,12 @@ final class HostRuntime implements LocalEnvironmentRuntime {
   Future<LocalFileSystem> files() async {
     final cached = _fileSystem;
     if (cached != null) return cached;
-    await _layout.workspace.create(recursive: true);
-    final fileSystem = DirectoryFileSystem(root: _layout.workspace);
+    await _migrateLegacyWorkspace();
+    await _layout.home.create(recursive: true);
+    final fileSystem = DirectoryFileSystem(
+      root: _layout.home,
+      guestRoot: core.SandboxPaths.home,
+    );
     _fileSystem = fileSystem;
     return fileSystem;
   }
@@ -523,7 +547,6 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       _layout.nodeRoot,
       _layout.npmGlobal,
       _layout.dshHome,
-      _layout.workspace,
       _layout.home,
       _layout.logs,
       _layout.downloads,
@@ -1115,60 +1138,18 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     handleLine('[dsh web exited with code $exitCode]');
   }
 
-  /// Reserves a loopback port by binding port 0 and closing the socket.
-  ///
-  /// The port may be taken in the moment between closing it and `dsh web`
-  /// binding it; the server then fails to start and the user sees
-  /// `dsh_start_failed`, which is the same outcome as any bind failure.
-  Future<int> _reserveLoopbackPort() async {
-    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final reserved = socket.port;
-    await socket.close();
-    return reserved;
-  }
-
-  /// Whether [origin] answers like a Harness that is up: the authenticated
-  /// page (200), the token exchange redirect (303), or the auth-required page
-  /// (401). Anything else, including a connection error, is not up yet.
-  Future<bool> _answers(Uri origin) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
-    try {
-      final request = await client
-          .getUrl(origin)
-          .timeout(const Duration(seconds: 3));
-      final response = await request.close().timeout(
-        const Duration(seconds: 3),
-      );
-      await response.drain<void>().timeout(const Duration(seconds: 3));
-      final status = response.statusCode;
-      return status == HttpStatus.ok ||
-          status == HttpStatus.seeOther ||
-          status == HttpStatus.unauthorized;
-    } on Object {
-      return false;
-    } finally {
-      client.close(force: true);
-    }
-  }
-
   // ----------------------------------------------------------------- facts
 
-  /// The Node and npm versions probed for the runtime facts, cached per
-  /// deployment so the management screen does not spawn fresh processes for
-  /// every refresh.
+  /// The Node commands the runtime facts talk about, cached per deployment so
+  /// the management screen does not spawn fresh processes for every refresh.
   Future<_NodeFacts> _readFacts() async {
     final cached = _facts;
     if (cached != null) return cached;
     final portable = await _installedPortableNode();
     final systemNode = await _systemNode();
-    final node = portable ?? systemNode;
-    final npmVersion = node == null
-        ? null
-        : await _runVersionCommand(node.npm(versionArguments()), node: node);
     final _NodeFacts facts = (
-      node: node,
+      node: portable ?? systemNode,
       systemNode: systemNode,
-      npmVersion: npmVersion,
     );
     _facts = facts;
     return facts;
@@ -1403,15 +1384,9 @@ final class _NodeRuntime {
       HostCommand(npmExecutable, <String>[...npmArgumentsPrefix, ...arguments]);
 }
 
-/// The cached runtime facts: which Node commands run through and what npm
-/// reported. A record rather than a class because the management screen only
-/// needs the Node side today; keeping npm's answer alongside it costs nothing
-/// and documents the probe.
-typedef _NodeFacts = ({
-  _NodeRuntime? node,
-  _NodeRuntime? systemNode,
-  String? npmVersion,
-});
+/// The cached runtime facts: which Node the runtime uses, and whether the
+/// system one was usable.
+typedef _NodeFacts = ({_NodeRuntime? node, _NodeRuntime? systemNode});
 
 /// One finished streaming command: its exit code and its captured output.
 final class _HostStreamResult {

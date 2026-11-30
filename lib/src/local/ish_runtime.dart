@@ -42,15 +42,9 @@ import 'runtime.dart';
 final class IshRuntime implements LocalEnvironmentRuntime {
   /// Creates the runtime under [supportDirectory] (the app support directory,
   /// injectable for tests).
-  IshRuntime({
-    required Directory supportDirectory,
-    IshNative? native,
-    HttpClient? httpClient,
-  }) : _support = Directory(p.normalize(p.absolute(supportDirectory.path))),
-       _native = native ?? IshNative(),
-       // The client stays private; tests inject a fake through this seam.
-       // ignore: prefer_initializing_formals
-       _httpClient = httpClient {
+  IshRuntime({required Directory supportDirectory, IshNative? native})
+    : _support = Directory(p.normalize(p.absolute(supportDirectory.path))),
+      _native = native ?? IshNative() {
     _native.listen();
   }
 
@@ -64,9 +58,6 @@ final class IshRuntime implements LocalEnvironmentRuntime {
   /// 24.22.3-r0). Kept here so probe() can answer the version-picker question
   /// without booting anything.
   static const String nodeTarget = 'v24.22.3';
-
-  /// DSH's own Node.js floor; the image is only shipped when it meets this.
-  static const String minimumNodeVersion = '24.9.0';
 
   /// The bundled rootfs zip's name in the app bundle.
   static const String rootfsBundleName = 'alpine-rootfs.zip';
@@ -85,14 +76,12 @@ final class IshRuntime implements LocalEnvironmentRuntime {
 
   final Directory _support;
   final IshNative _native;
-  final HttpClient? _httpClient;
 
   bool _booted = false;
   bool _disposed = false;
   int _runSequence = 0;
 
   _RunHandle? _serverHandle;
-  int? _serverPort;
   int? _serverExitCode;
 
   Directory get _sandboxDir => Directory(p.join(_support.path, 'ish'));
@@ -178,7 +167,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       distroLabel: label,
       arch: 'arm64',
       diskBytes: diskBytes is int ? diskBytes : null,
-      workspacePath: SandboxPaths.workspace,
+      sandboxPath: SandboxPaths.home,
       nodeVersion: _stringValue(marker?['node']),
       nodeTarget: nodeTarget,
     );
@@ -240,7 +229,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
         dshVersion = await _installDshPackage(onEvent);
       });
       await _step(onEvent, LocalStep.check, () async {
-        await _verifyWorkspace(onEvent);
+        await _verifySandbox(onEvent);
         final version = firstVersionLine(
           (await _exec(
             'dsh --version',
@@ -306,7 +295,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
         dshVersion = await _installDshPackage(onEvent);
       });
       await _step(onEvent, LocalStep.check, () async {
-        await _verifyWorkspace(onEvent);
+        await _verifySandbox(onEvent);
       });
       final existing = await _readInstallMarker();
       await _writeInstallMarker(
@@ -339,7 +328,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     }
     await _ensureBooted();
 
-    final startPort = port > 0 ? port : await _reserveLoopbackPort();
+    final startPort = await localStartPort(port);
     final guestEnvironment = <String, String>{
       'DSH_HOME': SandboxPaths.dshHome,
       ...environment,
@@ -348,22 +337,19 @@ final class IshRuntime implements LocalEnvironmentRuntime {
         'export PATH=/usr/local/bin:\$PATH; '
         'dsh web --port $startPort --no-open';
 
-    DshWebAnnouncement? announcement;
+    final announcement = Completer<DshWebAnnouncement>();
     final handle = await _startRun(
       command: command,
       environment: guestEnvironment,
       onLine: (String line, bool isError) {
         final redacted = redactDshWebLaunchToken(line);
         onLog(redacted);
-        if (announcement != null) return;
+        if (announcement.isCompleted) return;
         final parsed = parseDshWebAnnouncement(line);
-        if (parsed == null) return;
-        announcement = parsed;
-        _serverPort = parsed.port;
+        if (parsed != null) announcement.complete(parsed);
       },
     );
     _serverHandle = handle;
-    _serverPort = startPort;
     _serverExitCode = null;
     unawaited(
       handle.result
@@ -375,36 +361,32 @@ final class IshRuntime implements LocalEnvironmentRuntime {
           .catchError((Object _) {}),
     );
 
+    // The printed URL is the readiness signal: `dsh web` prints it once it is
+    // listening, so there is no separate health request to wait for.
     final stopwatch = Stopwatch()..start();
-    String? problem = 'dsh web did not answer';
-    var healthy = false;
-    while (stopwatch.elapsed < serverStartTimeout) {
+    while (!announcement.isCompleted) {
       final exitCode = _serverExitCode;
       if (exitCode != null) {
-        problem = 'dsh web exited with code $exitCode before answering';
-        break;
+        await stop();
+        throw LocalRuntimeException(
+          'dsh_start_timeout',
+          'dsh web exited with code $exitCode before printing its URL',
+        );
       }
-      final candidate = _serverPort;
-      if (candidate != null) {
-        final health = await _probeHealth(candidate);
-        if (health.healthy) {
-          healthy = true;
-          break;
-        }
-        problem = health.problem;
+      if (stopwatch.elapsed > serverStartTimeout) {
+        await stop();
+        throw const LocalRuntimeException(
+          'dsh_start_timeout',
+          'dsh web did not print its URL',
+        );
       }
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    if (!healthy) {
-      await stop();
-      throw LocalRuntimeException('dsh_start_timeout', problem);
-    }
-    final announced = announcement;
-    final boundPort = announced?.port ?? startPort;
+    final announced = await announcement.future;
     return LocalServer(
-      port: boundPort,
-      uri: announced?.uri ?? Uri.parse('http://127.0.0.1:$boundPort'),
-      launchToken: announced?.token,
+      port: announced.port,
+      uri: announced.uri,
+      launchToken: announced.token,
     );
   }
 
@@ -413,7 +395,6 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     final handle = _serverHandle;
     _serverHandle = null;
     _serverExitCode = null;
-    _serverPort = null;
     if (handle == null) return;
     await handle.cancel();
   }
@@ -441,8 +422,8 @@ final class IshRuntime implements LocalEnvironmentRuntime {
         'install the local deployment first',
       );
     }
-    // The workspace lives inside the guest filesystem, so the kernel has to be
-    // running even if the user only opens the file manager after a relaunch.
+    // The sandbox home lives inside the guest filesystem, so the kernel has to
+    // be running even if the user only opens the file manager after a relaunch.
     await _ensureBooted();
     return _IshFileSystem(_native);
   }
@@ -668,10 +649,10 @@ final class IshRuntime implements LocalEnvironmentRuntime {
         ),
       );
     }
-    if (compareVersions(node, minimumNodeVersion) < 0) {
+    if (!nodeVersionIsUsable(node)) {
       throw LocalRuntimeException(
         'node_missing',
-        'node $node is older than $minimumNodeVersion, which DSH requires',
+        'node $node is older than the Node.js minimum DSH requires',
       );
     }
     onEvent(LocalDeployEvent.log(LocalStep.node, 'node $node · npm $npm'));
@@ -723,10 +704,10 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     return version;
   }
 
-  Future<void> _verifyWorkspace(void Function(LocalDeployEvent) onEvent) async {
+  Future<void> _verifySandbox(void Function(LocalDeployEvent) onEvent) async {
     final result = await _exec(
-      'mkdir -p /workspace && '
-      'test -w /workspace && '
+      'mkdir -p /root && '
+      'test -w /root && '
       'node -e "process.exit(0)" && '
       'echo check-ok',
       timeout: commandTimeout,
@@ -842,7 +823,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       await _native.run(
         runId: runId,
         command: command,
-        cwd: SandboxPaths.workspace,
+        cwd: SandboxPaths.home,
         environment: environment,
         timeout: timeout,
       );
@@ -986,63 +967,6 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     }
   }
 
-  Future<int> _reserveLoopbackPort() async {
-    try {
-      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final port = socket.port;
-      await socket.close();
-      return port;
-    } on SocketException catch (error) {
-      throw LocalRuntimeException(
-        'dsh_start_timeout',
-        'could not reserve a loopback port: ${error.message}',
-      );
-    }
-  }
-
-  Future<_Health> _probeHealth(int port) async {
-    final client = _httpClient ?? HttpClient();
-    client.connectionTimeout = const Duration(seconds: 3);
-    try {
-      final request = await client
-          .getUrl(Uri.parse('http://127.0.0.1:$port/'))
-          .timeout(const Duration(seconds: 5));
-      request.headers.set(HttpHeaders.acceptHeader, 'text/html');
-      final response = await request.close().timeout(
-        const Duration(seconds: 8),
-      );
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 8));
-      // Without the cookie the Harness answers 401 and names the reason; that
-      // is the healthy answer. A 200 means an already authenticated client.
-      if (response.statusCode == HttpStatus.unauthorized &&
-          body.contains('dsh web authentication required')) {
-        return const _Health(healthy: true);
-      }
-      if (response.statusCode == HttpStatus.ok) {
-        return const _Health(healthy: true);
-      }
-      return _Health(
-        healthy: false,
-        problem: 'HTTP ${response.statusCode} on port $port',
-      );
-    } on SocketException catch (error) {
-      return _Health(healthy: false, problem: error.message);
-    } on TimeoutException {
-      return _Health(healthy: false, problem: 'no answer on port $port');
-    } on HttpException catch (error) {
-      return _Health(healthy: false, problem: error.message);
-    } on Object catch (error) {
-      return _Health(healthy: false, problem: '$error');
-    } finally {
-      if (_httpClient == null) {
-        client.close(force: true);
-      }
-    }
-  }
-
   // ------------------------------------------------------------ helpers
 
   String? _stringValue(Object? value) =>
@@ -1139,7 +1063,6 @@ final class _RunSession {
           _result.complete(
             _CommandResult(
               exitCode: event.exitCode ?? -1,
-              timedOut: event.timedOut,
               stdoutLines: stdoutLines,
               stderrLines: stderrLines,
             ),
@@ -1207,26 +1130,22 @@ final class _RunHandle {
 final class _CommandResult {
   const _CommandResult({
     required this.exitCode,
-    required this.timedOut,
     required this.stdoutLines,
     required this.stderrLines,
   });
 
   final int exitCode;
-  final bool timedOut;
   final List<String> stdoutLines;
   final List<String> stderrLines;
 
   String get stdout => stdoutLines.join('\n');
-
-  String get stderr => stderrLines.join('\n');
 }
 
-/// The workspace file manager over the guest fakefs, through the bridge.
+/// The sandbox file manager over the guest fakefs, through the bridge.
 ///
-/// Every path is normalized and must stay inside `/workspace`; the native side
+/// Every path is normalized and must stay inside `/root`; the native side
 /// repeats the check after resolving symlinks, so a symlink inside the
-/// workspace cannot be used to reach the host filesystem.
+/// sandbox cannot be used to reach the host filesystem.
 final class _IshFileSystem implements LocalFileSystem {
   _IshFileSystem(this._native);
 
@@ -1313,8 +1232,8 @@ final class _IshFileSystem implements LocalFileSystem {
   @override
   Future<void> delete(String path) async {
     final target = _guestPath(path);
-    if (target == SandboxPaths.workspace) {
-      throw FileSystemException('the workspace itself cannot be deleted', path);
+    if (target == SandboxPaths.home) {
+      throw FileSystemException('the sandbox itself cannot be deleted', path);
     }
     try {
       await _native.fsDelete(target);
@@ -1341,9 +1260,9 @@ final class _IshFileSystem implements LocalFileSystem {
     } on ArgumentError catch (error) {
       throw FileSystemException('${error.message}', path);
     }
-    if (normalized != SandboxPaths.workspace &&
-        !SandboxPaths.isWithin(SandboxPaths.workspace, normalized)) {
-      throw FileSystemException('path leaves the workspace', path);
+    if (normalized != SandboxPaths.home &&
+        !SandboxPaths.isWithin(SandboxPaths.home, normalized)) {
+      throw FileSystemException('path leaves the sandbox', path);
     }
     return normalized;
   }
@@ -1353,12 +1272,4 @@ final class _IshFileSystem implements LocalFileSystem {
     if (value is num) return value.toInt();
     return null;
   }
-}
-
-/// The health snapshot used while `dsh web` starts.
-final class _Health {
-  const _Health({required this.healthy, this.problem});
-
-  final bool healthy;
-  final String? problem;
 }

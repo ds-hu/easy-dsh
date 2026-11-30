@@ -51,12 +51,14 @@ final class LocalController extends ChangeNotifier {
   LocalProbe? _probe;
   LocalVersions _versions = const LocalVersions();
   LocalServer? _server;
-  final Map<LocalStep, LocalStepProgress> _steps = {};
+  final Map<LocalStep, LocalDeployEvent> _steps = {};
   final List<String> _logs = [];
   final List<LocalDistroOption> _distros = [];
   String? _errorCode;
   String? _errorDetail;
   String? _latestDsh;
+  Future<LocalServer>? _startInFlight;
+  Future<void>? _refreshInFlight;
   bool _busy = false;
   bool _disposed = false;
   bool _updateAvailable = false;
@@ -86,11 +88,11 @@ final class LocalController extends ChangeNotifier {
   LocalServer? get server => _server;
 
   /// The provisioning steps in plan order, with their latest state.
-  List<LocalStepProgress> get steps => List.unmodifiable(
+  List<LocalDeployEvent> get steps => List.unmodifiable(
     _plan.map(
       (step) =>
           _steps[step] ??
-          LocalStepProgress(step: step, state: LocalStepState.pending),
+          LocalDeployEvent(step: step, state: LocalStepState.pending),
     ),
   );
 
@@ -132,7 +134,22 @@ final class LocalController extends ChangeNotifier {
 
   /// Re-reads the environment without changing it. Safe to call on every
   /// screen open; cheap.
-  Future<void> refresh() async {
+  ///
+  /// Concurrent callers share one probe: a prewarm running while the user taps
+  /// connect must not let the tap see a half-refreshed phase.
+  Future<void> refresh() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+    final result = _refresh();
+    _refreshInFlight = result;
+    return result.whenComplete(() {
+      if (identical(_refreshInFlight, result)) _refreshInFlight = null;
+    });
+  }
+
+  Future<void> _refresh() async {
+    // An install or update already owns the phase; a screen open must not
+    // flip it to ready halfway through.
     if (_busy) return;
     _busy = true;
     try {
@@ -142,7 +159,10 @@ final class LocalController extends ChangeNotifier {
         _phase = LocalPhase.unsupported;
         _versions = const LocalVersions();
       } else if (probe.rootfsReady) {
-        if (_server == null) _phase = LocalPhase.ready;
+        // A prewarm may already be booting; do not step on its phase.
+        if (_server == null && _phase != LocalPhase.starting) {
+          _phase = LocalPhase.ready;
+        }
         _versions = await _readVersions();
       } else {
         _phase = LocalPhase.notInstalled;
@@ -255,11 +275,8 @@ final class LocalController extends ChangeNotifier {
       final body = await _fetchText(
         Uri.parse('https://registry.npmjs.org/@deepseek-ai%2Fdsh'),
       );
-      final release = parseDshRegistry(body);
-      final update = checkDshUpdate(
-        installed: _versions.dsh,
-        latest: release.latest,
-      );
+      final latest = parseDshRegistry(body);
+      final update = checkDshUpdate(installed: _versions.dsh, latest: latest);
       _latestDsh = update.latest;
       _updateAvailable = update.available;
       _errorCode = null;
@@ -293,9 +310,48 @@ final class LocalController extends ChangeNotifier {
   }
 
   /// Starts `dsh web`.
-  Future<LocalServer> start() async {
+  ///
+  /// Concurrent callers share one launch: a prewarm that is still booting and
+  /// a user tap must not race two `dsh web` processes onto the same port.
+  Future<LocalServer> start() {
     final current = _server;
-    if (current != null && _phase == LocalPhase.running) return current;
+    if (current != null && _phase == LocalPhase.running) {
+      return Future<LocalServer>.value(current);
+    }
+    final inFlight = _startInFlight;
+    if (inFlight != null) return inFlight;
+    final result = _start();
+    _startInFlight = result;
+    return result.whenComplete(() {
+      if (identical(_startInFlight, result)) _startInFlight = null;
+    });
+  }
+
+  /// Warms the server while the user is reading the assistant screen.
+  ///
+  /// Silent by design: browsing the assistant must not open an error dialog,
+  /// and the explicit start/connect path still reports failures through
+  /// [phase]. A failure here leaves the phase failed, which is the same
+  /// sentence the visible start would show.
+  Future<void> prewarm() async {
+    if (_disposed || busy || _phase == LocalPhase.installing) return;
+    if (_server != null) return;
+    if (!installed) {
+      try {
+        await refresh();
+      } on Object {
+        return;
+      }
+    }
+    if (!installed || _server != null || busy || _disposed) return;
+    try {
+      await start();
+    } on Object {
+      // The phase carries the failure; the visible path explains it.
+    }
+  }
+
+  Future<LocalServer> _start() async {
     _phase = LocalPhase.starting;
     _errorCode = null;
     _errorDetail = null;
@@ -380,7 +436,7 @@ final class LocalController extends ChangeNotifier {
     }
   }
 
-  /// The workspace file manager, once the environment is installed.
+  /// The sandbox file manager, once the environment is installed.
   Future<LocalFileSystem> files() async {
     if (!installed) {
       throw const LocalRuntimeException(
@@ -462,7 +518,7 @@ final class LocalController extends ChangeNotifier {
       _onLog(detail);
     }
     final previous = _steps[event.step];
-    _steps[event.step] = LocalStepProgress(
+    _steps[event.step] = LocalDeployEvent(
       step: event.step,
       state: event.state,
       fraction: event.fraction ?? previous?.fraction,
@@ -495,7 +551,7 @@ final class LocalController extends ChangeNotifier {
   void _seedSteps() {
     _steps.clear();
     for (final step in _plan) {
-      _steps[step] = LocalStepProgress(
+      _steps[step] = LocalDeployEvent(
         step: step,
         state: LocalStepState.pending,
       );

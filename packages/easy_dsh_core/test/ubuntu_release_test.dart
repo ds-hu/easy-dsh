@@ -31,7 +31,6 @@ void main() {
       expect(release.series, '26.04');
       expect(release.arch, 'arm64');
       expect(release.bytes, 59 * 1024 * 1024);
-      expect(release.sha256, isNull);
       expect(
         release.download,
         Uri.parse(

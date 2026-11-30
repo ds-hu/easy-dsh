@@ -15,7 +15,7 @@ import 'runtime.dart';
 /// platform has none.
 ///
 /// The runtimes keep their environments under `<app support>/local-dsh`, one
-/// directory per purpose: the rootfs (or Node install), the workspace, the DSH
+/// directory per purpose: the rootfs (or Node install), the sandbox home, the DSH
 /// data directory, downloads and logs. Nothing lives outside the app's private
 /// storage, so removing the app removes the deployment.
 Future<LocalEnvironmentRuntime?> createLocalRuntime() async {

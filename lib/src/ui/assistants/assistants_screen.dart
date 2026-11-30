@@ -193,6 +193,11 @@ final class _AssistantsScreenState extends State<AssistantsScreen> {
           showDivider: index < assistants.length,
           onTap: () {
             unawaited(model.selectAssistant(assistant));
+            if (assistant.kind == AssistantKind.local) {
+              // Boot the local Harness while the user reads the detail screen;
+              // the taps that follow hit a warm server instead of a cold one.
+              unawaited(model.prewarmLocal());
+            }
             if (!wide) {
               unawaited(
                 Navigator.of(context).push<void>(

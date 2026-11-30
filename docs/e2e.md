@@ -63,8 +63,8 @@ fast; delete that directory to force a rebuild.
 runs as part of `e2e.yml`: it provisions a complete local Harness on an
 Android device — the pinned PRoot runtime from the APK, a real `ubuntu-base`
 download, the real Node.js LTS tarball, `apt`, npm's `@deepseek-ai/dsh` and a
-real `dsh web` health check, then does what the in-app WebView does with the
-URL `dsh web` printed: the tokenless origin must answer 401, the token visit
+real `dsh web` start, then does what the in-app WebView does with the URL
+`dsh web` printed: the tokenless origin must answer 401, the token visit
 must redirect and mint the `dsh-auth-…` cookie, and that cookie must open the
 UI. It answers the questions unit tests cannot: does the guest environment
 actually come up on Android, and does the browser authentication handshake

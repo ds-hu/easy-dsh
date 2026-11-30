@@ -257,28 +257,6 @@ void main() {
     });
   });
 
-  group('pickLatestNode', () {
-    test('picks the newest release regardless of LTS', () {
-      final release = pickLatestNode(
-        _nodeIndex,
-        platform: 'linux',
-        arch: 'x64',
-      );
-      expect(release?.version, 'v26.13.1');
-      expect(release?.lts, isEmpty);
-      expect(
-        release?.download,
-        Uri.parse(
-          'https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.gz',
-        ),
-      );
-    });
-
-    test('returns null for an unusable index', () {
-      expect(pickLatestNode('[]', platform: 'linux', arch: 'x64'), isNull);
-    });
-  });
-
   group('nodeVersionIsUsable', () {
     test('compares against the default minimum', () {
       expect(nodeVersionIsUsable('v26.13.1'), isTrue);
@@ -295,12 +273,8 @@ void main() {
   });
 
   group('parseDshRegistry', () {
-    test('reads the latest tag and every dist-tag', () {
-      final release = parseDshRegistry(_registry);
-      expect(release.latest, '0.2.2');
-      expect(release.distTags['next'], '0.2.2-rc.5');
-      expect(release.distTags['beta'], '0.3.0-beta.1');
-      expect(release.distTags.length, 3);
+    test('reads the latest tag', () {
+      expect(parseDshRegistry(_registry), '0.2.2');
     });
 
     test('rejects a document without a latest tag', () {
@@ -370,38 +344,6 @@ void main() {
         checkDshUpdate(installed: '0.1.0', latest: ' ').available,
         isFalse,
       );
-    });
-  });
-
-  group('minimumNodeFromRegistry', () {
-    test('reads engines.node from the latest manifest', () {
-      expect(minimumNodeFromRegistry(_registry), '24.9.0');
-    });
-
-    test('reads the manifest of a chosen version', () {
-      expect(
-        minimumNodeFromRegistry(_registry, version: '0.2.2-rc.5'),
-        '24.8.0',
-      );
-      expect(minimumNodeFromRegistry(_registry, version: '0.1.0'), '22.0.0');
-    });
-
-    test('returns null when the version or engine is missing', () {
-      expect(minimumNodeFromRegistry(_registry, version: '9.9.9'), isNull);
-      expect(minimumNodeFromRegistry(_registry, version: '0.4.0'), isNull);
-      expect(minimumNodeFromRegistry('not json'), isNull);
-      expect(minimumNodeFromRegistry('{"versions": []}'), isNull);
-    });
-  });
-
-  group('dshVersionAtLeast', () {
-    test('compares versions rather than strings', () {
-      expect(dshVersionAtLeast('0.2.2', '0.2.2'), isTrue);
-      expect(dshVersionAtLeast('0.2.1', '0.2.2'), isFalse);
-      expect(dshVersionAtLeast('0.3.0', '0.2.2'), isTrue);
-      expect(dshVersionAtLeast('v0.2.2', '0.2.2'), isTrue);
-      expect(dshVersionAtLeast('0.10.0', '0.9.0'), isTrue);
-      expect(dshVersionAtLeast('dev', '0.2.2'), isFalse);
     });
   });
 }

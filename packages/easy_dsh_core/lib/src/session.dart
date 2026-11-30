@@ -95,31 +95,6 @@ final class SessionStatus {
         : Uri(scheme: 'http', host: '127.0.0.1', port: port);
   }
 
-  /// A copy with the given fields replaced.
-  SessionStatus copyWith({
-    SessionPhase? phase,
-    int? localPort,
-    Uri? origin,
-    Uri? launchUri,
-    TunnelPath? path,
-    SessionFailure? failure,
-    String? detail,
-    int? activeConnections,
-    int? bytesUp,
-    int? bytesDown,
-  }) => SessionStatus(
-    phase: phase ?? this.phase,
-    localPort: localPort ?? this.localPort,
-    origin: origin ?? this.origin,
-    launchUri: launchUri ?? this.launchUri,
-    path: path ?? this.path,
-    failure: failure ?? this.failure,
-    detail: detail ?? this.detail,
-    activeConnections: activeConnections ?? this.activeConnections,
-    bytesUp: bytesUp ?? this.bytesUp,
-    bytesDown: bytesDown ?? this.bytesDown,
-  );
-
   @override
   String toString() =>
       'SessionStatus(${phase.name}'

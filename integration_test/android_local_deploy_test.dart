@@ -89,18 +89,18 @@ void main() {
     );
     expect(versions.dsh, isNotNull);
 
-    // The workspace file manager is part of a working deployment.
+    // The sandbox file manager is part of a working deployment.
     final files = await runtime.files();
-    await files.writeText('/workspace/e2e-check.txt', 'easy-dsh e2e');
-    expect(await files.readText('/workspace/e2e-check.txt'), 'easy-dsh e2e');
+    await files.writeText('/root/e2e-check.txt', 'easy-dsh e2e');
+    expect(await files.readText('/root/e2e-check.txt'), 'easy-dsh e2e');
 
-    // The whole chain: start the real Harness and wait for its health check.
+    // The whole chain: start the real Harness and open the URL it prints.
     final server = await runtime.start(
       port: 0,
       environment: const <String, String>{},
       onLog: (line) => debugPrint('[dsh] $line'),
     );
-    debugPrint('[e2e] dsh web answered on port ${server.port}');
+    debugPrint('[e2e] dsh web printed its URL on port ${server.port}');
     expect(server.port, greaterThan(0));
 
     // What the in-app WebView does: open the exact URL `dsh web` printed, with

@@ -12,7 +12,7 @@ It now opens a Harness in three ways, all stored in one book of **assistants**:
 A local assistant is the same assistant model as the other two: it appears in
 the book, has a name, can be the selected one and can auto-open at launch.
 Only one local deployment exists per device in this version (`LocalEnvironment`),
-because the device has one Linux environment and one workspace. Remote
+because the device has one Linux environment and one sandbox. Remote
 assistants remain unlimited.
 
 ## Book version 2
@@ -33,18 +33,18 @@ DshAssistant
   createdAt, lastOpenedAt, autoOpen   # autoOpen is exclusive: one assistant
   plugin: PluginLink?                 # address, keys, tunnel/forwarded ports
   direct: DirectLink?                 # baseUrl, launchToken
-  local: LocalLink?                   # environmentId (always "local" in v2)
+  local: LocalLink?                   # marker only; the sandbox details are below
 
 LocalEnvironmentConfig
   runtime: LocalRuntimeKind (host | proot | ish)
   distroId: String                    # e.g. ubuntu-26.04.1, alpine-3.24
-  port: int                           # 0 = let dsh web pick one
+  port: int                           # 0 = automatic (3080 first, else free)
   env: [EnvVar]                       # KEY=VALUE pairs passed to dsh web
 ```
 
-Secrets — tailcat private keys, the direct `launchToken`, and env values whose
-name looks secret — live in the same private file as before. They are never
-logged and never rendered in full: the detail views show them shortened.
+Secrets — tailcat private keys, the direct `launchToken` and env values — live
+in the same private file as before. They are never logged; env values are shown
+shortened in the list and are editable in full.
 
 ## Direct connection
 
@@ -82,6 +82,13 @@ loopback with a launch token like any `dsh web`; the UI opens the URL it
 printed, so the first request mints the auth cookie and the WebView never shows
 the 401 page. The token is a process credential and is never displayed.
 
+Startup is on the printed URL alone: `dsh web` prints it once it is listening,
+so the app does not poll a health endpoint before opening the WebView. The
+server prefers loopback port 3080 first — a stable origin keeps the WebView's
+cookies and local storage across app restarts — and falls back to a free port
+only when 3080 is already taken. `port: 0` in the stored config means that
+automatic choice; an explicit port is used as-is.
+
 | Platform | Environment | Node | Notes |
 | --- | --- | --- | --- |
 | Linux/macOS | The host itself | Probed; portable Node installed when none meets `>=24.9` | `npm install -g @deepseek-ai/dsh@latest` into the app support directory, no admin rights |
@@ -104,14 +111,16 @@ The iOS iSH environment is built from source by the Xcode build phase (see
 converted into iSH's fakefs format at build time. The runtime boots the kernel
 in-process and runs guest commands through a method channel.
 
-### The one workspace
+### The one sandbox
 
-The environment has exactly one workspace, `/workspace` in the guest (a
-`workspace` directory in app support for the host runtime). It is the working
-directory of `dsh web`, the root of the file manager, and the only place the
-user manages files. Environment variables configured in the assistant are
-passed to the `dsh web` process (and to the setup commands) on top of a small
-fixed environment (`HOME`, `PATH`, `LANG`, `DSH_HOME`).
+The environment has exactly one sandbox: the guest's home directory, `/root`
+(the `home/` directory under the app support directory for the host runtime).
+It is the working directory and `HOME` of `dsh web`, the root of the file
+manager, and the only place the user manages files; DSH keeps its own state in
+`/root/.dsh` (`DSH_HOME`). There is no `/workspace` directory. Environment
+variables configured in the assistant are passed to the `dsh web` process (and
+to the setup commands) on top of a small fixed environment (`HOME`, `PATH`,
+`LANG`, `DSH_HOME`).
 
 ### Management
 
@@ -119,7 +128,7 @@ The local assistant screen owns the whole lifecycle:
 
 - status of the environment and the server, start/stop/restart, open the WebUI;
 - installed DSH version versus `latest`, check and update in place, with a log;
-- the sandbox file manager for `/workspace`;
+- the sandbox file manager for `/root`;
 - the environment variables passed to DSH;
 - runtime facts (rootfs, arch, Node, npm, port, disk), and the recent server
   log;

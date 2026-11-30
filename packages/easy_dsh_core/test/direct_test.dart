@@ -57,7 +57,6 @@ void main() {
       final parsed = parseDirectAddress('https://app.example/');
       expect(parsed.origin, Uri.parse('https://app.example'));
       expect(parsed.token, isNull);
-      expect(parsed.launchUri, isNull);
     });
 
     test('reads the printed URL and extracts the launch token', () {
@@ -66,10 +65,6 @@ void main() {
       );
       expect(parsed.origin, Uri.parse('http://192.168.1.5:3080'));
       expect(parsed.token, 'abc123');
-      expect(
-        parsed.launchUri,
-        Uri.parse('http://192.168.1.5:3080/?token=abc123'),
-      );
     });
 
     test('keeps a reverse-proxy path prefix with its trailing slash', () {
@@ -79,10 +74,6 @@ void main() {
       expect(parsed.origin, Uri.parse('https://app.example/ui/'));
       expect(parsed.origin.path, '/ui/');
       expect(parsed.token, 'secret-token');
-      expect(
-        parsed.launchUri,
-        Uri.parse('https://app.example/ui/?token=secret-token'),
-      );
       expect(directDisplay(parsed.origin), 'app.example/ui');
     });
 
@@ -109,16 +100,12 @@ void main() {
     test('decodes the token from the query string', () {
       final parsed = parseDirectAddress('http://host:3080/?token=a%2Bb');
       expect(parsed.token, 'a+b');
-      expect(parsed.launchUri?.queryParameters['token'], 'a+b');
     });
 
-    test('keeps other query parameters on the launch URI only', () {
+    test('keeps other query parameters out of the origin', () {
       final parsed = parseDirectAddress('http://host:3080/?foo=1&token=abc123');
       expect(parsed.origin.query, isEmpty);
-      expect(parsed.launchUri?.queryParameters, {
-        'foo': '1',
-        'token': 'abc123',
-      });
+      expect(parsed.token, 'abc123');
     });
 
     test('defaults a bare host:port to http', () {

@@ -186,16 +186,6 @@ final class DirectLink {
   String get authority =>
       origin.hasPort ? '${origin.host}:${origin.port}' : origin.host;
 
-  /// A copy with a replaced token; an empty token clears it.
-  DirectLink withToken(String? value) => DirectLink(
-    origin: origin,
-    token: value == null || value.trim().isEmpty ? null : value.trim(),
-  );
-
-  /// A copy with a replaced origin.
-  DirectLink withOrigin(Uri value) =>
-      DirectLink(origin: normalizeOrigin(value), token: token);
-
   /// Encodes the link for storage. Contains the launch token.
   Map<String, Object?> toJson() => {
     'base_url': origin.toString(),
@@ -214,25 +204,20 @@ final class DirectLink {
 /// it in this version, no matter how the assistant is named.
 final class LocalLink {
   /// Creates a local marker.
-  const LocalLink({this.environmentId = 'local'});
+  const LocalLink();
 
   /// Decodes a stored marker.
   factory LocalLink.fromJson(Object? json) {
     if (json is! Map<String, Object?>) {
       throw const FormatException('a local link must be a JSON object');
     }
-    final id = switch (json['environment']) {
-      final String value when value.trim().isNotEmpty => value.trim(),
-      _ => 'local',
-    };
-    return LocalLink(environmentId: id);
+    return const LocalLink();
   }
 
-  /// The environment this assistant points at; `local` in version 2.
-  final String environmentId;
-
   /// Encodes the marker for storage.
-  Map<String, Object?> toJson() => {'environment': environmentId};
+  Map<String, Object?> toJson() => const <String, Object?>{
+    'environment': 'local',
+  };
 }
 
 /// One DeepSeek Harness the app knows how to reach: where it runs, what it is
@@ -351,15 +336,13 @@ final class DshAssistant {
     AssistantKind.local => '',
   };
 
-  /// A copy with the given fields replaced. [clearLastOpenedAt] exists because
-  /// a copy cannot otherwise tell "leave it" from "clear it".
+  /// A copy with the given fields replaced.
   DshAssistant copyWith({
     String? label,
     PluginLink? plugin,
     DirectLink? direct,
     LocalLink? local,
     DateTime? lastOpenedAt,
-    bool clearLastOpenedAt = false,
     bool? autoOpen,
   }) => DshAssistant(
     id: id,
@@ -369,9 +352,7 @@ final class DshAssistant {
     direct: direct ?? this.direct,
     local: local ?? this.local,
     createdAt: createdAt,
-    lastOpenedAt: clearLastOpenedAt
-        ? null
-        : (lastOpenedAt ?? this.lastOpenedAt),
+    lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
     autoOpen: autoOpen ?? this.autoOpen,
   );
 

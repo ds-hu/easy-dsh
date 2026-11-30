@@ -30,7 +30,6 @@ final class LocalForwarder {
   final int preferredPort;
 
   final Set<_Pair> _pairs = {};
-  final Set<Completer<void>> _idle = {};
 
   ServerSocket? _listener;
 
@@ -96,9 +95,6 @@ final class LocalForwarder {
       pair.destroy();
     }
     _pairs.clear();
-    for (final completer in _idle.toList()) {
-      if (!completer.isCompleted) completer.complete();
-    }
   }
 
   void _accept(Socket local) {
@@ -154,9 +150,6 @@ final class LocalForwarder {
     } finally {
       pair.destroy();
       _pairs.remove(pair);
-      for (final completer in _idle.toList()) {
-        if (!completer.isCompleted) completer.complete();
-      }
     }
   }
 }

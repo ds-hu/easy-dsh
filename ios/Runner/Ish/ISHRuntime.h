@@ -25,7 +25,7 @@ typedef NS_ENUM(NSInteger, ISHErrorCode) {
     ISHErrorRootfsMissing = 2,
     /// A guest command could not be started.
     ISHErrorCommandStartFailed = 3,
-    /// A path escaped /workspace or the filesystem operation failed.
+    /// A path escaped /root, the sandbox, or the filesystem operation failed.
     ISHErrorFilesystem = 4,
     /// The requested run id is unknown (already finished or never started).
     ISHErrorUnknownRun = 5,
@@ -99,7 +99,7 @@ typedef void (^ISHRunExitBlock)(int runId, int exitCode, BOOL timedOut);
 /// Safe any time after boot; call it when the network path changes.
 - (void)refreshDNS;
 
-#pragma mark - Workspace filesystem (all paths must live under /workspace)
+#pragma mark - Sandbox filesystem (all paths must live under /root)
 
 /// Lists one directory, directories and files, without "." and "..".
 - (nullable NSArray<NSDictionary *> *)listDirectory:(NSString *)path
