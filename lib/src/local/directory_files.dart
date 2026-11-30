@@ -192,6 +192,9 @@ final class DirectoryFileSystem implements LocalFileSystem {
 
   String _guestOf(String hostPath) {
     final relative = p.relative(hostPath, from: _rootName);
-    return relative == '.' ? guestRoot : '$guestRoot/$relative';
+    // The UI and DSH speak POSIX paths, even when the host is Windows.
+    return relative == '.'
+        ? guestRoot
+        : '$guestRoot/${p.split(relative).join('/')}';
   }
 }

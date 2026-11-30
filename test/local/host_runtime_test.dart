@@ -589,6 +589,13 @@ void main() {
       );
       final entries = await fileSystem.list(SandboxPaths.home);
       expect(entries.map((entry) => entry.name), contains('notes.txt'));
+
+      // Entry paths stay POSIX guest paths on every host.
+      final nested = Directory(p.join(runtime.layout.home.path, 'sub'))
+        ..createSync(recursive: true);
+      File(p.join(nested.path, 'nested.txt')).writeAsStringSync('x');
+      final nestedEntries = await fileSystem.list('${SandboxPaths.home}/sub');
+      expect(nestedEntries.single.path, '${SandboxPaths.home}/sub/nested.txt');
     });
 
     test('keeps an existing home file over a legacy one', () async {
