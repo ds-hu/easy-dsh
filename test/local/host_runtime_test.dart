@@ -7,6 +7,7 @@ import 'package:easy_dsh/src/local/directory_files.dart';
 import 'package:easy_dsh/src/local/host_layout.dart';
 import 'package:easy_dsh/src/local/host_runtime.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
+import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 

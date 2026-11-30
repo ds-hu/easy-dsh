@@ -184,7 +184,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       diskBytes: await _diskFreeBytes(),
       // The UI and DSH speak POSIX guest paths; on the desktop they map to
       // the `<support>/home` directory.
-      sandboxPath: SandboxPaths.home,
+      sandboxPath: core.SandboxPaths.home,
       nodeVersion: nodeVersion,
       nodeTarget: nodeTarget,
     );
@@ -533,7 +533,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     await _layout.home.create(recursive: true);
     final fileSystem = DirectoryFileSystem(
       root: _layout.home,
-      guestRoot: SandboxPaths.home,
+      guestRoot: core.SandboxPaths.home,
     );
     _fileSystem = fileSystem;
     return fileSystem;
