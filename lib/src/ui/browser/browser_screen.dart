@@ -23,6 +23,20 @@ import '../widgets/empty_state.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
 import 'browser_keep_alive.dart';
+import 'browser_page_guard.dart';
+
+/// Settings shared by the Harness page and every window it opens.
+///
+/// Multi-window support is what keeps a page's `window.open()` (DSH signs in
+/// through a popup) from being handled as a top-level navigation that replaces
+/// the Harness with the popup's first document; `onCreateWindow` supplies the
+/// in-app window the engine then asks for.
+InAppWebViewSettings _webViewSettings() => InAppWebViewSettings(
+  mediaPlaybackRequiresUserGesture: false,
+  supportZoom: false,
+  javaScriptCanOpenWindowsAutomatically: true,
+  supportMultipleWindows: true,
+);
 
 /// The harness itself, inside the app where the platform has an embeddable
 /// WebView, and in the system browser on Linux.
@@ -47,13 +61,32 @@ final class _BrowserScreenState extends State<BrowserScreen> {
   int _generation = 0;
   String? _keepAliveKey;
   bool _restoredPage = false;
+  Uri? _pageLaunchUri;
+  Uri? _pageOrigin;
+
+  /// The native window the page asked for, while its in-app window is shown.
+  int? _popupWindowId;
+
+  /// Whether the popup's first document is still loading.
+  bool _popupLoading = true;
+
+  /// The page (assistant + origin) the current popup belongs to.
+  String? _popupOriginKey;
+
+  /// One automatic recovery from a foreign top-level document (`about:blank`).
+  bool _recoveredForeignPage = false;
 
   void _reload() {
     final controller = _webView;
     if (controller != null && !_failed) {
-      unawaited(controller.reload());
+      unawaited(_reloadCurrentPage(controller));
       return;
     }
+    _reloadFromLaunch();
+  }
+
+  /// Discards the native page and starts a new WebView from the launch URL.
+  void _reloadFromLaunch() {
     // A failed page is kept alive like any other; discard it so the next
     // WebView starts from the launch URL instead of reattaching the failure.
     final key = _keepAliveKey;
@@ -62,8 +95,124 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       _failed = false;
       _loading = true;
       _authRetried = false;
+      _recoveredForeignPage = false;
+      _clearPopupState();
       _generation++;
     });
+  }
+
+  /// Reloads what the page is showing, healing a page a new-window request
+  /// replaced with `about:blank` instead of reloading the blank document.
+  Future<void> _reloadCurrentPage(InAppWebViewController controller) async {
+    WebUri? current;
+    try {
+      current = await controller.getUrl();
+    } on Object {
+      current = null;
+    }
+    if (!mounted) return;
+    if (current != null &&
+        (current.scheme == 'http' || current.scheme == 'https')) {
+      try {
+        await controller.reload();
+      } on Object {
+        // The controller may already be detached; a fresh page is the fallback.
+        if (mounted) _reloadFromLaunch();
+      }
+      return;
+    }
+    final target = browserRecoveryTarget(
+      origin: _pageOrigin,
+      launchUri: _pageLaunchUri,
+    );
+    if (target == null) {
+      _reloadFromLaunch();
+      return;
+    }
+    await _loadPage(controller, target);
+  }
+
+  Future<void> _loadPage(InAppWebViewController controller, Uri uri) async {
+    try {
+      await controller.loadUrl(
+        urlRequest: URLRequest(url: WebUri(uri.toString())),
+      );
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  /// The route back into the page for a foreign top-level document.
+  ///
+  /// A window request that an engine routes into the page itself (instead of
+  /// opening the in-app window `onCreateWindow` provides) replaces the Harness
+  /// with `about:blank`. Recover once; a second foreign document is a failure
+  /// the Retry button can rebuild from.
+  void _healForeignPage(
+    InAppWebViewController controller,
+    WebUri? url,
+    Uri origin,
+  ) {
+    final scheme = url?.scheme;
+    if (browserIsForeignTopLevelDocument(scheme)) {
+      if (!_recoveredForeignPage) {
+        _recoveredForeignPage = true;
+        unawaited(_loadPage(controller, origin));
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+      return;
+    }
+    _recoveredForeignPage = false;
+    setState(() {
+      _loading = false;
+      _failed = false;
+      _authRetried = false;
+    });
+  }
+
+  /// Opens the in-app window a page's `window.open()` / `target="_blank"` asked
+  /// for. Returning `true` makes the engine hand the window to this WebView
+  /// instead of navigating the Harness page to its first document.
+  Future<bool> _onCreateWindow(
+    InAppWebViewController controller,
+    CreateWindowAction action,
+  ) async {
+    if (!mounted) return false;
+    setState(() {
+      _popupWindowId = action.windowId;
+      _popupLoading = true;
+    });
+    return true;
+  }
+
+  void _setPopupLoading(int windowId, bool loading) {
+    if (!mounted || _popupWindowId != windowId || _popupLoading == loading) {
+      return;
+    }
+    setState(() => _popupLoading = loading);
+  }
+
+  void _closePopup() {
+    if (!mounted || _popupWindowId == null) return;
+    setState(_clearPopupState);
+  }
+
+  void _closePopupWindow(int windowId) {
+    if (!mounted || _popupWindowId != windowId) return;
+    setState(_clearPopupState);
+  }
+
+  void _clearPopupState() {
+    _popupWindowId = null;
+    _popupLoading = true;
   }
 
   Future<void> _openExternally(AppModel model) async {
@@ -152,46 +301,55 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       });
     }
 
-    return Scaffold(
-      body: Column(
-        children: [
-          _BrowserBar(
-            assistant: widget.assistant,
-            status: status,
-            live: live,
-            local: widget.assistant.kind == AssistantKind.local,
-            onBack: () => Navigator.of(context).maybePop(),
-            onRefresh: online ? _reload : null,
-            onOpenExternal: online ? () => _openExternally(model) : null,
-            onCopyAddress: online ? () => _copyAddress(model) : null,
-            onDisconnect: live && status.isOnline
-                ? () => _disconnect(model)
-                : null,
-          ),
-          if (online && _loading && Capabilities.browserMode.hasWebView)
-            SizedBox(
-              height: 1.5,
-              child: LinearProgressIndicator(
-                minHeight: 1.5,
-                backgroundColor: colors.hairline,
-                color: colors.accent,
-              ),
+    return PopScope(
+      // The in-app window is a layer over the Harness page: Back closes it
+      // instead of leaving the screen behind it.
+      canPop: _popupWindowId == null,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _closePopup();
+      },
+      child: Scaffold(
+        body: Column(
+          children: [
+            _BrowserBar(
+              assistant: widget.assistant,
+              status: status,
+              live: live,
+              local: widget.assistant.kind == AssistantKind.local,
+              onBack: () => Navigator.of(context).maybePop(),
+              onRefresh: online ? _reload : null,
+              onOpenExternal: online ? () => _openExternally(model) : null,
+              onCopyAddress: online ? () => _copyAddress(model) : null,
+              onDisconnect: live && status.isOnline
+                  ? () => _disconnect(model)
+                  : null,
             ),
-          Expanded(
-            child: uri == null
-                ? _buildOffline(context, model, l10n, status)
-                // Load the launch URL when the session has one: it is how a
-                // direct or local Harness authenticates this client, and the
-                // server answers with the cookie the rest of the session uses.
-                : _buildBody(
-                    context,
-                    model,
-                    l10n,
-                    status.launchUri ?? uri,
-                    uri,
-                  ),
-          ),
-        ],
+            if (online && _loading && Capabilities.browserMode.hasWebView)
+              SizedBox(
+                height: 1.5,
+                child: LinearProgressIndicator(
+                  minHeight: 1.5,
+                  backgroundColor: colors.hairline,
+                  color: colors.accent,
+                ),
+              ),
+            Expanded(
+              child: uri == null
+                  ? _buildOffline(context, model, l10n, status)
+                  // Load the launch URL when the session has one: it is how a
+                  // direct or local Harness authenticates this client, and the
+                  // server answers with the cookie the rest of the session uses.
+                  : _buildBody(
+                      context,
+                      model,
+                      l10n,
+                      status.launchUri ?? uri,
+                      uri,
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -212,11 +370,19 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       );
     }
     final colors = DshColors.of(context);
+    _pageLaunchUri = launchUri;
+    _pageOrigin = origin;
     // The native page outlives this route: closing the Harness screen only
     // detached it, and reopening the same Harness origin reattaches it, so the
     // user returns to the page they left instead of the root URL.
     final keepAliveKey = browserPageKey(widget.assistant.id, origin);
     _keepAliveKey = keepAliveKey;
+    if (_popupOriginKey != keepAliveKey) {
+      // A window belongs to the page that opened it; a new page must not show
+      // the old native window.
+      _popupOriginKey = keepAliveKey;
+      _clearPopupState();
+    }
     final restored = browserKeepAlives.isLive(keepAliveKey);
     if (restored && !_restoredPage) {
       _restoredPage = true;
@@ -227,6 +393,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       });
     }
     final keepAlive = browserKeepAlives.acquire(keepAliveKey);
+    final popupWindowId = _popupWindowId;
     return Stack(
       children: [
         InAppWebView(
@@ -234,22 +401,16 @@ final class _BrowserScreenState extends State<BrowserScreen> {
           key: ValueKey('$origin#$_generation'),
           keepAlive: keepAlive,
           initialUrlRequest: URLRequest(url: WebUri(launchUri.toString())),
-          initialSettings: InAppWebViewSettings(
-            mediaPlaybackRequiresUserGesture: false,
-            supportZoom: false,
-          ),
+          initialSettings: _webViewSettings(),
           onWebViewCreated: (controller) => _webView = controller,
+          onCreateWindow: _onCreateWindow,
+          onCloseWindow: (controller) => _closePopup(),
           onLoadStart: (controller, url) {
             if (mounted) setState(() => _loading = true);
           },
           onLoadStop: (controller, url) {
-            if (mounted) {
-              setState(() {
-                _loading = false;
-                _failed = false;
-                _authRetried = false;
-              });
-            }
+            if (!mounted) return;
+            _healForeignPage(controller, url, origin);
           },
           onReceivedError: (controller, request, error) {
             if (mounted && (request.isForMainFrame ?? true)) {
@@ -272,6 +433,8 @@ final class _BrowserScreenState extends State<BrowserScreen> {
             }
           },
         ),
+        if (popupWindowId != null)
+          _buildPopupWindow(context, l10n, popupWindowId),
         if (_failed)
           ColoredBox(
             color: colors.backdrop,
@@ -282,6 +445,64 @@ final class _BrowserScreenState extends State<BrowserScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  /// The in-app window a page opened, drawn over the Harness page so the page
+  /// (and DSH's "waiting for sign in" state) survives the round trip.
+  Widget _buildPopupWindow(
+    BuildContext context,
+    AppLocalizations l10n,
+    int windowId,
+  ) {
+    final colors = DshColors.of(context);
+    return Positioned.fill(
+      child: Material(
+        color: colors.backdrop,
+        child: Column(
+          children: [
+            // The page below the app's own bar: its safe-area top inset is
+            // already consumed, so the window bar must not add it again.
+            MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: TopBar(
+                leading: IconButton(
+                  onPressed: _closePopup,
+                  tooltip: l10n.close,
+                  icon: const Icon(Icons.close_rounded, size: 22),
+                ),
+                title: l10n.browserWindow,
+                showBorder: true,
+              ),
+            ),
+            if (_popupLoading)
+              SizedBox(
+                height: 1.5,
+                child: LinearProgressIndicator(
+                  minHeight: 1.5,
+                  backgroundColor: colors.hairline,
+                  color: colors.accent,
+                ),
+              ),
+            Expanded(
+              child: InAppWebView(
+                key: ValueKey('browser-window#$windowId'),
+                windowId: windowId,
+                initialSettings: _webViewSettings(),
+                onCreateWindow: _onCreateWindow,
+                onCloseWindow: (controller) => _closePopupWindow(windowId),
+                onLoadStart: (controller, url) {
+                  _setPopupLoading(windowId, true);
+                },
+                onLoadStop: (controller, url) {
+                  _setPopupLoading(windowId, false);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

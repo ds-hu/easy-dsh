@@ -28,34 +28,7 @@ void main() {
     final world = (await E2eWorld.start())!;
     addTearDown(world.dispose);
 
-    await tester.pumpWidget(EasyDshApp(model: world.model));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-
-    await tester.tap(find.widgetWithText(FilledButton, l10n.addServer));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.addRemote));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.addViaPlugin));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, world.address);
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.tap(find.widgetWithText(FilledButton, l10n.addAndConnect));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, l10n.connectNow));
-    await tester.pump();
-
-    await pumpUntil(
-      (duration) => tester.pump(duration),
-      () => world.model.isOnline,
-      timeout: const Duration(minutes: 3),
-      reason: 'the tunnel did not come up',
-    );
-
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.tap(find.text(l10n.openHarness));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await _openHarness(tester, world, l10n);
 
     expect(find.byType(InAppWebView), findsOneWidget);
 
@@ -66,4 +39,71 @@ void main() {
       reason: 'the WebView never asked the door for the page',
     );
   }, skip: !supported);
+
+  testWidgets('a page window opens in-app and the page stays behind it', (
+    tester,
+  ) async {
+    final world = (await E2eWorld.start(openWindow: true))!;
+    addTearDown(world.dispose);
+
+    await _openHarness(tester, world, l10n);
+
+    await pumpUntil(
+      (duration) => tester.pump(duration),
+      () => find.byType(InAppWebView).evaluate().length >= 2,
+      timeout: const Duration(minutes: 1),
+      reason: 'the page window never opened in the app',
+    );
+    expect(
+      find.text(l10n.browserWindow),
+      findsOneWidget,
+      reason: 'the window is drawn over the page with its own bar',
+    );
+
+    await tester.tap(find.byTooltip(l10n.close));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(
+      find.byType(InAppWebView),
+      findsOneWidget,
+      reason: 'closing the window leaves the page it opened from',
+    );
+    expect(find.text(l10n.browserWindow), findsNothing);
+  }, skip: !supported);
+}
+
+/// Adds a remote assistant for [world] and opens its Harness page.
+Future<void> _openHarness(
+  WidgetTester tester,
+  E2eWorld world,
+  AppLocalizations l10n,
+) async {
+  await tester.pumpWidget(EasyDshApp(model: world.model));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+
+  await tester.tap(find.widgetWithText(FilledButton, l10n.addServer));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(l10n.addRemote));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(l10n.addViaPlugin));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField).first, world.address);
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester.tap(find.widgetWithText(FilledButton, l10n.addAndConnect));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton, l10n.connectNow));
+  await tester.pump();
+
+  await pumpUntil(
+    (duration) => tester.pump(duration),
+    () => world.model.isOnline,
+    timeout: const Duration(minutes: 3),
+    reason: 'the tunnel did not come up',
+  );
+
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.tap(find.text(l10n.openHarness));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
 }
