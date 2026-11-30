@@ -132,22 +132,21 @@ String shortenMiddle(String text, {int max = 38}) {
   return '${text.substring(0, head)}…${text.substring(text.length - tail)}';
 }
 
-/// The relative path below `/workspace` as breadcrumb segments; the workspace
-/// itself is the empty list.
-List<String> workspaceSegments(String path) {
-  if (path == core.SandboxPaths.workspace) return const [];
+/// The path below [root] as breadcrumb segments; [root] itself is the empty
+/// list. The root comes from the runtime's probe, because the desktop
+/// runtime's sandbox is an absolute host path rather than `/root`.
+List<String> sandboxSegments(String path, {required String root}) {
+  if (path == root) return const [];
   final normalized = core.SandboxPaths.normalize(path);
-  if (!core.SandboxPaths.isWithin(core.SandboxPaths.workspace, normalized)) {
+  if (!core.SandboxPaths.isWithin(root, normalized)) {
     return const [];
   }
-  return core.SandboxPaths.relative(
-    core.SandboxPaths.workspace,
-    normalized,
-  ).split('/');
+  return core.SandboxPaths.relative(root, normalized).split('/');
 }
 
-/// The guest path of the first [count] breadcrumb [segments].
-String workspacePathOf(List<String> segments, int count) {
-  if (count <= 0) return core.SandboxPaths.workspace;
-  return '${core.SandboxPaths.workspace}/${segments.take(count).join('/')}';
+/// The sandbox path of the first [count] breadcrumb [segments].
+String sandboxPathOf(List<String> segments, int count, {required String root}) {
+  if (count <= 0) return root;
+  return '${root.endsWith('/') ? root.substring(0, root.length - 1) : root}'
+      '/${segments.take(count).join('/')}';
 }

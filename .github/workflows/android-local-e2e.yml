@@ -3,7 +3,7 @@ name: android-local-e2e
 # Runs the real Android local deployment once, on a hardware-accelerated
 # emulator: real PRoot binaries from the APK, a real ubuntu-base download, a
 # real Node.js LTS tarball, a real npm install of @deepseek-ai/dsh and a real
-# `dsh web` health check. The unit suite keeps this path fake because it needs
+# `dsh web` start. The unit suite keeps this path fake because it needs
 # a device, a few hundred MB of downloads and 20-40 minutes.
 #
 # Manual only: it is the slowest workflow in the repository and only a change to

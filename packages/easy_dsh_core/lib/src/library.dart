@@ -30,7 +30,7 @@ typedef KeyPairGenerator = KeyPair Function();
 typedef IdGenerator = String Function();
 
 /// Thrown when a second local deployment is attempted. Version 2 keeps one
-/// Linux environment and one workspace per device.
+/// Linux environment and one sandbox per device.
 final class LocalLimitException implements Exception {
   /// Creates the exception.
   const LocalLimitException();

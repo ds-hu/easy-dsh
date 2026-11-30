@@ -30,7 +30,7 @@ final class LocalStepList extends StatelessWidget {
   const LocalStepList({super.key, required this.steps, required this.progress});
 
   /// The steps in plan order.
-  final List<LocalStepProgress> steps;
+  final List<LocalDeployEvent> steps;
 
   /// The overall fraction, 0 to 1.
   final double progress;
@@ -63,7 +63,7 @@ final class LocalStepList extends StatelessWidget {
 final class _StepRow extends StatelessWidget {
   const _StepRow({required this.progress});
 
-  final LocalStepProgress progress;
+  final LocalDeployEvent progress;
 
   @override
   Widget build(BuildContext context) {

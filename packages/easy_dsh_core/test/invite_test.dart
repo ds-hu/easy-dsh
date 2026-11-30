@@ -83,11 +83,6 @@ void main() {
       );
     });
 
-    test('tryParse returns null instead of throwing', () {
-      expect(Invite.tryParse('nope'), isNull);
-      expect(Invite.tryParse(_address)?.address, _address);
-    });
-
     test('never prints the address', () {
       expect(Invite.parse(_address).toString(), isNot(contains(_address)));
     });

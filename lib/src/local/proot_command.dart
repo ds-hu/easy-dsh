@@ -77,7 +77,7 @@ abstract final class ProotCommand {
 
   /// The guest working directories are absolute paths below the guest root.
   /// A `..` segment, a NUL or a backslash is refused instead of normalised,
-  /// because a workspace path must never silently become another directory.
+  /// because a sandbox path must never silently become another directory.
   static String validateGuestCwd(String value) {
     final candidate = value.trim();
     if (candidate.isEmpty || !candidate.startsWith('/')) {

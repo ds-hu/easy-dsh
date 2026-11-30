@@ -48,15 +48,7 @@ final class Invite {
   /// The official panel encodes the bare address, so this is usually null.
   final String? label;
 
-  /// Like [Invite.parse], but returns null instead of throwing.
-  static Invite? tryParse(String input) {
-    try {
-      return Invite.parse(input);
-    } on InviteException {
-      return null;
-    }
-  }
-
+  /// Reads a JSON payload that wraps an address, or null.
   static Invite? _fromJson(String text) {
     if (!text.startsWith('{')) return null;
     final Object? decoded;

@@ -27,7 +27,7 @@ enum LocalPhase {
   /// `dsh web` is coming up.
   starting,
 
-  /// `dsh web` answered its health check.
+  /// `dsh web` printed its URL and is serving.
   running,
 
   /// The last attempt failed; the message explains it.
@@ -51,35 +51,12 @@ enum LocalStep {
   /// The DSH package from npm.
   dsh,
 
-  /// A final health check.
+  /// A final version check.
   check,
 }
 
 /// One step's state.
 enum LocalStepState { pending, running, done, failed, skipped }
-
-/// A step transition, as the deployment UI receives it.
-final class LocalStepProgress {
-  /// Creates a snapshot of one step.
-  const LocalStepProgress({
-    required this.step,
-    required this.state,
-    this.fraction,
-    this.detail,
-  });
-
-  /// The step this snapshot is about.
-  final LocalStep step;
-
-  /// Its state.
-  final LocalStepState state;
-
-  /// How far the step is, 0 to 1, when it can be measured.
-  final double? fraction;
-
-  /// A short technical detail, safe to show under the step.
-  final String? detail;
-}
 
 /// One event from [LocalEnvironmentRuntime.install] or `updateDsh`: a step
 /// transition, or a line of command output for the log.
@@ -117,7 +94,6 @@ final class LocalDistroOption {
     required this.id,
     required this.label,
     required this.detail,
-    this.downloadBytes,
   });
 
   /// The stable identifier [LocalEnvironmentRuntime.install] accepts, e.g.
@@ -129,10 +105,6 @@ final class LocalDistroOption {
 
   /// A short technical line, e.g. `arm64 · ~33 MB`.
   final String detail;
-
-  /// The download size when the publisher states one, for the confirmation
-  /// text and the free-space check.
-  final int? downloadBytes;
 }
 
 /// What the runtime says about the device without changing anything.
@@ -145,7 +117,7 @@ final class LocalProbe {
     this.distroLabel,
     this.arch,
     this.diskBytes,
-    this.workspacePath,
+    this.sandboxPath,
     this.nodeVersion,
     this.nodeTarget,
   });
@@ -168,13 +140,13 @@ final class LocalProbe {
   /// Free bytes on the volume that holds the environment, when known.
   final int? diskBytes;
 
-  /// The workspace path the file manager and `dsh web` use.
-  final String? workspacePath;
+  /// The sandbox path the file manager and `dsh web` use.
+  final String? sandboxPath;
 
   /// A Node.js version already available on the device or recorded in the
   /// installed environment, when the runtime can answer without a guest exec
-  /// (desktop probes the host; iSH reads its install marker; PRoot leaves it
-  /// null because provisioning is what installs Node).
+  /// (desktop probes the host; iSH reads its install marker; PRoot reads its
+  /// ready marker after provisioning).
   final String? nodeVersion;
 
   /// The Node.js version the runtime would download when provisioning, when
@@ -219,7 +191,50 @@ final class LocalServer {
   final String? launchToken;
 }
 
-/// One row in the workspace file manager.
+/// The port the local Harness asks for when its configuration says automatic.
+///
+/// A stable port keeps the WebView origin — and with it the Harness's cookies
+/// and local storage — across app restarts. The start path only falls back to
+/// a free port when this one is already taken.
+const int preferredLocalPort = 3080;
+
+/// The loopback port to hand `dsh web`.
+///
+/// A user-chosen [configuredPort] wins; 0 asks for the automatic behaviour:
+/// [preferredLocalPort] when it is free, otherwise a port the OS hands out.
+Future<int> localStartPort(int configuredPort) async {
+  if (configuredPort > 0) return configuredPort;
+  if (await localPortIsFree(preferredLocalPort)) return preferredLocalPort;
+  return await reserveLocalPort();
+}
+
+/// Whether [port] can be bound on loopback right now.
+Future<bool> localPortIsFree(int port) async {
+  try {
+    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+    await socket.close();
+    return true;
+  } on SocketException {
+    return false;
+  }
+}
+
+/// Reserves an ephemeral loopback port, then releases it for `dsh web`.
+Future<int> reserveLocalPort() async {
+  try {
+    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = socket.port;
+    await socket.close();
+    return port;
+  } on SocketException catch (error) {
+    throw LocalRuntimeException(
+      'dsh_start_timeout',
+      'could not reserve a loopback port: ${error.message}',
+    );
+  }
+}
+
+/// One row in the sandbox file manager.
 final class LocalFileEntry {
   /// Creates a row.
   const LocalFileEntry({
@@ -246,7 +261,7 @@ final class LocalFileEntry {
   final DateTime modified;
 }
 
-/// The file manager and editor over one environment's workspace.
+/// The file manager and editor over one environment's sandbox.
 abstract interface class LocalFileSystem {
   /// Lists [path], directories first, then names.
   Future<List<LocalFileEntry>> list(String path);
@@ -287,7 +302,7 @@ final class LocalRuntimeException implements Exception {
       'LocalRuntimeException($code${detail == null ? '' : ': $detail'})';
 }
 
-/// Why a workspace file cannot be opened in the editor. [code] is stable.
+/// Why a sandbox file cannot be opened in the editor. [code] is stable.
 enum LocalFileProblem { tooLarge, notText }
 
 /// Thrown by [LocalFileSystem.readText] when the editor cannot show a file.
@@ -345,8 +360,9 @@ abstract interface class LocalEnvironmentRuntime {
     required void Function(LocalDeployEvent event) onEvent,
   });
 
-  /// Starts `dsh web` on [port] (0 asks the environment for a free one) and
-  /// returns once it answers. [onLog] receives every output line while the
+  /// Starts `dsh web` on [port]; 0 asks for the automatic port
+  /// ([preferredLocalPort] when it is free, else a free one). Returns once the
+  /// server printed its URL. [onLog] receives every output line while the
   /// server runs; [environment] is added on top of the runtime's own.
   Future<LocalServer> start({
     required int port,
@@ -360,7 +376,7 @@ abstract interface class LocalEnvironmentRuntime {
   /// Reads installed versions.
   Future<LocalVersions> versions();
 
-  /// The workspace file manager. Only valid once the environment is ready.
+  /// The sandbox file manager. Only valid once the environment is ready.
   Future<LocalFileSystem> files();
 
   /// Deletes the environment and everything in it. The controller confirms

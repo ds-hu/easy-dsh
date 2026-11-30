@@ -75,7 +75,6 @@ final class AppModel extends ChangeNotifier {
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final Map<String, AddressInfo> _addresses = {};
-  final List<TunnelPath> _pathHistory = [];
   final List<Duration> _latencyHistory = [];
 
   static const int _historyLimit = 60;
@@ -307,6 +306,15 @@ final class AppModel extends ChangeNotifier {
   /// Whether a local deployment record exists.
   bool get hasLocal => book.hasLocal;
 
+  /// Warms the local `dsh web` while the user is looking at the assistant, so
+  /// opening its Harness does not wait for a cold startup.
+  ///
+  /// Errors stay inside the controller: the visible start/connect path reports
+  /// them with the same phase and sentences.
+  Future<void> prewarmLocal() async {
+    await _local?.prewarm();
+  }
+
   /// Installs (or retries installing) the local environment.
   Future<void> installLocal({String? distroId}) async {
     final controller = await ensureLocal();
@@ -446,7 +454,6 @@ final class AppModel extends ChangeNotifier {
       _sessionAssistantId = assistant.id;
       _path = null;
       _relayPing = null;
-      _pathHistory.clear();
       _latencyHistory.clear();
       _status = const SessionStatus(phase: SessionPhase.connecting);
       _touchedThisSession = false;
@@ -486,7 +493,6 @@ final class AppModel extends ChangeNotifier {
       _status = const SessionStatus(phase: SessionPhase.idle);
       _path = null;
       _relayPing = null;
-      _pathHistory.clear();
       _latencyHistory.clear();
     } finally {
       _busy = false;
@@ -629,9 +635,7 @@ final class AppModel extends ChangeNotifier {
 
   void _onPath(TunnelPath path) {
     _path = path;
-    _pathHistory.add(path);
     _latencyHistory.add(path.latency);
-    if (_pathHistory.length > _historyLimit) _pathHistory.removeAt(0);
     if (_latencyHistory.length > _historyLimit) _latencyHistory.removeAt(0);
     _notify();
   }

@@ -240,24 +240,12 @@ NodeRelease? pickLatestLtsNode(
   String indexJson, {
   required String platform,
   required String arch,
-}) => _pickNode(indexJson, platform: platform, arch: arch, ltsOnly: true);
-
-/// Picks the newest Node.js release for [platform] and [arch] out of
-/// nodejs.org's `dist/index.json`, LTS or not.
-///
-/// Returns null for an unreadable index or an architecture Node.js does not
-/// publish.
-NodeRelease? pickLatestNode(
-  String indexJson, {
-  required String platform,
-  required String arch,
-}) => _pickNode(indexJson, platform: platform, arch: arch, ltsOnly: false);
+}) => _pickNode(indexJson, platform: platform, arch: arch);
 
 NodeRelease? _pickNode(
   String indexJson, {
   required String platform,
   required String arch,
-  required bool ltsOnly,
 }) {
   final target = _nodeTarget(platform, arch);
   if (target == null) return null;
@@ -265,7 +253,7 @@ NodeRelease? _pickNode(
   if (entries == null) return null;
   for (final entry in entries) {
     final ltsValue = entry['lts'];
-    if (ltsOnly && ltsValue is! String) continue;
+    if (ltsValue is! String) continue;
     final version = entry['version'];
     if (version is! String || version.isEmpty) continue;
     final files = entry['files'];
@@ -311,23 +299,11 @@ bool nodeVersionIsUsable(String version, {String minimum = '24.9.0'}) {
   return installed.atLeast(required);
 }
 
-/// What npm's registry says about `@deepseek-ai/dsh` right now.
-final class DshRelease {
-  /// Creates a release snapshot.
-  const DshRelease({required this.latest, required this.distTags});
-
-  /// The version npm's `latest` tag points at.
-  final String latest;
-
-  /// Every dist-tag, such as `next` or `beta`, mapped to its version.
-  final Map<String, String> distTags;
-}
-
-/// Reads the `dist-tags` of an npm registry document.
+/// Reads the `dist-tags.latest` version of an npm registry document.
 ///
 /// Throws [FormatException] when the document is not JSON or has no usable
 /// `latest` tag.
-DshRelease parseDshRegistry(String registryJson) {
+String parseDshRegistry(String registryJson) {
   final Object? decoded;
   try {
     decoded = jsonDecode(registryJson);
@@ -340,23 +316,14 @@ DshRelease parseDshRegistry(String registryJson) {
   if (decoded is! Map<String, Object?>) {
     throw const FormatException('the npm registry document must be an object');
   }
-  final tags = <String, String>{};
   final rawTags = decoded['dist-tags'];
-  if (rawTags is Map<String, Object?>) {
-    for (final entry in rawTags.entries) {
-      final value = entry.value;
-      if (value is String && value.trim().isNotEmpty) {
-        tags[entry.key] = value.trim();
-      }
-    }
-  }
-  final latest = tags['latest'];
-  if (latest == null || latest.isEmpty) {
+  final latest = rawTags is Map<String, Object?> ? rawTags['latest'] : null;
+  if (latest is! String || latest.trim().isEmpty) {
     throw const FormatException(
       'the npm registry document has no "latest" dist-tag',
     );
   }
-  return DshRelease(latest: latest, distTags: Map.unmodifiable(tags));
+  return latest.trim();
 }
 
 /// Whether the installed DSH package should be updated.
@@ -392,49 +359,3 @@ final class DshUpdate {
 /// Compares [installed] with [latest] and decides whether to offer an update.
 DshUpdate checkDshUpdate({String? installed, required String latest}) =>
     DshUpdate(installed: installed, latest: latest);
-
-/// Reads the minimum Node.js version out of an npm registry document.
-///
-/// [version] picks the version manifest to inspect (defaulting to the
-/// `latest` dist-tag); its `engines.node` is a range such as `>=24.9.0`, and
-/// the first `x.y.z` in it is returned. Returns null when the document, the
-/// manifest or the engine range cannot be read.
-String? minimumNodeFromRegistry(String registryJson, {String? version}) {
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(registryJson);
-  } on FormatException {
-    return null;
-  }
-  if (decoded is! Map<String, Object?>) return null;
-  final versions = decoded['versions'];
-  if (versions is! Map<String, Object?>) return null;
-  final chosen = version == null ? _latestFromTags(decoded) : version.trim();
-  if (chosen == null || chosen.isEmpty) return null;
-  final manifest =
-      versions[chosen] ??
-      (chosen.startsWith('v') ? versions[chosen.substring(1)] : null) ??
-      versions['v$chosen'];
-  if (manifest is! Map<String, Object?>) return null;
-  final engines = manifest['engines'];
-  if (engines is! Map<String, Object?>) return null;
-  final node = engines['node'];
-  if (node is! String) return null;
-  return RegExp(r'\d+\.\d+\.\d+').firstMatch(node)?.group(0);
-}
-
-String? _latestFromTags(Map<String, Object?> document) {
-  final tags = document['dist-tags'];
-  if (tags is! Map<String, Object?>) return null;
-  final latest = tags['latest'];
-  return latest is String ? latest.trim() : null;
-}
-
-/// Whether [installed] is at least [latest], comparing versions rather than
-/// strings. Unparseable versions are never at least anything.
-bool dshVersionAtLeast(String installed, String latest) {
-  final current = SemanticVersion.tryParse(installed);
-  final target = SemanticVersion.tryParse(latest);
-  if (current == null || target == null) return false;
-  return current.atLeast(target);
-}

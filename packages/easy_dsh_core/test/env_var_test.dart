@@ -49,49 +49,6 @@ void main() {
     });
   });
 
-  group('EnvVar.looksSecret', () {
-    test('recognises credential-looking names', () {
-      for (final name in <String>[
-        'OPENAI_API_KEY',
-        'GITHUB_TOKEN',
-        'DB_PASSWORD',
-        'CLIENT_SECRET',
-        'SSH_AUTH_SOCK',
-        'PERSONAL_PAT',
-        'DSH_CREDENTIAL',
-        'PASS',
-        'KEY',
-      ]) {
-        expect(
-          EnvVar(name: name, value: 'x').looksSecret,
-          isTrue,
-          reason: name,
-        );
-      }
-    });
-
-    test('leaves ordinary names alone', () {
-      for (final name in <String>[
-        'PATH',
-        'HOME',
-        'DSH_HOME',
-        'API_URL',
-        'LOG_LEVEL',
-        'AUTHOR',
-      ]) {
-        expect(
-          EnvVar(name: name, value: 'x').looksSecret,
-          isFalse,
-          reason: name,
-        );
-      }
-    });
-
-    test('is case-insensitive', () {
-      expect(EnvVar(name: 'openai_api_key', value: 'x').looksSecret, isTrue);
-    });
-  });
-
   group('EnvVar JSON and equality', () {
     test('round-trips through JSON', () {
       const variable = EnvVar(name: 'OPENAI_API_KEY', value: 'sk-test');

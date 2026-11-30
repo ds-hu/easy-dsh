@@ -22,7 +22,7 @@ import 'local_format.dart';
 import 'local_logs_screen.dart';
 import 'local_setup_screen.dart';
 import 'local_widgets.dart';
-import 'workspace_files_screen.dart';
+import 'sandbox_files_screen.dart';
 
 /// The instrument for the one local deployment: the phase and its actions, the
 /// runtime facts, DSH updates, the way into the sandbox, and removing it.
@@ -480,8 +480,8 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
                 mono: config.port != 0 || server != null,
               ),
               DetailRow(
-                label: l10n.fieldWorkspace,
-                value: probe?.workspacePath ?? SandboxPaths.workspace,
+                label: l10n.fieldSandbox,
+                value: probe?.sandboxPath ?? SandboxPaths.home,
                 mono: true,
               ),
               DetailRow(
@@ -627,7 +627,7 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (context) =>
-                        WorkspaceFilesScreen(assistant: current),
+                        SandboxFilesScreen(assistant: current),
                   ),
                 ),
               ),

@@ -73,7 +73,7 @@ prebuilt binary of unknown provenance) is worse.
   the fork guard; no kernel change.
 * **fakefs bind-mount stat device** — sibling projects patch this so `cp`
   across a static bind mount works. Easy DSH bind-mounts one *file*
-  (`/etc/resolv.conf`) and exposes the workspace through the bridge's fakefs
+  (`/etc/resolv.conf`) and exposes the sandbox through the bridge's fakefs
   operations, not a bind mount, so the bug is not on our path. `importFile`
   copies bytes through a guest fd instead of mounting a host directory, which
-  also keeps the workspace inside the fakefs and the app sandbox.
+  also keeps the sandbox inside the fakefs and the app sandbox.

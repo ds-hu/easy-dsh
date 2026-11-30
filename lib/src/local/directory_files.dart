@@ -9,18 +9,18 @@ import 'runtime.dart';
 
 /// The file manager over one directory on the device.
 ///
-/// Both the desktop runtime (`<app support>/local-dsh/workspace`) and Android
-/// (`<rootfs>/workspace`, i.e. the guest's `/workspace`) use this: the guest
-/// path `/workspace` is the root, and every path the UI sends is translated
-/// and checked against it, so a `..` or a symlink can never escape.
+/// Both the desktop runtime (`<app support>/local-dsh/home`) and Android
+/// (`<rootfs>/root`, i.e. the guest's `/root`) use this: [guestRoot] is the
+/// sandbox path the UI shows, and every path it sends is translated and
+/// checked against it, so a `..` or a symlink can never escape.
 final class DirectoryFileSystem implements LocalFileSystem {
   /// Creates a file system rooted at [root] shown as [guestRoot].
-  DirectoryFileSystem({required this.root, this.guestRoot = '/workspace'});
+  DirectoryFileSystem({required this.root, required this.guestRoot});
 
-  /// The directory on the device that holds the workspace.
+  /// The directory on the device that holds the sandbox home.
   final Directory root;
 
-  /// The absolute path the UI and DSH see (`/workspace`).
+  /// The absolute path the UI and DSH see, e.g. `/root`.
   final String guestRoot;
 
   String get _rootName => p.normalize(root.absolute.path);
@@ -101,7 +101,7 @@ final class DirectoryFileSystem implements LocalFileSystem {
   Future<void> delete(String path) async {
     final target = await _resolve(path);
     if (p.normalize(target) == _rootName) {
-      throw FileSystemException('the workspace itself cannot be deleted', path);
+      throw FileSystemException('the sandbox itself cannot be deleted', path);
     }
     if (await FileSystemEntity.isDirectory(target)) {
       await Directory(target).delete(recursive: true);
@@ -119,36 +119,36 @@ final class DirectoryFileSystem implements LocalFileSystem {
     final name = p.basename(source.path);
     final target = p.join(folder, name);
     if (!p.isWithin(_rootName, target)) {
-      throw FileSystemException('that name would leave the workspace', name);
+      throw FileSystemException('that name would leave the sandbox', name);
     }
     await Directory(folder).create(recursive: true);
     await source.copy(target);
   }
 
   /// Translates a guest path to a host path and refuses anything outside the
-  /// workspace, including any parent directory whose symlink target leaves it.
+  /// sandbox, including any parent directory whose symlink target leaves it.
   ///
   /// [FileSystemEntity.resolveSymbolicLinks] resolves every component, so a
-  /// path like `/workspace/link/passwd`, where `link` is a symlink to `/`, is
+  /// path like `/root/link/passwd`, where `link` is a symlink to `/`, is
   /// refused even though only the final component is checked lexically.
   Future<String> _resolve(String guestPath, {bool mustExist = true}) async {
     final normalized = _normalize(guestPath);
     if (normalized == null) {
-      throw FileSystemException('not an absolute workspace path', guestPath);
+      throw FileSystemException('not an absolute sandbox path', guestPath);
     }
     final relative = normalized == guestRoot
         ? ''
         : normalized.substring(guestRoot.length + 1);
     final candidate = p.normalize(p.join(_rootName, relative));
     if (candidate != _rootName && !p.isWithin(_rootName, candidate)) {
-      throw FileSystemException('path leaves the workspace', guestPath);
+      throw FileSystemException('path leaves the sandbox', guestPath);
     }
     final rootReal = await root.resolveSymbolicLinks();
     final existing = await _existingAncestor(candidate);
     if (existing != null) {
       final real = await Directory(existing).resolveSymbolicLinks();
       if (real != rootReal && !p.isWithin(rootReal, real)) {
-        throw FileSystemException('symlink leaves the workspace', guestPath);
+        throw FileSystemException('symlink leaves the sandbox', guestPath);
       }
     }
     if (!mustExist) return candidate;
@@ -158,13 +158,13 @@ final class DirectoryFileSystem implements LocalFileSystem {
     }
     final resolved = await File(candidate).resolveSymbolicLinks();
     if (resolved != rootReal && !p.isWithin(rootReal, resolved)) {
-      throw FileSystemException('symlink leaves the workspace', guestPath);
+      throw FileSystemException('symlink leaves the sandbox', guestPath);
     }
     return resolved;
   }
 
   /// The longest existing path at or above [path], or null when even the
-  /// workspace root is missing.
+  /// sandbox root is missing.
   Future<String?> _existingAncestor(String path) async {
     var probe = path;
     while (true) {

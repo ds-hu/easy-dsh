@@ -146,14 +146,11 @@ void main() {
       );
     });
 
-    test('normalizes a trailing slash and clears an empty token', () {
+    test('normalizes a trailing slash in the origin', () {
       expect(
         DirectLink.normalizeOrigin(Uri.parse('http://host:3080/')).toString(),
         'http://host:3080',
       );
-      final link = DirectLink(origin: Uri.parse('http://host'), token: 'x');
-      expect(link.withToken('  ').token, isNull);
-      expect(link.withOrigin(Uri.parse('http://host:9000/')).token, 'x');
     });
   });
 
@@ -176,7 +173,7 @@ void main() {
     test('local assistants carry a marker, not an address', () {
       final decoded = DshAssistant.fromJson(_local().toJson());
       expect(decoded.kind, AssistantKind.local);
-      expect(decoded.local!.environmentId, 'local');
+      expect(decoded.local, isNotNull);
       expect(decoded.addressLabel, isEmpty);
     });
   });

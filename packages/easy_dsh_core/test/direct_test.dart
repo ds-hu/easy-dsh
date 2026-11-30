@@ -57,7 +57,6 @@ void main() {
       final parsed = parseDirectAddress('https://app.example/');
       expect(parsed.origin, Uri.parse('https://app.example'));
       expect(parsed.token, isNull);
-      expect(parsed.launchUri, isNull);
     });
 
     test('reads the printed URL and extracts the launch token', () {
@@ -66,10 +65,6 @@ void main() {
       );
       expect(parsed.origin, Uri.parse('http://192.168.1.5:3080'));
       expect(parsed.token, 'abc123');
-      expect(
-        parsed.launchUri,
-        Uri.parse('http://192.168.1.5:3080/?token=abc123'),
-      );
     });
 
     test('keeps a reverse-proxy path prefix with its trailing slash', () {
@@ -79,10 +74,6 @@ void main() {
       expect(parsed.origin, Uri.parse('https://app.example/ui/'));
       expect(parsed.origin.path, '/ui/');
       expect(parsed.token, 'secret-token');
-      expect(
-        parsed.launchUri,
-        Uri.parse('https://app.example/ui/?token=secret-token'),
-      );
       expect(directDisplay(parsed.origin), 'app.example/ui');
     });
 

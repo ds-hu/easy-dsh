@@ -18,7 +18,6 @@ void main() {
 
       expect(status.launchUri, launch);
       expect(status.localUri, Uri.parse('http://127.0.0.1:37867'));
-      expect(status.copyWith(phase: SessionPhase.stopping).launchUri, launch);
     });
 
     test('a tunnel status has no launch URL', () {

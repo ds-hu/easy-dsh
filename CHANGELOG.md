@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.3
+
+- **The local deployment runs as root, without a `/workspace` directory.**
+  The environment used to create `/workspace` and run `dsh web` there. It now
+  uses the guest's own home, `/root`, as the working directory and `HOME`, and
+  the file manager — renamed **Sandbox files** — opens that root. Deployments
+  made by 0.3.2 have their `/workspace` files moved into the new home on first
+  use (existing names win, nothing is deleted), so files stay reachable.
+- **The local interface opens as soon as `dsh web` prints its URL.** The old
+  start path waited for a separate HTTP health check after the URL, which cost
+  a round trip on every launch; the printed URL is the readiness signal, and
+  the app opens it directly. The same change applies to the desktop, PRoot and
+  iSH runtimes.
+- **A stable port: 3080 first.** An automatic local server (port `0`) now binds
+  loopback 3080 when it is free and only falls back to another free port when
+  3080 is taken. A stable origin keeps the WebView's cookies and local storage
+  — and therefore the Harness login — across app restarts. An explicitly
+  configured port is still used as-is.
+- **The server warms before the screen opens.** Tapping a local assistant in
+  the list starts the server in the background while the detail screen is
+  pushed, and the connect tap reuses that start instead of launching a second
+  `dsh web`. Concurrent start/refresh calls share one probe and one launch.
+- **Version facts are cached in the ready marker.** Install and update record
+  Node, npm and DSH versions in `.easy-dsh-ready`; the management screen reads
+  them from disk instead of booting the guest three times. A deployment
+  installed by an older version gets one combined guest probe, then the cache
+  is written.
+- **Removed dead paths and duplicated helpers** across the app and
+  `easy_dsh_core`: the unused release-selection APIs, the iSH version
+  comparator, write-only bookkeeping fields and unused test seams. The
+  process-output helpers used by the runtimes are now shared instead of copied.
+
 ## 0.3.2
 
 - **Fix: the local Harness opened on "dsh web authentication required".**

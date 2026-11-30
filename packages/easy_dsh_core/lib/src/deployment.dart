@@ -52,8 +52,8 @@ enum EnvVarProblem {
 
 /// One `KEY=VALUE` pair the user configured for the local environment.
 ///
-/// Values whose name looks secret are stored in the private file and are
-/// never logged or shown in full, which is what [looksSecret] is for.
+/// Values are stored in the private file only; the app shows what the user
+/// typed so an edit can start from it.
 final class EnvVar {
   /// Creates a variable. Validation is a separate step so a form can keep an
   /// invalid draft; [LocalEnvironmentConfig.environment] drops invalid ones.
@@ -88,14 +88,11 @@ final class EnvVar {
     'HOME',
     'DSH_HOME',
   };
-  static final RegExp _secretNamePattern = RegExp(
-    r'(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PAT|CREDENTIAL|AUTH)(?:_|$)',
-  );
 
   /// The variable name, such as `DSH_HOST`.
   final String name;
 
-  /// The value. Secret when [looksSecret] is true.
+  /// The value.
   final String value;
 
   /// Checks [name], returning null when it is usable.
@@ -120,10 +117,6 @@ final class EnvVar {
     return null;
   }
 
-  /// Whether this variable's name looks like a credential, decided by the
-  /// name alone (`OPENAI_API_KEY`, `GITHUB_TOKEN`, `DB_PASSWORD`, …).
-  bool get looksSecret => _secretNamePattern.hasMatch(name.toUpperCase());
-
   /// Encodes the variable for storage. Contains the value, which may be
   /// secret.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -137,9 +130,6 @@ final class EnvVar {
 
   @override
   int get hashCode => Object.hash(name, value);
-
-  @override
-  String toString() => 'EnvVar($name, ${looksSecret ? '<redacted>' : value})';
 }
 
 LocalRuntimeKind _decodeRuntime(Object? raw) {
@@ -164,7 +154,7 @@ final class LocalEnvironmentConfig {
   });
 
   /// The configuration a fresh install starts from: the host runtime, a
-  /// `host` distribution label, port 0 (let `dsh web` pick one) and no
+  /// `host` distribution label, port 0 (automatic: 3080 when free) and no
   /// variables.
   factory LocalEnvironmentConfig.defaults() => const LocalEnvironmentConfig(
     runtime: LocalRuntimeKind.host,
@@ -271,23 +261,24 @@ final class LocalEnvironmentConfig {
   };
 }
 
-/// The one workspace a local environment owns, and the path helpers every
-/// sandbox operation goes through.
+/// The paths a local environment runs in, and the helpers every sandbox
+/// operation goes through.
 ///
-/// Paths are absolute POSIX paths; `..` is resolved rather than trusted, so a
-/// file-manager request can never step outside [workspace] by string
-/// construction alone. Callers still validate the final path with
-/// [isWithin].
+/// The guest runs as root with its home as the file manager's root; there is
+/// no second directory to manage. Paths are absolute POSIX paths; `..` is
+/// resolved rather than trusted, so a file-manager request can never step
+/// outside [home] by string construction alone. Callers still validate the
+/// final path with [isWithin].
 abstract final class SandboxPaths {
-  /// The workspace inside the environment, and the working directory of
-  /// `dsh web`.
-  static const String workspace = '/workspace';
+  /// The sandbox user's home, the working directory of `dsh web`, and the
+  /// root of the file manager.
+  static const String home = '/root';
 
   /// The guest directory the Harness stores its own state in.
   static const String dshHome = '/root/.dsh';
 
   /// Resolves `.` and `..` and removes repeated and trailing slashes, so
-  /// `/workspace/../etc` becomes `/etc`. Dot-dot above the root is clamped
+  /// `/root/../etc` becomes `/etc`. Dot-dot above the root is clamped
   /// at `/` rather than rejected.
   ///
   /// Throws [ArgumentError] when the path is not absolute or contains NUL.
@@ -309,7 +300,7 @@ abstract final class SandboxPaths {
   }
 
   /// Whether [child] is strictly inside [parent], after normalizing both.
-  /// A path is not inside itself; `/workspace2` is not inside `/workspace`.
+  /// A path is not inside itself; `/root2` is not inside `/root`.
   ///
   /// Throws [ArgumentError] for non-absolute paths or NUL.
   static bool isWithin(String parent, String child) {
@@ -331,22 +322,6 @@ abstract final class SandboxPaths {
       throw ArgumentError.value(name, 'name', 'escapes $base');
     }
     return combined;
-  }
-
-  /// The parent of [path]; the parent of the root is the root. Trailing
-  /// slashes are ignored.
-  static String parentOf(String path) {
-    final normalized = normalize(path);
-    if (normalized == '/') return '/';
-    final slash = normalized.lastIndexOf('/');
-    return slash <= 0 ? '/' : normalized.substring(0, slash);
-  }
-
-  /// The last segment of [path]; the root's basename is `/`.
-  static String basename(String path) {
-    final normalized = normalize(path);
-    if (normalized == '/') return '/';
-    return normalized.substring(normalized.lastIndexOf('/') + 1);
   }
 
   /// [child] relative to [parent], without a leading slash; the empty string
@@ -379,7 +354,6 @@ final class UbuntuRelease {
     required this.series,
     required this.arch,
     required this.download,
-    this.sha256,
     this.bytes,
   });
 
@@ -394,10 +368,6 @@ final class UbuntuRelease {
 
   /// The archive to download.
   final Uri download;
-
-  /// The SHA-256 of the archive, when the channel lists it separately; the
-  /// caller joins this with [parseSha256Sums].
-  final String? sha256;
 
   /// The archive size in bytes, when the directory listing shows one.
   final int? bytes;

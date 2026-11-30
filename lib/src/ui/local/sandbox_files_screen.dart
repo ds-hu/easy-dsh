@@ -21,24 +21,26 @@ import 'local_format.dart';
 import 'local_setup_screen.dart';
 import 'local_widgets.dart';
 
-/// The one workspace, `/workspace`, as a plain file manager: folders first,
-/// sizes and times quiet, and the four actions (open, rename, delete, upload)
-/// behind the rows and the bar.
-final class WorkspaceFilesScreen extends StatefulWidget {
+/// The sandbox as a plain file manager: folders first, sizes and times quiet,
+/// and the four actions (open, rename, delete, upload) behind the rows and the
+/// bar. It starts in the sandbox home: `/root` for the guest runtimes, the
+/// deployment's home directory on the desktop.
+final class SandboxFilesScreen extends StatefulWidget {
   /// Creates the screen.
-  const WorkspaceFilesScreen({super.key, required this.assistant});
+  const SandboxFilesScreen({super.key, required this.assistant});
 
-  /// The local assistant whose workspace is shown.
+  /// The local assistant whose sandbox is shown.
   final DshAssistant assistant;
 
   @override
-  State<WorkspaceFilesScreen> createState() => _WorkspaceFilesScreenState();
+  State<SandboxFilesScreen> createState() => _SandboxFilesScreenState();
 }
 
 enum _FilesProblem { unsupported, notInstalled, readFailed }
 
-final class _WorkspaceFilesScreenState extends State<WorkspaceFilesScreen> {
-  String _path = SandboxPaths.workspace;
+final class _SandboxFilesScreenState extends State<SandboxFilesScreen> {
+  String _path = SandboxPaths.home;
+  String? _root;
   LocalFileSystem? _files;
   List<LocalFileEntry>? _entries;
   _FilesProblem? _problem;
@@ -73,6 +75,12 @@ final class _WorkspaceFilesScreenState extends State<WorkspaceFilesScreen> {
       return;
     }
     try {
+      // The runtime names its own sandbox root; `/root` is only the guest
+      // default (the desktop runtime's home is an absolute host path).
+      _root ??= controller.probe?.sandboxPath ?? SandboxPaths.home;
+      if (_path == SandboxPaths.home && _root != SandboxPaths.home) {
+        _path = _root!;
+      }
       _files ??= await controller.files();
       final entries = await _files!.list(_path);
       if (!mounted) return;
@@ -359,7 +367,8 @@ final class _Breadcrumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = DshColors.of(context);
-    final segments = workspaceSegments(path);
+    final root = _root ?? SandboxPaths.home;
+    final segments = sandboxSegments(path, root: root);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(
@@ -377,9 +386,9 @@ final class _Breadcrumb extends StatelessWidget {
           children: [
             _crumb(
               context,
-              SandboxPaths.workspace,
+              root,
               active: segments.isEmpty,
-              onTap: () => onOpen(SandboxPaths.workspace),
+              onTap: () => onOpen(root),
             ),
             for (var index = 0; index < segments.length; index++) ...[
               Text(
@@ -390,7 +399,8 @@ final class _Breadcrumb extends StatelessWidget {
                 context,
                 segments[index],
                 active: index == segments.length - 1,
-                onTap: () => onOpen(workspacePathOf(segments, index + 1)),
+                onTap: () =>
+                    onOpen(sandboxPathOf(segments, index + 1, root: root)),
               ),
             ],
           ],
