@@ -86,7 +86,7 @@ void main() {
       );
     });
 
-    test('redacts a secret value in toString', () {
+    test('does not print the value in toString', () {
       expect(
         const EnvVar(name: 'OPENAI_API_KEY', value: 'sk-secret').toString(),
         isNot(contains('sk-secret')),
