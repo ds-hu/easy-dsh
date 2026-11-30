@@ -67,13 +67,13 @@ what each build supports for those three, and the native details behind them.
   release with a published `SHA256SUMS` digest is discovered live) → the
   Ubuntu base image (~30 MB) and a Node.js LTS tarball (~60 MB) are downloaded,
   checksum-verified and extracted → `apt` installs `ca-certificates`,
-  `libstdc++6` and `libatomic1` → Node and `@deepseek-ai/dsh@latest` are
-  installed inside the rootfs → `dsh web` starts on loopback. `libatomic1` is
-  not optional: the official Node.js Linux binaries link `libatomic.so.1` and
-  `ubuntu-base` does not ship it, so without the package `node --version`
-  aborts in the loader (exit 127, empty stdout) and the deploy stops at the
-  Node step. The base step re-checks the library on every install, so a rootfs
-  written by 0.3.0 is repaired in place.
+  `libstdc++6`, `libatomic1` and `xdg-user-dirs` → Node and
+  `@deepseek-ai/dsh@latest` are installed inside the rootfs → `dsh web` starts
+  on loopback. `libatomic1` is not optional: the official Node.js Linux
+  binaries link `libatomic.so.1` and `ubuntu-base` does not ship it, so without
+  the package `node --version` aborts in the loader (exit 127, empty stdout)
+  and the deploy stops at the Node step. The base step re-checks the library on
+  every install, so a rootfs written by 0.3.0 is repaired in place.
 - The published `ubuntu-base` image is prepared for a phone before the guest
   starts. Its `/etc/resolv.conf` is an **empty file**, which is why apt could
   not resolve anything: it is rewritten with the phone's resolvers (read from
@@ -97,6 +97,16 @@ what each build supports for those three, and the native details behind them.
   its own state in `/root/.dsh`. `dsh web` runs with that as its working
   directory and `HOME`, binds `127.0.0.1` with a launch token, and is only ever
   opened in the in-app WebView. There is no `/workspace` directory.
+- DSH's first-use Linux workspace lookup runs `xdg-user-dir DOCUMENTS` and
+  refuses a missing answer or `$HOME`, so the runtime also provides the XDG
+  Documents environment: `/root/.config/user-dirs.dirs` holds
+  `XDG_DOCUMENTS_DIR="$HOME/Documents"` and `/root/Documents` is created from
+  the host before every start (DSH creates the nested
+  `deepseek-harness/default-workspace` itself). `xdg-user-dirs` is part of the
+  base packages, and the installed binary is checked from the host on every
+  start (no extra PRoot command); a rootfs installed by an older app version
+  gets it from one `apt-get install` on its next start, and a failure there
+  only logs and never blocks `dsh web`.
 - The app opens the URL the server printed; it does not wait on a health
   endpoint first. The server prefers loopback port 3080 and falls back to a
   free port only when 3080 is taken, so the WebView origin (and DSH's cookies
@@ -143,10 +153,10 @@ what each build supports for those three, and the native details behind them.
 - The Xcode project has a "Build iSH Sandbox" phase that runs
   `ios/sandbox/ensure_artifacts.sh` before Sources. It builds the static
   libraries with meson/ninja/llvm-lld and prepares the Alpine 3.24.4 rootfs
-  (bash, coreutils, ca-certificates, nodejs 24.22.3, npm 11.12.1) as an iSH
-  fakefs. `build.yml` caches `ios/sandbox/build` and `ios/sandbox/resources`
-  by script/patch hash, so a cold CI run takes roughly half an hour and a warm
-  one a few minutes.
+  (bash, coreutils, ca-certificates, xdg-user-dirs, nodejs 24.22.3,
+  npm 11.12.1) as an iSH fakefs. `build.yml` caches `ios/sandbox/build` and
+  `ios/sandbox/resources` by script/patch hash, so a cold CI run takes roughly
+  half an hour and a warm one a few minutes.
 - First run installs `@deepseek-ai/dsh@latest` inside the guest from npm
   (minutes under the emulator); later runs start the provisioned
   `dsh web --port N --no-open` on loopback and open the URL it prints.
@@ -155,6 +165,13 @@ what each build supports for those three, and the native details behind them.
   "unbooted", so removing a booted
   environment writes a relaunch marker and finishes on the next app launch;
   the UI asks the user to restart.
+- DSH's first-use Linux workspace lookup runs `xdg-user-dir DOCUMENTS` and
+  refuses a missing answer or `$HOME`, so the runtime writes
+  `/root/.config/user-dirs.dirs` (`XDG_DOCUMENTS_DIR="$HOME/Documents"`) and
+  creates `/root/Documents` through the guest shell before every start; DSH
+  creates the nested `deepseek-harness/default-workspace` itself. The bundled
+  image ships `xdg-user-dirs`, and an environment extracted from an older
+  image installs it with one `apk add` on its first start, best effort.
 - iOS suspends a backgrounded app, so a local `dsh web` pauses while the app is
   not in the foreground (iOS cannot keep it alive). Use a remote assistant for
   an always-on Harness.

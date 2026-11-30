@@ -122,6 +122,16 @@ variables configured in the assistant are passed to the `dsh web` process (and
 to the setup commands) on top of a small fixed environment (`HOME`, `PATH`,
 `LANG`, `DSH_HOME`).
 
+Both guest runtimes also provide DSH's XDG Documents environment, because the
+first Linux workspace lookup runs `xdg-user-dir DOCUMENTS` and refuses a
+missing answer or `$HOME`: `/root/.config/user-dirs.dirs` contains
+`XDG_DOCUMENTS_DIR="$HOME/Documents"`, `/root/Documents` is created, and the
+`xdg-user-dirs` package supplies the tool. The file and directory are written
+again before every `dsh web` start, and a deployment whose guest was
+provisioned by an older app version installs the package once on its next
+start; none of it can block the server: a failure only logs. DSH creates the
+nested `Documents/deepseek-harness/default-workspace` itself.
+
 ### Management
 
 The local assistant screen owns the whole lifecycle:
@@ -163,6 +173,7 @@ packages/easy_dsh_core/lib/src/
   direct.dart         direct URL parsing, probing rules, classification (pure)
   release.dart        semver, release selection, update decisions (pure)
   deployment.dart     runtime kinds, distro catalog, env vars, paths (pure)
+  documents.dart      the guest XDG Documents environment DSH's workspace needs
 lib/src/local/
   runtime.dart        the platform runtime contract (this file's interface)
   download.dart       HTTP downloads, SHA-256, tar.gz extraction

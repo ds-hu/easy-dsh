@@ -1,9 +1,10 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// Libraries the extracted Ubuntu base needs before the guest can run the
-// official Node.js tarball. Kept apart from the PRoot runtime so both the
-// packages and the file check can be tested without a phone.
+// Packages the extracted Ubuntu base needs before the guest can run the
+// official Node.js tarball and `dsh web` in its one sandbox. Kept apart from
+// the PRoot runtime so both the packages and the file check can be tested
+// without a phone.
 
 import 'dart:io';
 
@@ -15,12 +16,20 @@ import 'ubuntu_release.dart';
 ///
 /// `ubuntu-base` already contains `libstdc++6`, but naming it keeps the step
 /// correct on an image that was trimmed further. `libatomic1` is the one that
-/// matters: the official Node.js Linux binaries link `libatomic.so.1`, and
+/// matters for Node.js: the official Linux binaries link `libatomic.so.1`, and
 /// without it the loader aborts with exit 127 before Node prints a version.
+///
+/// `xdg-user-dirs` is not a Node.js dependency. `dsh web` resolves its first
+/// default workspace through `xdg-user-dir DOCUMENTS` on Linux and refuses
+/// `$HOME`, so the guest needs the tool together with the user-dirs file the
+/// shared `GuestDocuments` contract provides; a fresh install gets it from
+/// here, and an environment from an older app version is repaired on its next
+/// start.
 const List<String> androidBasePackages = <String>[
   'ca-certificates',
   'libstdc++6',
   'libatomic1',
+  'xdg-user-dirs',
 ];
 
 /// The loader-visible libraries [androidBasePackages] must provide.
