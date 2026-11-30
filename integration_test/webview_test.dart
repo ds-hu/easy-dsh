@@ -5,7 +5,6 @@ import 'dart:io';
 
 import 'package:easy_dsh/app.dart';
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
-import 'package:easy_dsh/src/ui/widgets/top_bar.dart';
 import 'package:easy_dsh_core/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -60,29 +59,20 @@ void main() {
       findsOneWidget,
       reason: 'the window is drawn over the page with its own bar',
     );
+
+    // The window page closes itself once it has loaded; the app has to drop
+    // the window and leave the page it opened from. The third request is the
+    // window's own page, so a timeout also means its content never loaded in
+    // the window the app shows.
     await pumpUntil(
       (duration) => tester.pump(duration),
-      () => world.door.requests >= 3,
+      () =>
+          find.byType(InAppWebView).evaluate().length == 1 &&
+          world.door.requests >= 3,
       timeout: const Duration(minutes: 1),
-      reason: 'the window never loaded the page it was moved to',
+      reason: 'the window did not load its page and close back into the app',
     );
 
-    // The app bar's Back button carries the same "Close" tooltip; tap the one
-    // inside the window's own bar.
-    final windowBar = find.ancestor(
-      of: find.text(l10n.browserWindow),
-      matching: find.byType(TopBar),
-    );
-    await tester.tap(
-      find.descendant(of: windowBar, matching: find.byTooltip(l10n.close)),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(
-      find.byType(InAppWebView),
-      findsOneWidget,
-      reason: 'closing the window leaves the page it opened from',
-    );
     expect(find.text(l10n.browserWindow), findsNothing);
   }, skip: !supported);
 }
