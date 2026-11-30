@@ -107,6 +107,30 @@ void main() {
     // the launch token. The clean origin refuses a stranger (this is the "dsh
     // web authentication required" page the app used to show), the token visit
     // mints the auth cookie and redirects, and that cookie opens the Harness.
+    // DSH resolves its first default workspace with `xdg-user-dir DOCUMENTS`,
+    // which needs the XDG Documents environment the runtime writes on start.
+    // The guest is a plain directory on the host, so the sandbox file manager
+    // is the honest view of what a real `dsh web` will read.
+    final guestFiles = await runtime.files();
+    debugPrint(
+      '[e2e] user-dirs: '
+      '${await guestFiles.readText('/root/.config/user-dirs.dirs')}',
+    );
+    expect(
+      await guestFiles.readText('/root/.config/user-dirs.dirs'),
+      'XDG_DOCUMENTS_DIR="\$HOME/Documents"\n',
+      reason: 'the XDG Documents file must be what xdg-user-dir reads',
+    );
+    final home = await guestFiles.list('/root');
+    debugPrint(
+      '[e2e] sandbox home: ${home.map((entry) => entry.name).toList()}',
+    );
+    expect(
+      home.any((entry) => entry.name == 'Documents' && entry.isDirectory),
+      isTrue,
+      reason: 'xdg-user-dir must answer a real Documents directory',
+    );
+
     final token = server.launchToken;
     expect(token, isNotNull, reason: 'dsh web always prints a launch token');
     final client = HttpClient();
