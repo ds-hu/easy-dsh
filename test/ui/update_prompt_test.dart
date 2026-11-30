@@ -34,11 +34,35 @@ void main() {
     await settle(tester);
 
     expect(find.text('Version 0.3.0 is available'), findsOneWidget);
+    expect(find.text('Changes'), findsOneWidget);
     expect(find.textContaining('Fixed the tunnel handshake'), findsOneWidget);
     expect(find.text('Update now'), findsOneWidget);
     expect(find.text('Open the release page'), findsOneWidget);
     expect(find.text('Skip this version'), findsOneWidget);
     expect(find.text('Later'), findsOneWidget);
+  });
+
+  testWidgets('the prompt shows the full notes instead of a summary', (
+    tester,
+  ) async {
+    final harness = await Harness.create();
+    final notes = <String>[
+      '## Changes',
+      for (var index = 0; index < 12; index++) '- change number $index',
+    ].join('\n');
+    final controller = testUpdateController(
+      fetchRelease: fakeReleaseFetcher(
+        document: updateReleaseDocument(notes: notes),
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await _openPrompt(tester, harness, controller);
+
+    expect(find.text('Changes'), findsOneWidget);
+    // The last line is past the old line/character budget: the whole Markdown
+    // is rendered instead of the summary.
+    expect(find.textContaining('change number 11'), findsOneWidget);
   });
 
   testWidgets('Later closes the prompt and does not ask again this run', (

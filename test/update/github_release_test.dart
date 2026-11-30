@@ -114,30 +114,4 @@ void main() {
       expect(odd.isFinal, isFalse);
     });
   });
-
-  group('releaseNotesSummary', () {
-    test('returns short notes unchanged', () {
-      expect(releaseNotesSummary('Fixed a bug.'), 'Fixed a bug.');
-      expect(releaseNotesSummary('  Fixed a bug.  '), 'Fixed a bug.');
-    });
-
-    test('returns an empty string for empty notes', () {
-      expect(releaseNotesSummary(''), isEmpty);
-      expect(releaseNotesSummary('   \n  '), isEmpty);
-    });
-
-    test('cuts to the line budget with one ellipsis', () {
-      final notes = List<String>.generate(
-        10,
-        (index) => 'line $index',
-      ).join('\n');
-      final summary = releaseNotesSummary(notes, maximumLines: 3);
-      expect(summary, 'line 0\nline 1\nline 2…');
-    });
-
-    test('cuts to the character budget with one ellipsis', () {
-      final summary = releaseNotesSummary('abcdefghij', maximumCharacters: 4);
-      expect(summary, 'abcd…');
-    });
-  });
 }

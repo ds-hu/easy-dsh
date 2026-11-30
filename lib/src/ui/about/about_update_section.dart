@@ -8,9 +8,9 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../theme/tokens.dart';
-import '../../update/github_release.dart';
 import '../../update/update_controller.dart';
 import '../../update/update_platform.dart';
+import '../widgets/release_notes.dart';
 import '../widgets/surface.dart';
 import 'update_texts.dart';
 
@@ -87,21 +87,17 @@ final class AboutUpdateSection extends StatelessWidget {
   ) {
     final release = controller.release;
     final candidate = controller.candidate;
-    final notes = release == null ? '' : releaseNotesSummary(release.notes);
+    final notes = release?.notes ?? '';
     final children = <Widget>[
       Text(
         l10n.aboutUpdateAvailable(release?.versionLabel ?? ''),
         style: textTheme.bodyMedium?.copyWith(color: colors.ink),
       ),
-      if (notes.isNotEmpty) ...[
+      // The Settings page scrolls, so the notes are shown whole; cutting the
+      // raw Markdown would break its headings and lists.
+      if (notes.trim().isNotEmpty) ...[
         const SizedBox(height: DshSpace.xs),
-        Text(
-          notes,
-          style: textTheme.bodySmall?.copyWith(
-            color: colors.inkMuted,
-            height: 1.45,
-          ),
-        ),
+        ReleaseNotes(markdown: notes),
       ],
       const SizedBox(height: DshSpace.sm),
     ];
