@@ -10,7 +10,13 @@ what each build supports for those three, and the native details behind them.
 ## Android
 
 - `minSdk` 24; no upper bound beyond Flutter's.
-- The Harness UI opens in an in-app WebView (`flutter_inappwebview`).
+- The Harness UI opens in an in-app WebView (`flutter_inappwebview`). The
+  page is drawn edge to edge, and the app reserves the system navigation
+  bar's reported height below the page (`BrowserSafeArea`): the bar would
+  otherwise cover the Harness's bottom row — the chat composer on a phone.
+  The reserved strip is the app's background, adapts to the device (three
+  buttons, gesture bar, landscape side bar) and collapses while the keyboard,
+  which covers the bar, is open.
 - Camera scanning uses `mobile_scanner`; the `CAMERA` permission is requested
   at scan time, and a denied permission is explained rather than crashing.
 - **Cleartext HTTP is permitted app-wide** by
@@ -125,7 +131,9 @@ what each build supports for those three, and the native details behind them.
 
 - Deployment target 15.0 (Flutter's template default; libtailcat itself needs
   13+).
-- In-app WebView, camera scanning.
+- In-app WebView, camera scanning. As on Android, the WKWebView is inset
+  from the system UI drawn over it (`BrowserSafeArea`), so the home
+  indicator does not cover the Harness's bottom row.
 - `NSLocalNetworkUsageDescription` is set: tailcat tries direct paths on the
   local network before falling back to a relay, and direct mode can reach a
   LAN Harness.
