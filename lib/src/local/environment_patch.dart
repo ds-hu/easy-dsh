@@ -170,10 +170,20 @@ Future<void> _writeHosts(Directory rootfs, String hostname) async {
         parts.first == address &&
         parts.skip(1).contains('localhost');
   });
+  bool hasHostName(String address, String name) => lines.any((line) {
+    final parts = line.split('#').first.trim().split(RegExp(r'\s+'));
+    return parts.isNotEmpty &&
+        parts.first == address &&
+        parts.skip(1).contains(name);
+  });
   final buffer = StringBuffer(current);
   if (current.isNotEmpty && !current.endsWith('\n')) buffer.writeln();
   if (!hasLoopback('127.0.0.1')) {
     buffer.writeln('127.0.0.1 localhost $hostname'.trimRight());
+  } else if (!hasHostName('127.0.0.1', hostname)) {
+    // Ubuntu's base image already has a loopback line. Without the hostname
+    // alias `sudo` and some npm lifecycle scripts cannot resolve the machine.
+    buffer.writeln('127.0.0.1 $hostname');
   }
   if (!hasLoopback('::1')) {
     buffer.writeln('::1 localhost ip6-localhost ip6-loopback');

@@ -31,7 +31,15 @@ final class Invite {
     if (text.isEmpty) throw const InviteException(InviteProblem.empty);
 
     final wrapped = _fromJson(text) ?? _fromUri(text);
-    if (wrapped != null) return wrapped;
+    if (wrapped != null) {
+      // A richer payload is still an address carrier: a wrong scheme or a
+      // nonsense value must read as a malformed invite, not reach the tunnel
+      // and fail there.
+      if (!_hasPlausibleShape(wrapped.address)) {
+        throw const InviteException(InviteProblem.malformed);
+      }
+      return wrapped;
+    }
 
     final candidate = _findAddress(text);
     if (candidate == null) throw const InviteException(InviteProblem.noAddress);

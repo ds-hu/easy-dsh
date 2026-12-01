@@ -424,6 +424,19 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         'install the local deployment first',
       );
     }
+    for (final step in const [
+      LocalStep.runtime,
+      LocalStep.rootfs,
+      LocalStep.base,
+      LocalStep.node,
+    ]) {
+      _emitStep(
+        onEvent,
+        step,
+        LocalStepState.skipped,
+        detail: 'already installed',
+      );
+    }
     _emitStep(
       onEvent,
       LocalStep.dsh,
@@ -451,6 +464,13 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         LocalStep.dsh,
         LocalStepState.done,
         detail: '@deepseek-ai/dsh $version',
+      );
+      _emitStep(onEvent, LocalStep.check, LocalStepState.running);
+      _emitStep(
+        onEvent,
+        LocalStep.check,
+        LocalStepState.done,
+        detail: 'dsh $version',
       );
     } on LocalRuntimeException catch (error) {
       _emitStep(
@@ -600,13 +620,13 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       port: announced.port,
       uri: announced.uri,
       launchToken: announced.token,
+      pid: process.pid,
     );
   }
 
   @override
   Future<void> stop() async {
     final process = _serverProcess;
-    _serverProcess = null;
     _serverExitCode = null;
     if (process == null) return;
     try {
@@ -617,6 +637,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     }
     try {
       await process.exitCode.timeout(const Duration(seconds: 5));
+      _serverProcess = null;
       return;
     } on TimeoutException {
       // PRoot did not stop the traced tree politely; force it.
@@ -624,12 +645,46 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     try {
       process.kill(ProcessSignal.sigkill);
     } on ProcessException {
+      _serverProcess = null;
       return;
     }
     try {
       await process.exitCode.timeout(const Duration(seconds: 3));
+      _serverProcess = null;
     } on TimeoutException {
-      // Nothing else Dart can do; the orphan check happens on next start.
+      // Keep the handle: the next stop retries it instead of pretending the
+      // child is gone and leaving an untracked process behind.
+    }
+  }
+
+  @override
+  Future<void> stopAdoptedServer(int pid) async {
+    if (pid <= 0) return;
+    try {
+      Process.killPid(pid, ProcessSignal.sigterm);
+    } on Object {
+      // Already gone, or the pid belongs to something we cannot signal.
+    }
+    // Give PRoot a moment to take its traced tree down, then force it. The
+    // record is only adopted when its port answered, so this is the same
+    // process this runtime would have held.
+    for (var attempt = 0; attempt < 25; attempt++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!await _processExists(pid)) return;
+    }
+    try {
+      Process.killPid(pid, ProcessSignal.sigkill);
+    } on Object {
+      // Nothing else Dart can do; a later stop or start will try again.
+    }
+  }
+
+  Future<bool> _processExists(int pid) async {
+    if (!Platform.isLinux) return false;
+    try {
+      return await Directory('/proc/$pid').exists();
+    } on FileSystemException {
+      return false;
     }
   }
 
@@ -878,7 +933,9 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     if (cached != null) return cached;
     try {
       final info = await _native.resolve();
-      _nativeInfo = info;
+      // An incomplete snapshot (library dir not ready yet, say) must not be
+      // frozen for the session; only a usable one is worth caching.
+      if (info.isComplete) _nativeInfo = info;
       return info;
     } catch (_) {
       return null;

@@ -121,11 +121,26 @@ final class DirectoryFileSystem implements LocalFileSystem {
   Future<void> importFile(File source, String directory) async {
     final folder = await _resolve(directory);
     final name = p.basename(source.path);
+    if (name.isEmpty || name == '.' || name == '..') {
+      throw FileSystemException('that file has no usable name', name);
+    }
     final target = p.join(folder, name);
-    if (!p.isWithin(await root.resolveSymbolicLinks(), target)) {
+    final rootReal = await root.resolveSymbolicLinks();
+    if (target != rootReal && !p.isWithin(rootReal, target)) {
       throw FileSystemException('that name would leave the sandbox', name);
     }
     await Directory(folder).create(recursive: true);
+    // Never write through an existing symlink: an upload onto a link inside
+    // the sandbox could otherwise replace a file somewhere else on the device.
+    final existingType = await FileSystemEntity.type(
+      target,
+      followLinks: false,
+    );
+    if (existingType == FileSystemEntityType.link) {
+      await Link(target).delete();
+    } else if (existingType == FileSystemEntityType.directory) {
+      throw FileSystemException('a folder with that name already exists', name);
+    }
     await source.copy(target);
   }
 

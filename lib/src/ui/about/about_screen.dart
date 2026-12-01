@@ -13,6 +13,7 @@ import '../../theme/tokens.dart';
 import '../../update/update_scope.dart';
 import '../../version.dart';
 import '../widgets/brand.dart';
+import '../widgets/disclosure.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
 import 'about_update_section.dart';
@@ -96,22 +97,32 @@ final class AboutScreen extends StatelessWidget {
                     style: textTheme.bodySmall,
                   ),
                   const SizedBox(height: DshSpace.xl),
-                  Panel(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: DshSpace.md,
-                      vertical: DshSpace.xxs,
-                    ),
-                    borderRadius: DshRadius.control,
-                    child: DetailRow(
-                      label: l10n.aboutDiagnostics,
-                      value: diagnostics == null
-                          ? tunnelLibraryNote
-                          : '$tunnelLibraryNote · $diagnostics',
-                      mono: true,
+                  Disclosure(
+                    key: const ValueKey('about-details'),
+                    title: l10n.details,
+                    caption: l10n.aboutDiagnostics,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Panel(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: DshSpace.md,
+                            vertical: DshSpace.xxs,
+                          ),
+                          borderRadius: DshRadius.control,
+                          child: DetailRow(
+                            label: l10n.aboutDiagnostics,
+                            value: diagnostics == null
+                                ? tunnelLibraryNote
+                                : '$tunnelLibraryNote · $diagnostics',
+                            mono: true,
+                          ),
+                        ),
+                        const SizedBox(height: DshSpace.sm),
+                        Text(l10n.aboutBuiltOn, style: textTheme.bodySmall),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: DshSpace.sm),
-                  Text(l10n.aboutBuiltOn, style: textTheme.bodySmall),
                   const SizedBox(height: DshSpace.md),
                   _LinkRow(
                     icon: Icons.public_rounded,

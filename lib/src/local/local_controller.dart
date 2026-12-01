@@ -91,6 +91,7 @@ final class LocalController extends ChangeNotifier {
   bool _disposed = false;
   bool _updateAvailable = false;
   bool _distrosLoaded = false;
+  bool _deployed = false;
 
   static const int _logLimit = 400;
 
@@ -148,11 +149,12 @@ final class LocalController extends ChangeNotifier {
   /// Whether [loadDistros] has completed.
   bool get distrosLoaded => _distrosLoaded;
 
-  /// Whether the environment is installed and DSH is present.
-  bool get installed =>
-      _phase == LocalPhase.ready ||
-      _phase == LocalPhase.starting ||
-      _phase == LocalPhase.running;
+  /// Whether the environment is installed on disk.
+  ///
+  /// Derived from the probe rather than the phase: a server that failed to
+  /// start leaves the phase `failed`, but its rootfs and DSH package are still
+  /// there, so the UI must offer Start again instead of a fresh install.
+  bool get installed => _deployed;
 
   /// Whether the server is up.
   bool get running => _phase == LocalPhase.running && _server != null;
@@ -200,21 +202,28 @@ final class LocalController extends ChangeNotifier {
     try {
       final probe = await _runtime.probe();
       _probe = probe;
+      _deployed = probe.supported && probe.rootfsReady;
+      // A refresh explains the environment, it does not erase the failure
+      // that brought the user here: a failed start stays failed (with its
+      // sentence and Retry) until a start actually succeeds.
+      final keepFailure = _phase == LocalPhase.failed;
       if (!probe.supported) {
         _phase = LocalPhase.unsupported;
         _versions = const LocalVersions();
       } else if (probe.rootfsReady) {
         // A prewarm may already be booting; do not step on its phase.
-        if (_server == null && _phase != LocalPhase.starting) {
+        if (!keepFailure && _server == null && _phase != LocalPhase.starting) {
           _phase = LocalPhase.ready;
         }
         _versions = await _readVersions();
       } else {
-        _phase = LocalPhase.notInstalled;
+        if (!keepFailure) _phase = LocalPhase.notInstalled;
         _versions = const LocalVersions();
       }
-      _errorCode = null;
-      _errorDetail = null;
+      if (!keepFailure) {
+        _errorCode = null;
+        _errorDetail = null;
+      }
     } on LocalRuntimeException catch (error) {
       _fail(error.code, error.detail);
     } on Object catch (error) {
@@ -262,6 +271,7 @@ final class LocalController extends ChangeNotifier {
       // newer than this read, so drop the stale answer.
       if (!_canHydrate) return;
       _probe = probe;
+      _deployed = probe.supported && probe.rootfsReady;
       if (!probe.supported) {
         _phase = LocalPhase.unsupported;
         _versions = const LocalVersions();
@@ -295,15 +305,29 @@ final class LocalController extends ChangeNotifier {
         ..clear()
         ..addAll(await _runtime.distros());
       _distrosLoaded = true;
-      _errorCode = null;
-      _errorDetail = null;
+      // A discovery failure is not a deployment failure; a later success only
+      // clears the discovery error, never a broken install or server.
+      if (_isDiscoveryError(_errorCode)) {
+        _errorCode = null;
+        _errorDetail = null;
+      }
     } on LocalRuntimeException catch (error) {
-      _fail(error.code, error.detail);
+      _errorCode = error.code;
+      _errorDetail = error.detail;
     } on Object catch (error) {
-      _fail('distro_list_failed', error.toString());
+      _errorCode = 'distro_list_failed';
+      _errorDetail = error.toString();
     } finally {
       _notify();
     }
+  }
+
+  static bool _isDiscoveryError(String? code) {
+    if (code == null) return false;
+    final normalized = code.toLowerCase();
+    return normalized.contains('distro') ||
+        normalized.contains('release') ||
+        normalized.contains('github');
   }
 
   /// Provisions the environment with [distroId] (or the stored/default one).
@@ -311,6 +335,17 @@ final class LocalController extends ChangeNotifier {
   /// The book already owns this local assistant; a failed install is left in
   /// place so the user can retry, and never deletes a working rootfs.
   Future<void> install({String? distroId}) async {
+    if (_busy) return;
+    // A prewarm may be booting the old environment. Installing over it would
+    // race two runtimes on one rootfs; finish the boot, then replace it.
+    final booting = _startInFlight;
+    if (booting != null) {
+      try {
+        await booting;
+      } on Object {
+        // The install replaces whatever the failed boot left.
+      }
+    }
     if (_busy) return;
     _busy = true;
     _errorCode = null;
@@ -333,6 +368,7 @@ final class LocalController extends ChangeNotifier {
       );
       _probe = await _runtime.probe();
       _versions = await _readVersions();
+      _deployed = true;
       _phase = LocalPhase.ready;
     } on LocalRuntimeException catch (error) {
       _fail(error.code, error.detail);
@@ -348,6 +384,15 @@ final class LocalController extends ChangeNotifier {
   /// server when it was running.
   Future<void> updateDsh() async {
     if (_busy || !installed) return;
+    final booting = _startInFlight;
+    if (booting != null) {
+      try {
+        await booting;
+      } on Object {
+        // The update still replaces the package; the boot's failure is stale.
+      }
+    }
+    if (_busy) return;
     _busy = true;
     _errorCode = null;
     _errorDetail = null;
@@ -385,14 +430,23 @@ final class LocalController extends ChangeNotifier {
       final update = checkDshUpdate(installed: _versions.dsh, latest: latest);
       _latestDsh = update.latest;
       _updateAvailable = update.available;
-      _errorCode = null;
-      _errorDetail = null;
+      // Clearing here used to hide a failed start: the version check runs on
+      // screen open and has no say over whether the server booted.
+      final code = _errorCode?.toLowerCase() ?? '';
+      if (code.contains('update_check')) {
+        _errorCode = null;
+        _errorDetail = null;
+      }
     } on Object catch (error) {
       // An update check is optional; an offline device keeps the last answer.
       _latestDsh = null;
       _updateAvailable = false;
-      _errorCode = 'update_check_failed';
-      _errorDetail = error.toString();
+      // A failure to reach npm must not replace a server/install failure with
+      // a less useful sentence.
+      if (_phase != LocalPhase.failed) {
+        _errorCode = 'update_check_failed';
+        _errorDetail = error.toString();
+      }
     } finally {
       _notify();
     }
@@ -511,7 +565,13 @@ final class LocalController extends ChangeNotifier {
     // was checked; their state is newer than the record this call read, so it
     // wins.
     if (!_canAdopt) return;
-    _server = LocalServer(port: record.port, uri: record.uri);
+    _server = LocalServer(
+      port: record.port,
+      uri: record.uri,
+      pid: record.pid,
+      adopted: true,
+    );
+    _deployed = true;
     _phase = LocalPhase.running;
     _errorCode = null;
     _errorDetail = null;
@@ -531,6 +591,14 @@ final class LocalController extends ChangeNotifier {
       _phase != LocalPhase.starting;
 
   Future<LocalServer> _start() async {
+    if (_phase == LocalPhase.installing) {
+      // The runtime is replacing the rootfs; booting from it now would race
+      // the install and read a half-extracted tree.
+      throw const LocalRuntimeException(
+        'environment_not_ready',
+        'the environment is being installed',
+      );
+    }
     _phase = LocalPhase.starting;
     // Before the runtime launches anything, the only honest copy is that the
     // app is preparing. The runtime reports `booting` once the server exists.
@@ -561,10 +629,11 @@ final class LocalController extends ChangeNotifier {
         );
       }
       _server = server;
+      _deployed = true;
       _phase = LocalPhase.running;
       // Fire and forget: the record is only useful if this engine dies without
       // stopping the server, and no caller waits for a disk write to connect.
-      unawaited(_rememberServer(server.port));
+      unawaited(_rememberServer(server));
       _notify();
       return server;
     } on LocalRuntimeException catch (error) {
@@ -620,9 +689,21 @@ final class LocalController extends ChangeNotifier {
 
   /// Stops `dsh web`, keeping the environment.
   Future<void> stop() async {
+    // A start in flight owns the process until it resolves; stopping first
+    // would let its late handle resurrect a server the user just stopped.
+    final booting = _startInFlight;
+    if (booting != null) {
+      try {
+        await booting;
+      } on Object {
+        // Nothing to stop if the boot failed.
+      }
+    }
     if (_server == null) {
-      if (_phase == LocalPhase.running) {
-        _phase = LocalPhase.ready;
+      if (_phase == LocalPhase.running || _phase == LocalPhase.failed) {
+        _errorCode = null;
+        _errorDetail = null;
+        _phase = _deployed ? LocalPhase.ready : LocalPhase.notInstalled;
         _notify();
       }
       await _clearServerRecord();
@@ -638,17 +719,29 @@ final class LocalController extends ChangeNotifier {
     await start();
   }
 
-  /// Changes the stored configuration. A port change restarts a running
-  /// server so the browser's address stays truthful.
+  /// Changes the stored configuration.
+  ///
+  /// A port or environment change restarts a running server: both are read
+  /// when `dsh web` launches, and the browser and the guest would otherwise
+  /// keep using the old address or the old variables.
   Future<void> configure(LocalEnvironmentConfig next) async {
     if (_busy) return;
     final portChanged = next.port != _config.port;
+    final environmentChanged = !_sameEnvironment(next.env, _config.env);
     _config = next;
     await _persist(next);
     _notify();
-    if (portChanged && running) {
+    if ((portChanged || environmentChanged) && running) {
       await restart();
     }
+  }
+
+  static bool _sameEnvironment(List<EnvVar> a, List<EnvVar> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].name != b[i].name || a[i].value != b[i].value) return false;
+    }
+    return true;
   }
 
   /// Deletes the environment and everything in it. The caller confirms first;
@@ -662,6 +755,7 @@ final class LocalController extends ChangeNotifier {
       _server = null;
       _versions = const LocalVersions();
       _probe = await _runtime.probe();
+      _deployed = false;
       _phase = LocalPhase.notInstalled;
       _updateAvailable = false;
       _latestDsh = null;
@@ -741,6 +835,16 @@ final class LocalController extends ChangeNotifier {
   }
 
   Future<void> _stopServer() async {
+    final server = _server;
+    if (server != null && server.adopted && server.pid != null) {
+      // Adopted after an engine restart: this runtime never held the Process,
+      // so its own stop() has nothing to kill. Signal the recorded pid.
+      try {
+        await _runtime.stopAdoptedServer(server.pid!);
+      } on Object {
+        // The server may already be gone.
+      }
+    }
     try {
       await _runtime.stop();
     } on Object {
@@ -751,9 +855,7 @@ final class LocalController extends ChangeNotifier {
     // restart, even though its process is gone by now anyway.
     await _clearServerRecord();
     if (_phase == LocalPhase.running || _phase == LocalPhase.starting) {
-      _phase = _probe?.rootfsReady ?? true
-          ? LocalPhase.ready
-          : LocalPhase.notInstalled;
+      _phase = _deployed ? LocalPhase.ready : LocalPhase.notInstalled;
     }
   }
 
@@ -792,10 +894,13 @@ final class LocalController extends ChangeNotifier {
   ///
   /// A failed write only costs one extra server start after the app process
   /// dies, never a failed launch, so the error is deliberately invisible.
-  Future<void> _rememberServer(int port) {
+  Future<void> _rememberServer(LocalServer server) {
     final records = _serverRecords;
     if (records == null) return Future<void>.value();
-    return _writeServerRecord(records, LocalServerRecord(port: port));
+    return _writeServerRecord(
+      records,
+      LocalServerRecord(port: server.port, pid: server.pid),
+    );
   }
 
   /// Clears the saved port, best effort; a stale record fails its own check on

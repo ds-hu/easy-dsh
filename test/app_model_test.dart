@@ -1,6 +1,7 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:easy_dsh/src/storage/file_book_store.dart';
@@ -52,6 +53,15 @@ void main() {
       expect(migrated.plugin?.tunnelPort, defaultTunnelPort);
       expect(migrated.plugin?.forwardedPort, defaultForwardedPort);
       expect(harness.model.selectedAssistant?.id, 'old-1');
+    });
+
+    test('offers a reset when the stored book cannot be read', () async {
+      final harness = await Harness.create(
+        bookReadError: const FileSystemException('permission denied'),
+      );
+      expect(harness.model.loading, isFalse);
+      expect(harness.model.loadError, isNotNull);
+      expect(harness.model.book.isEmpty, isTrue);
     });
 
     test('offers a reset when the stored book is damaged', () async {
@@ -220,6 +230,41 @@ void main() {
       expect(harness.model.phase, SessionPhase.idle);
       expect(harness.model.path, isNull);
       expect(harness.model.latencyHistory, isEmpty);
+    });
+
+    test('cancels a connect that is still booting', () async {
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
+      harness.tunnel.nextStartGate = Completer<void>();
+      final connecting = harness.model.connect(assistant);
+      await Future<void>.delayed(Duration.zero);
+      expect(harness.model.phase, SessionPhase.connecting);
+
+      final cancelling = harness.model.disconnect();
+      harness.tunnel.last.startGate!.complete();
+      await cancelling;
+      await connecting;
+
+      expect(harness.model.phase, SessionPhase.idle);
+      expect(harness.model.sessionAssistant, isNull);
+      expect(harness.tunnel.last.stopped, isTrue);
+    });
+
+    test('deleting an assistant cancels its booting connect', () async {
+      final assistant = testAssistant();
+      final harness = await Harness.create(assistants: [assistant]);
+      harness.tunnel.nextStartGate = Completer<void>();
+      final connecting = harness.model.connect(assistant);
+      await Future<void>.delayed(Duration.zero);
+
+      final removing = harness.model.removeAssistant(assistant);
+      harness.tunnel.last.startGate!.complete();
+      await removing;
+      await connecting;
+
+      expect(harness.model.book.isEmpty, isTrue);
+      expect(harness.model.phase, SessionPhase.idle);
+      expect(harness.tunnel.last.stopped, isTrue);
     });
 
     test('retry starts a fresh session for the same assistant', () async {

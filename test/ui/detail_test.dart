@@ -16,6 +16,19 @@ void main() {
 
   const tall = Size(420, 1400);
 
+  /// Opens the collapsed technical facts on the detail page. The everyday
+  /// page keeps them behind "Details"; a test that asserts a key, a port or a
+  /// stored token has to ask for them first.
+  Future<void> openDetails(WidgetTester tester) async {
+    final title = find.text(l10n.details);
+    expect(title, findsOneWidget);
+    await tester.ensureVisible(title);
+    await tester.pump();
+    await tester.tap(title);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
   Future<Harness> onlinePlugin(
     WidgetTester tester, {
     bool direct = true,
@@ -49,15 +62,22 @@ void main() {
       expect(find.byType(SignalTrace), findsOneWidget);
       expect(find.text(l10n.statusIdle), findsWidgets);
       expect(find.text(l10n.sectionKey), findsOneWidget);
+      // The key, the server facts and the ports are technical; the everyday
+      // page only names the group.
+      expect(find.textContaining('nodekey:'), findsNothing);
+      expect(find.text(l10n.sectionServer), findsNothing);
+      expect(find.text(l10n.sectionPorts), findsNothing);
+      expect(find.text(l10n.probeEmpty), findsOneWidget);
+      expect(find.text(l10n.sectionStartup), findsOneWidget);
+      expect(find.text(l10n.autoOpenHelp), findsOneWidget);
+      expect(find.text(l10n.sectionConnection), findsNothing);
+
+      await openDetails(tester);
       expect(find.textContaining('nodekey:'), findsWidgets);
       expect(find.text(l10n.sectionServer), findsOneWidget);
       expect(find.text(l10n.sectionPorts), findsOneWidget);
       expect(find.text('13080'), findsOneWidget);
       expect(find.text('18080'), findsOneWidget);
-      expect(find.text(l10n.probeEmpty), findsOneWidget);
-      expect(find.text(l10n.sectionStartup), findsOneWidget);
-      expect(find.text(l10n.autoOpenHelp), findsOneWidget);
-      expect(find.text(l10n.sectionConnection), findsNothing);
     },
   );
 
@@ -148,14 +168,19 @@ void main() {
 
     expect(find.byType(SignalTrace), findsOneWidget);
     expect(find.text(l10n.sectionConnection), findsOneWidget);
+    expect(find.text(l10n.directEditOrigin), findsNothing);
+    expect(find.text(maskedToken(token)), findsNothing);
+    expect(find.text(l10n.sectionKey), findsNothing);
+    expect(find.text(l10n.sectionPorts), findsNothing);
+
+    await openDetails(tester);
+    expect(find.text(l10n.sectionConnection), findsNWidgets(2));
     expect(find.text(l10n.directEditOrigin), findsOneWidget);
     expect(find.text('192.168.1.20:3080'), findsWidgets);
     expect(find.text(l10n.directEditToken), findsOneWidget);
     expect(find.text(maskedToken(token)), findsOneWidget);
     expect(find.text(l10n.valueStored), findsOneWidget);
     expect(find.text(token), findsNothing);
-    expect(find.text(l10n.sectionKey), findsNothing);
-    expect(find.text(l10n.sectionPorts), findsNothing);
   });
 
   testWidgets('a direct path comes online from the probe', (tester) async {

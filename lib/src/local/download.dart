@@ -185,7 +185,18 @@ Future<void> _extractArchive(Archive tar, Directory destination) async {
       continue;
     }
     if (entry.isHardLink) {
-      pendingLinks.add((path: target, target: entry.symbolicLink!, hard: true));
+      // The decoder rewrites a hard link's target relative to the link's own
+      // folder; joining it with the archive root would look for the source in
+      // the wrong directory (or silently skip every hard link).
+      final source = p.normalize(
+        p.join(p.dirname(target), entry.symbolicLink!),
+      );
+      if (!p.isWithin(root, source)) {
+        throw FormatException(
+          'archive hard link escapes destination: ${entry.name}',
+        );
+      }
+      pendingLinks.add((path: target, target: source, hard: true));
       continue;
     }
     if (entry.isDirectory) {
@@ -221,10 +232,15 @@ Future<void> _extractArchive(Archive tar, Directory destination) async {
       await File(link.path).delete();
     }
     if (link.hard) {
-      final source = File(p.normalize(p.join(root, link.target)));
-      if (await source.exists()) {
-        await source.copy(link.path);
+      final source = File(link.target);
+      if (!await source.exists()) {
+        // A silently missing hard link makes the extracted tree subtly wrong
+        // (npm's `.bin` shims are hard links); fail the install instead.
+        throw FormatException(
+          'archive hard link target is missing: ${link.target}',
+        );
       }
+      await source.copy(link.path);
     } else {
       await Link(link.path).create(link.target);
     }

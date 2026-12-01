@@ -202,7 +202,13 @@ final class LocalVersions {
 /// A running `dsh web` inside the local environment.
 final class LocalServer {
   /// Creates the handle.
-  const LocalServer({required this.port, required this.uri, this.launchToken});
+  const LocalServer({
+    required this.port,
+    required this.uri,
+    this.launchToken,
+    this.pid,
+    this.adopted = false,
+  });
 
   /// The loopback port it bound.
   final int port;
@@ -212,6 +218,16 @@ final class LocalServer {
 
   /// The launch token from the printed URL, when the runtime captured it.
   final String? launchToken;
+
+  /// The host process id, when the runtime can report one.
+  ///
+  /// Needed to stop a server adopted from a saved record after the engine
+  /// restarted: no [Process] handle exists for it, only this id survived.
+  final int? pid;
+
+  /// Whether this handle was recovered from a saved port rather than started
+  /// by the current runtime.
+  final bool adopted;
 }
 
 /// The port the local Harness asks for when its configuration says automatic.
@@ -408,6 +424,12 @@ abstract interface class LocalEnvironmentRuntime {
 
   /// Stops the server, if running. Idempotent.
   Future<void> stop();
+
+  /// Stops a server adopted from a saved record.
+  ///
+  /// The current runtime has no [Process] handle for it, so this signals
+  /// [pid] directly. Runtimes without a host process (iOS) do nothing.
+  Future<void> stopAdoptedServer(int pid);
 
   /// Reads installed versions.
   Future<LocalVersions> versions();

@@ -24,6 +24,9 @@ final class FakeSession implements SessionDriver {
   /// Whether [start] ran.
   bool started = false;
 
+  /// When set, [start] waits for it, the way a real session boots.
+  Completer<void>? startGate;
+
   /// Whether [stop] ran.
   bool stopped = false;
 
@@ -43,6 +46,8 @@ final class FakeSession implements SessionDriver {
   Future<void> start() async {
     started = true;
     _emit(const SessionStatus(phase: SessionPhase.connecting));
+    final gate = startGate;
+    if (gate != null) await gate.future;
   }
 
   @override
@@ -128,10 +133,13 @@ final class FakeTunnel {
   /// The most recent session.
   FakeSession get last => sessions.last;
 
+  /// Gate handed to the next session's [FakeSession.start].
+  Completer<void>? nextStartGate;
+
   /// The session factory to hand to `AppModel`.
   SessionDriver call(PluginLink link) {
     links.add(link);
-    final session = FakeSession();
+    final session = FakeSession()..startGate = nextStartGate;
     sessions.add(session);
     return session;
   }

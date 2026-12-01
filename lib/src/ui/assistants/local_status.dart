@@ -13,7 +13,7 @@ import '../../theme/tokens.dart';
 String localStatusWord(AppLocalizations l10n, LocalPhase? phase) =>
     switch (phase) {
       null => l10n.localStatusNotInstalled,
-      LocalPhase.unsupported => l10n.localUnsupported,
+      LocalPhase.unsupported => l10n.localStatusUnavailable,
       LocalPhase.notInstalled => l10n.localStatusNotInstalled,
       LocalPhase.installing => l10n.localStatusInstalling,
       LocalPhase.starting => l10n.localStatusStarting,

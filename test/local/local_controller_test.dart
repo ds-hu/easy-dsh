@@ -109,6 +109,165 @@ void main() {
     });
   });
 
+  group('LocalController lifecycle races', () {
+    test(
+      'stop waits for an in-flight start instead of resurrecting it',
+      () async {
+        final runtime = _installedRuntime();
+        final controller = _controller(runtime);
+        addTearDown(controller.dispose);
+        await controller.hydrate();
+
+        final starting = controller.start();
+        await _settle();
+        final stopping = controller.stop();
+        runtime.finishStart();
+        await starting;
+        await stopping;
+
+        expect(controller.phase, LocalPhase.ready);
+        expect(controller.server, isNull);
+        expect(runtime.stopCalls, 1);
+      },
+    );
+
+    test('install waits for an in-flight start before replacing it', () async {
+      final runtime = _installedRuntime()..installEnabled = true;
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      final starting = controller.start();
+      await _settle();
+      final installing = controller.install();
+      await _settle();
+      // The install must not race the boot on one rootfs.
+      expect(runtime.installCalls, 0);
+
+      runtime.finishStart();
+      await starting;
+      await installing;
+
+      expect(runtime.installCalls, 1);
+      expect(controller.phase, LocalPhase.ready);
+      expect(controller.installed, isTrue);
+    });
+
+    test('a failed start keeps the deployment installed', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+      expect(controller.installed, isTrue);
+
+      final starting = controller.start();
+      await _settle();
+      runtime.failStart(
+        const LocalRuntimeException('dsh_exited', 'the server exited'),
+      );
+      await expectLater(starting, throwsA(isA<LocalRuntimeException>()));
+
+      expect(controller.phase, LocalPhase.failed);
+      // The rootfs is still there: the UI offers Start again, not a reinstall.
+      expect(controller.installed, isTrue);
+    });
+  });
+
+  group('LocalController discovery', () {
+    test(
+      'a distro failure does not turn a running deployment failed',
+      () async {
+        final runtime = _installedRuntime()
+          ..distrosError = const LocalRuntimeException(
+            'distro_list_failed',
+            'the release list did not answer',
+          );
+        final controller = _controller(runtime);
+        addTearDown(controller.dispose);
+        await controller.hydrate();
+        expect(controller.phase, LocalPhase.ready);
+
+        await controller.loadDistros();
+
+        expect(controller.phase, LocalPhase.ready);
+        expect(controller.errorCode, 'distro_list_failed');
+      },
+    );
+
+    test('a later discovery clears only the discovery error', () async {
+      final runtime = _installedRuntime()
+        ..distrosError = const LocalRuntimeException(
+          'distro_list_failed',
+          'offline',
+        );
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+      await controller.loadDistros();
+      expect(controller.errorCode, 'distro_list_failed');
+
+      runtime.distrosError = null;
+      await controller.loadDistros();
+
+      expect(controller.errorCode, isNull);
+      expect(controller.phase, LocalPhase.ready);
+    });
+  });
+
+  group('LocalController adopted server', () {
+    test('stops the recorded process when the handle is adopted', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 3080, pid: 4242),
+      );
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async => true,
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      await controller.adoptSavedServer();
+      expect(controller.server?.adopted, isTrue);
+      expect(controller.server?.pid, 4242);
+
+      await controller.stop();
+
+      expect(runtime.stoppedAdoptedPids, [4242]);
+      expect(controller.phase, LocalPhase.ready);
+      expect(store.record, isNull);
+    });
+  });
+
+  group('LocalController configuration', () {
+    test('an environment change restarts a running server', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+      final starting = controller.start();
+      await _settle();
+      runtime.finishStart();
+      await starting;
+      expect(controller.phase, LocalPhase.running);
+
+      final configuring = controller.configure(
+        controller.config.copyWith(
+          env: const [EnvVar(name: 'DSH_HOST', value: '127.0.0.1')],
+        ),
+      );
+      await _settle();
+      runtime.finishStart();
+      await configuring;
+
+      expect(runtime.stopCalls, 1);
+      expect(runtime.startCalls, 2);
+      expect(controller.phase, LocalPhase.running);
+      expect(controller.config.env.single.name, 'DSH_HOST');
+    });
+  });
+
   group('LocalController start stages', () {
     test('reports preparing, then booting, then clears on success', () async {
       final runtime = _installedRuntime();

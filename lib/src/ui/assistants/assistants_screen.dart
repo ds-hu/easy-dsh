@@ -306,6 +306,10 @@ final class _AssistantsScreenState extends State<AssistantsScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      // The sheet is a multi-step form; a stray tap outside it must not throw
+      // away a key the user already pasted. Its own close button is explicit.
+      isDismissible: false,
+      enableDrag: false,
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (context) => AddAssistantSheet(model: model),
     );
@@ -320,6 +324,8 @@ final class _AssistantsScreenState extends State<AssistantsScreen>
           context: context,
           isScrollControlled: true,
           useSafeArea: true,
+          isDismissible: false,
+          enableDrag: false,
           constraints: const BoxConstraints(maxWidth: 560),
           builder: (context) => DirectAddSheet(model: model),
         );

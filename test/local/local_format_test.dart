@@ -25,6 +25,22 @@ void main() {
     expect(localStartStageWord(zh, LocalStartStage.preparing), '正在准备环境');
   });
 
+  test('the download word wins over the generic rootfs group', () {
+    expect(
+      localErrorSentence(en, 'rootfs_download_failed'),
+      contains('download'),
+    );
+    expect(
+      localErrorSentence(en, 'rootfs_missing'),
+      isNot(contains('download')),
+    );
+  });
+
+  test('an unsupported platform has a short status word', () {
+    expect(phaseLabel(en, LocalPhase.unsupported), 'Unavailable');
+    expect(localStatusWord(en, LocalPhase.unsupported), 'Unavailable');
+  });
+
   test('a server that stopped on its own is not a package failure', () {
     expect(
       localErrorSentence(en, 'dsh_exited'),

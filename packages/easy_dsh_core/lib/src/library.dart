@@ -1,6 +1,7 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -62,6 +63,7 @@ final class AssistantLibrary {
   final DateTime Function() _clock;
 
   AssistantBook _book = AssistantBook.empty;
+  Future<void> _pendingWrite = Future<void>.value();
 
   /// The current book; [load] must have run.
   AssistantBook get book => _book;
@@ -70,6 +72,9 @@ final class AssistantLibrary {
   /// exists but cannot be understood, so the app can offer a reset instead of
   /// silently forgetting assistants.
   Future<AssistantBook> load() async {
+    // Let a write that was already queued land first; loading on top of it
+    // must not resurrect the old snapshot.
+    await _pendingWrite;
     final raw = await _store.read();
     if (raw == null || raw.trim().isEmpty) {
       return _book = AssistantBook.empty;
@@ -112,8 +117,7 @@ final class AssistantLibrary {
         forwardedPort: forwardedPort,
       ),
     );
-    await _persist(_book.replacing(assistant));
-    return assistant;
+    return _mutate(() => assistant, (book) => book.replacing(assistant));
   }
 
   /// Adds a direct assistant pointing at [origin].
@@ -132,8 +136,7 @@ final class AssistantLibrary {
         token: token,
       ),
     );
-    await _persist(_book.replacing(assistant));
-    return assistant;
+    return _mutate(() => assistant, (book) => book.replacing(assistant));
   }
 
   /// Adds the one local assistant this device allows, with [config].
@@ -144,7 +147,6 @@ final class AssistantLibrary {
     required String label,
     required LocalEnvironmentConfig config,
   }) async {
-    if (_book.hasLocal) throw const LocalLimitException();
     final assistant = DshAssistant(
       id: _idGenerator(),
       label: _label(label),
@@ -152,44 +154,70 @@ final class AssistantLibrary {
       createdAt: _clock(),
       local: const LocalLink(),
     );
-    await _persist(_book.replacing(assistant).withLocal(config));
-    return assistant;
+    return _mutate(() => assistant, (book) {
+      // The limit is checked against the book the write will actually use, so
+      // two adds racing each other cannot both pass the check.
+      if (book.hasLocal) throw const LocalLimitException();
+      return book.replacing(assistant).withLocal(config);
+    });
   }
 
   /// Replaces [assistant] in the book.
   Future<void> updateAssistant(DshAssistant assistant) =>
-      _persist(_book.replacing(assistant));
+      _mutate(() {}, (book) => book.replacing(assistant));
 
   /// Forgets [id]. Removing the local assistant forgets its environment too.
-  Future<void> removeAssistant(String id) => _persist(_book.removing(id));
+  Future<void> removeAssistant(String id) =>
+      _mutate(() {}, (book) => book.removing(id));
 
   /// Remembers which assistant was open; does not touch identities.
-  Future<void> selectAssistant(String? id) => _persist(_book.selecting(id));
+  Future<void> selectAssistant(String? id) =>
+      _mutate(() {}, (book) => book.selecting(id));
 
   /// Records that a Harness was reached, which sorts it to the top.
-  Future<void> touchAssistant(String id) async {
-    final assistant = _book.byId(id);
-    if (assistant == null) return;
-    await _persist(_book.replacing(assistant.copyWith(lastOpenedAt: _clock())));
-  }
+  Future<void> touchAssistant(String id) => _mutate(() {}, (book) {
+    final assistant = book.byId(id);
+    if (assistant == null) return book;
+    return book.replacing(assistant.copyWith(lastOpenedAt: _clock()));
+  });
 
   /// Sets the open-at-launch switch on one assistant and clears it elsewhere.
   Future<void> setAutoOpen(String id, {required bool open}) =>
-      _persist(_book.withAutoOpen(id, open: open));
+      _mutate(() {}, (book) => book.withAutoOpen(id, open: open));
 
   /// Replaces the local deployment config, or forgets it when null.
   Future<void> setLocalEnvironment(LocalEnvironmentConfig? config) =>
-      _persist(_book.withLocal(config));
+      _mutate(() {}, (book) => book.withLocal(config));
 
   /// Replaces the whole book, e.g. after a reset.
-  Future<void> replaceAll(AssistantBook book) => _persist(book);
+  Future<void> replaceAll(AssistantBook book) => _mutate(() {}, (_) => book);
 
   String _label(String label) =>
       label.trim().isEmpty ? defaultLabel : label.trim();
 
-  Future<void> _persist(AssistantBook book) async {
-    await _store.write(jsonEncode(book.toJson()));
-    _book = book;
+  /// Runs one read-modify-write against the latest book, one at a time.
+  ///
+  /// Mutations are triggered from several places (a status listener touches an
+  /// assistant while the user renames another), so every write has to be
+  /// serialized: two writers that both snapshotted the old book would lose one
+  /// of the changes, and the file could even be truncated by two overlapping
+  /// atomic-write temp files.
+  Future<T> _mutate<T>(
+    T Function() result,
+    AssistantBook Function(AssistantBook book) update,
+  ) {
+    final completer = Completer<T>();
+    _pendingWrite = _pendingWrite.then((_) async {
+      try {
+        final next = update(_book);
+        await _store.write(jsonEncode(next.toJson()));
+        _book = next;
+        completer.complete(result());
+      } on Object catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
   }
 
   /// The label an assistant gets when the user does not name it.

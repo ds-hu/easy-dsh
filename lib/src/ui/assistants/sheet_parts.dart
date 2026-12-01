@@ -29,10 +29,13 @@ final class SheetHandle extends StatelessWidget {
 /// above the keyboard.
 final class SheetBody extends StatelessWidget {
   /// Creates the body.
-  const SheetBody({super.key, required this.child});
+  const SheetBody({super.key, required this.child, this.onClose});
 
   /// The sheet's content, below the handle.
   final Widget child;
+
+  /// Closes the sheet; null hides the button (for example while saving).
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +53,27 @@ final class SheetBody extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SheetHandle(),
-              const SizedBox(height: DshSpace.lg),
+              SizedBox(
+                height: 32,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const SheetHandle(),
+                    if (onClose != null)
+                      Positioned(
+                        right: -DshSpace.sm,
+                        child: IconButton(
+                          onPressed: onClose,
+                          tooltip: MaterialLocalizations.of(context)
+                              .closeButtonTooltip,
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          color: DshColors.of(context).inkMuted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: DshSpace.md),
               child,
             ],
           ),

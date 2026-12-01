@@ -123,8 +123,8 @@ final class DirectInstrument extends StatelessWidget {
   }
 }
 
-/// The status hero of the one local deployment: its phase, its versions and,
-/// while it runs, the same wire as everywhere else.
+/// The status hero of the one local deployment: its phase and, while it
+/// runs, the same wire as everywhere else.
 final class LocalInstrument extends StatelessWidget {
   /// Creates the instrument.
   const LocalInstrument({
@@ -159,18 +159,10 @@ final class LocalInstrument extends StatelessWidget {
         : localStatusWord(l10n, phase);
     final startDetail = starting ? controller?.startDetail : null;
     final wordColor = localStatusColor(colors, phase);
-    final versions = controller?.versions ?? const LocalVersions();
-    final server = controller?.server;
-    final configuredPort = controller?.config.port ?? 0;
     final path = status.path;
     final traceState = live
         ? traceStateOf(status.phase, path)
         : TraceState.idle;
-    final detail = live && status.localUri != null
-        ? '${status.localUri!.host}:${status.localUri!.port}'
-        : server == null
-        ? null
-        : '${server.uri.host}:${server.port}';
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -206,41 +198,9 @@ final class LocalInstrument extends StatelessWidget {
             // The local Harness has no wire to measure: its meter names where
             // it runs, and its caption never claims a latency.
             meter: live && status.isOnline ? l10n.pathLocal : '—',
-            caption: live
-                ? status.isOnline
-                      ? l10n.localTraceCaption
-                      : localPathCaption(l10n, status.phase)
-                : l10n.localBody,
-            detail: detail,
-          ),
-          const SizedBox(height: DshSpace.md),
-          const Hairline(),
-          const SizedBox(height: DshSpace.sm),
-          Row(
-            children: [
-              Expanded(
-                child: _Metric(
-                  label: l10n.fieldDsh,
-                  value: versions.dsh ?? '—',
-                ),
-              ),
-              Expanded(
-                child: _Metric(
-                  label: l10n.fieldNode,
-                  value: versions.node ?? '—',
-                ),
-              ),
-              Expanded(
-                child: _Metric(
-                  label: l10n.fieldPort,
-                  value: server != null
-                      ? '${server.port}'
-                      : configuredPort == 0
-                      ? l10n.localPortAutomatic
-                      : '$configuredPort',
-                ),
-              ),
-            ],
+            caption: live && !status.isOnline
+                ? localPathCaption(l10n, status.phase)
+                : l10n.localTraceCaption,
           ),
         ],
       ),

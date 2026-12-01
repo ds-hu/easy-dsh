@@ -16,6 +16,7 @@ import '../format.dart';
 import '../local/local_management_screen.dart';
 import '../local/local_setup_screen.dart';
 import '../widgets/controls.dart';
+import '../widgets/disclosure.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
 import 'direct_connection_section.dart';
@@ -156,16 +157,27 @@ final class AssistantDetailView extends StatelessWidget {
               : null,
         ),
       ],
-      switch (current.kind) {
-        AssistantKind.plugin => PluginSections(
-          assistant: current,
-          info: model.addressInfoFor(current),
-          status: status,
-          live: live,
-        ),
-        AssistantKind.direct => DirectConnectionSection(assistant: current),
-        AssistantKind.local => _LocalEnvironmentSection(assistant: current),
-      },
+      if (current.kind == AssistantKind.plugin)
+        Disclosure(
+          key: const ValueKey('assistant-details'),
+          title: l10n.details,
+          caption: l10n.sectionKey,
+          child: PluginSections(
+            assistant: current,
+            info: model.addressInfoFor(current),
+            status: status,
+            live: live,
+          ),
+        )
+      else if (current.kind == AssistantKind.direct)
+        Disclosure(
+          key: const ValueKey('assistant-details'),
+          title: l10n.details,
+          caption: l10n.sectionConnection,
+          child: DirectConnectionSection(assistant: current),
+        )
+      else
+        _LocalEnvironmentSection(assistant: current),
       StartupSection(assistant: current),
     ];
     return children;
@@ -547,6 +559,7 @@ final class _RenameDialogState extends State<_RenameDialog> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.initial,
   );
+  bool _invalid = false;
 
   @override
   void dispose() {
@@ -556,7 +569,10 @@ final class _RenameDialogState extends State<_RenameDialog> {
 
   void _submit() {
     final value = _controller.text.trim();
-    if (value.isEmpty) return;
+    if (value.isEmpty) {
+      setState(() => _invalid = true);
+      return;
+    }
     Navigator.of(context).pop(value);
   }
 
@@ -570,9 +586,15 @@ final class _RenameDialogState extends State<_RenameDialog> {
         controller: _controller,
         autofocus: true,
         textInputAction: TextInputAction.done,
+        onChanged: (_) {
+          if (_invalid) setState(() => _invalid = false);
+        },
         onSubmitted: (_) => _submit(),
         style: DshType.sans(size: 15, color: colors.ink),
-        decoration: InputDecoration(labelText: l10n.renameFieldLabel),
+        decoration: InputDecoration(
+          labelText: l10n.renameFieldLabel,
+          errorText: _invalid ? l10n.nameRequired : null,
+        ),
       ),
       actions: [
         TextButton(

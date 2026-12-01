@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.4.0
+
+- **The local setup and management screens now speak to people who have never
+  heard of Linux, PRoot, Node or npm.** First install is one honest paragraph
+  plus one button; the Ubuntu release, the automatic port and the Node facts
+  live under **Advanced settings** and **Details**. Management leads with the
+  status, Open/Start/Stop, the installed DSH version and the file manager;
+  environment variables, the Ubuntu release, reinstall and removal are under
+  **Advanced settings**, while versions, paths, disk space and the server log
+  are under **Details**. The same rule folds the technical rows of the
+  assistant detail, About and the direct-address help away, and the unsupported
+  platform state is a short "Unavailable" with an explanation instead of a
+  sentence squeezed into a status row.
+- **A local deployment that fails to start no longer looks uninstalled.** The
+  controller reports the environment from its probe, not from the phase, so a
+  stopped or crashed `dsh web` shows its real state and offers Start again (or
+  the update path that actually applies) rather than proposing a reinstall.
+  Distro discovery failures no longer turn a working deployment red, a later
+  discovery clears only its own error, and changing an environment variable now
+  restarts a running server just like changing its port.
+- **Connections can be cancelled and servers stopped while they boot.** A
+  connect that is still starting can be disconnected or deleted without being
+  resurrected by its own late callback; the local Stop action waits for an
+  in-flight start instead of no-oping, and install/update wait for a boot
+  before replacing the rootfs. A tunnel that is stopped during its first probe
+  now stays stopped. A local server adopted after an engine restart is stopped
+  through its recorded process id.
+- **The book, preferences and extraction paths are harder to corrupt.** Every
+  assistant mutation is serialized through one read-modify-write queue, so two
+  quick saves cannot lose one another; private files use a unique temporary
+  name and are restricted before their secrets are written; an unreadable book
+  reaches the reset screen instead of crashing the launch. Direct origins and
+  launch URLs are rebuilt from decoded path segments, so a percent-encoded path
+  prefix keeps one encoding. Tar hard links resolve relative to their own
+  folder instead of the archive root, uploads refuse to write through an
+  existing symlink, and a malformed wrapped invite is rejected before it
+  reaches the tunnel.
+- **Smaller fixes.** A failed start keeps the app's background notification
+  text intact and waits for the first localized text before starting the
+  keep-alive; the directory picker's close button is explicit and the add sheet
+  can no longer be dismissed by a stray tap in the middle of saving a key;
+  empty renames explain the problem; a failed file-manager read keeps its
+  breadcrumb so the user can go back; a guest hostname alias is added when the
+  image already has a loopback line; and host architecture/native-info probes
+  no longer cache an incomplete answer for the rest of the session.
+
 ## 0.3.7
 
 - **Swipe-to-close works on the whole covering sidebar.** The phone-width left

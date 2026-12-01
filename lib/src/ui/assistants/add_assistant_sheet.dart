@@ -216,6 +216,7 @@ final class _AddAssistantSheetState extends State<AddAssistantSheet> {
   @override
   Widget build(BuildContext context) {
     return SheetBody(
+      onClose: _busy ? null : () => Navigator.of(context).pop(),
       child: switch (_step) {
         _AddStep.where => _buildWhere(context),
         _AddStep.how => _buildHow(context),

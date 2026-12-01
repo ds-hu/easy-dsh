@@ -134,16 +134,29 @@ nested `Documents/deepseek-harness/default-workspace` itself.
 
 ### Management
 
-The local assistant screen owns the whole lifecycle:
+The local assistant screen owns the whole lifecycle, but it shows only the
+everyday parts first: the status, open/start/stop, the installed DSH version
+with an update button when one exists, the file manager for `/root`, and
+auto-open. Everything else is behind one of two disclosures, so a user who has
+never heard of Linux, PRoot, Node or npm is not asked to understand them:
 
-- status of the environment and the server, start/stop/restart, open the WebUI;
-- installed DSH version versus `latest`, check and update in place, with a log;
-- the sandbox file manager for `/root`;
-- the environment variables passed to DSH;
-- runtime facts (rootfs, arch, Node, npm, port, disk), and the recent server
-  log;
-- the optional background-running switch (mobile only, see below);
-- reinstall/reset and "remove this deployment" (deletes the rootfs).
+- **Advanced settings** — the choices that can be changed and are easy to get
+  wrong: the Ubuntu release, the environment variables passed to DSH, the
+  optional background-running opt-in (mobile only, see below), restart,
+  reinstall/reset and "remove this deployment" (deletes the rootfs and the
+  assistant record). Changing the port or an environment variable restarts a
+  running server, because `dsh web` reads both only at launch.
+- **Details** — read-only facts: the server address (host:port), installed DSH
+  / Node / npm versions against `latest`, the distribution and image, sandbox
+  path, free disk and the recent server log.
+
+The first-run deployment screen follows the same rule: it says that the
+install needs a network connection and about 600 MB of free space, promises no
+administrator rights, and offers one **Install DSH** button. The Ubuntu picker,
+the automatic port and the Node version appear under **Advanced settings** and
+**Details** only when asked for. The step list still shows the real work in
+order (prepare the runtime, download the system image, base packages, Node.js,
+DSH, check) because it is honest progress, not a configuration decision.
 
 While a start is in flight the screen (and the detail screen's instrument)
 names the step the device is doing — preparing the environment, then booting

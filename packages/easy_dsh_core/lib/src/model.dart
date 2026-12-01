@@ -158,13 +158,20 @@ final class DirectLink {
 
   /// Drops a trailing slash from a path prefix, and the path entirely when it
   /// is just `/`.
+  ///
+  /// Built from [Uri.pathSegments] (decoded) rather than [Uri.path] (encoded),
+  /// so a percent-encoded prefix keeps one encoding instead of gaining another
+  /// each time a stored book is read.
   static Uri normalizeOrigin(Uri uri) {
-    final path = uri.path == '/' || uri.path.isEmpty ? '' : uri.path;
+    final segments = <String>[
+      for (final segment in uri.pathSegments)
+        if (segment.isNotEmpty) segment,
+    ];
     return Uri(
       scheme: uri.scheme,
       host: uri.host,
       port: uri.hasPort ? uri.port : null,
-      path: path,
+      pathSegments: segments,
     );
   }
 
@@ -174,9 +181,12 @@ final class DirectLink {
     final launchToken = token;
     if (launchToken == null) return null;
     // The token belongs on the root index request; a bare origin has no path,
-    // so the launch URL is `/?token=…` and not `?token=…`.
+    // so the launch URL is `/?token=…` and not `?token=…`. The path is
+    // rebuilt from decoded segments for the same reason as [normalizeOrigin].
     return origin.replace(
-      path: origin.path.isEmpty ? '/' : origin.path,
+      pathSegments: origin.pathSegments.isEmpty
+          ? const ['', '']
+          : origin.pathSegments,
       queryParameters: {'token': launchToken},
     );
   }
@@ -251,13 +261,16 @@ final class DshAssistant {
       return value;
     }
 
-    DateTime time(String key, {required bool required}) {
+    DateTime? time(String key, {required bool required}) {
       final value = json[key];
       if (value == null) {
         if (required) throw FormatException('missing "$key"');
-        return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+        return null;
       }
-      final parsed = DateTime.tryParse(value as String? ?? '');
+      // A number or a bool is as damaged as a non-date string; casting first
+      // would throw a TypeError that bypasses the damaged-entry recovery.
+      if (value is! String) throw FormatException('invalid "$key"');
+      final parsed = DateTime.tryParse(value);
       if (parsed == null) throw FormatException('invalid "$key"');
       return parsed;
     }
@@ -291,7 +304,7 @@ final class DshAssistant {
       id: requiredString('id'),
       label: requiredString('label'),
       kind: kind,
-      createdAt: time('created_at', required: true),
+      createdAt: time('created_at', required: true)!,
       lastOpenedAt: time('last_opened_at', required: false),
       autoOpen: json['auto_open'] == true,
       plugin: plugin,
@@ -572,13 +585,17 @@ final class AssistantBook {
     if (label is! String || label.trim().isEmpty) {
       throw const FormatException('missing "label"');
     }
-    final createdAt = DateTime.tryParse(json['created_at'] as String? ?? '');
+    final rawCreatedAt = json['created_at'];
+    final createdAt = rawCreatedAt is String
+        ? DateTime.tryParse(rawCreatedAt)
+        : null;
     if (createdAt == null) {
       throw const FormatException('missing "created_at"');
     }
-    final lastOpened = DateTime.tryParse(
-      json['last_opened_at'] as String? ?? '',
-    );
+    final rawLastOpened = json['last_opened_at'];
+    final lastOpened = rawLastOpened is String
+        ? DateTime.tryParse(rawLastOpened)
+        : null;
     return DshAssistant(
       id: id,
       label: label,

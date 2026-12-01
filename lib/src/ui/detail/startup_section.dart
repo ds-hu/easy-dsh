@@ -30,32 +30,35 @@ final class StartupSection extends StatelessWidget {
         SectionLabel(l10n.sectionStartup),
         Panel(
           borderRadius: DshRadius.control,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.autoOpen,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: DshSpace.xxs),
-                    Text(
-                      l10n.autoOpenHelp,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: colors.inkMuted),
-                    ),
-                  ],
+          child: MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.autoOpen,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: DshSpace.xxs),
+                      Text(
+                        l10n.autoOpenHelp,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colors.inkMuted),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: DshSpace.sm),
-              Switch(
-                value: assistant.autoOpen,
-                onChanged: (value) => model.setAutoOpen(assistant, open: value),
-              ),
-            ],
+                const SizedBox(width: DshSpace.sm),
+                Switch(
+                  value: assistant.autoOpen,
+                  onChanged: (value) =>
+                      model.setAutoOpen(assistant, open: value),
+                ),
+              ],
+            ),
           ),
         ),
       ],

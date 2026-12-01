@@ -1,6 +1,7 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:easy_dsh_core/easy_dsh_core.dart';
@@ -18,6 +19,24 @@ final class MemoryStore implements BookStore {
 
   @override
   Future<void> write(String value) async => contents = value;
+}
+
+/// A store whose first write waits, so two mutations can overlap unless the
+/// library serializes them.
+final class _GatedStore implements BookStore {
+  String? contents;
+  final Completer<void> gate = Completer<void>();
+  int writes = 0;
+
+  @override
+  Future<String?> read() async => contents;
+
+  @override
+  Future<void> write(String value) async {
+    writes++;
+    if (writes == 1) await gate.future;
+    contents = value;
+  }
 }
 
 const String _address = 'tc4f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3';
@@ -241,5 +260,35 @@ void main() {
     await library.replaceAll(AssistantBook.empty);
     expect(library.book.isEmpty, isTrue);
     expect(store.contents, isNotNull);
+  });
+  test('serializes concurrent mutations instead of losing one', () async {
+    final gated = _GatedStore();
+    final serial = AssistantLibrary(
+      store: gated,
+      generator: () =>
+          (privateKey: 'privkey:${'0' * 64}', publicKey: 'nodekey:${'1' * 64}'),
+      idGenerator: () => 'id-${++idCounter}',
+      clock: () => DateTime.utc(2026, 5, 6, 7, 8, 9),
+    );
+    await serial.load();
+
+    final plugin = serial.addPluginAssistant(address: _address, label: 'Desk');
+    final direct = serial.addDirectAssistant(
+      origin: Uri.parse('http://127.0.0.1:3080'),
+      label: 'Direct',
+    );
+    // Let the first write reach the gate; without the queue the second
+    // mutation would already have snapshotted the empty book.
+    await Future<void>.delayed(Duration.zero);
+    gated.gate.complete();
+    await plugin;
+    await direct;
+
+    expect(serial.book.assistants, hasLength(2));
+    expect(
+      serial.book.assistants.map((a) => a.label),
+      containsAll(['Desk', 'Direct']),
+    );
+    expect(gated.writes, 2);
   });
 }

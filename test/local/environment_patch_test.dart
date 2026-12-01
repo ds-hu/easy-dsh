@@ -163,6 +163,8 @@ void main() {
         .readAsString();
     expect(hosts, contains('127.0.0.1 localhost'));
     expect('127.0.0.1 localhost'.allMatches(hosts), hasLength(1));
+    expect(hosts, contains('127.0.0.1 easy-dsh'));
+    expect('127.0.0.1 easy-dsh'.allMatches(hosts), hasLength(1));
     expect(
       '::1 localhost ip6-localhost ip6-loopback'.allMatches(hosts),
       hasLength(1),

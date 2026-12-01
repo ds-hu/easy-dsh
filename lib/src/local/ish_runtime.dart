@@ -406,6 +406,11 @@ final class IshRuntime implements LocalEnvironmentRuntime {
   }
 
   @override
+  Future<void> stopAdoptedServer(int pid) async {
+    // iSH runs inside this process; there is no host pid to signal.
+  }
+
+  @override
   Future<void> stop() async {
     final handle = _serverHandle;
     _serverHandle = null;

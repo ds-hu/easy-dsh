@@ -167,17 +167,20 @@ final class _SandboxFilesScreenState extends State<SandboxFilesScreen> {
     final problem = _problem;
     if (problem != null) {
       final (title, body) = switch (problem) {
-        _FilesProblem.unsupported => (l10n.localUnsupported, l10n.localBody),
+        _FilesProblem.unsupported => (
+          l10n.localUnsupportedTitle,
+          l10n.localUnsupported,
+        ),
         _FilesProblem.notInstalled => (
           l10n.localNotInstalledNote,
-          l10n.localBody,
+          l10n.localNotInstalledBody,
         ),
         _FilesProblem.readFailed => (
           l10n.fileReadFailed,
           _problemDetail ?? l10n.localBody,
         ),
       };
-      return EmptyState(
+      final state = EmptyState(
         title: title,
         body: body,
         action: switch (problem) {
@@ -192,6 +195,22 @@ final class _SandboxFilesScreenState extends State<SandboxFilesScreen> {
           ),
         },
       );
+      final root = _root ?? SandboxPaths.home;
+      // A failed folder read must not strand the user with no way back to its
+      // parent; keep the breadcrumb above the error.
+      if (problem == _FilesProblem.readFailed && _path != root) {
+        return Column(
+          children: [
+            _Breadcrumb(
+              path: _path,
+              root: root,
+              onOpen: (path) => unawaited(_go(path)),
+            ),
+            Expanded(child: state),
+          ],
+        );
+      }
+      return state;
     }
     final entries = _entries;
     if (entries == null) {
@@ -294,8 +313,13 @@ final class _SandboxFilesScreenState extends State<SandboxFilesScreen> {
     final l10n = AppLocalizations.of(context);
     final files = _files;
     if (files == null) return;
-    final picked = await openFile();
-    final source = picked?.path;
+    final String? source;
+    try {
+      source = (await openFile())?.path;
+    } on Object {
+      if (mounted) showToast(context, l10n.fileSaveFailed);
+      return;
+    }
     if (source == null || source.isEmpty || !mounted) return;
     try {
       await files.importFile(File(source), _path);

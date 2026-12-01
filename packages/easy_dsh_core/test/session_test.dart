@@ -82,6 +82,27 @@ void main() {
     expect(client.closed, isTrue);
   });
 
+  test('a stop during the first probe leaves the session idle', () async {
+    final client = FakeTunnelClient(targetPort: echo.port);
+    final gate = Completer<TunnelPath>();
+    client.probeGate = gate;
+    final session = _session(client);
+    addTearDown(() => session.stop());
+
+    final starting = session.start();
+    await _until(() => client.probeStarted);
+    await session.stop();
+    expect(session.status.phase, SessionPhase.idle);
+
+    gate.complete(
+      const TunnelPath(latency: Duration(milliseconds: 12), direct: false),
+    );
+    await starting;
+
+    expect(session.status.phase, SessionPhase.idle);
+    expect(session.status.path, isNull);
+  });
+
   test('reports relay pings while relayed', () async {
     final client = FakeTunnelClient(targetPort: echo.port);
     final session = _session(client);

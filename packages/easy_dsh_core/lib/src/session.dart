@@ -229,6 +229,22 @@ final class TunnelSession implements SessionDriver {
       await _failWith(SessionFailure.localPortBusy, error);
       return;
     }
+    // `stop()` may have run while the listener was binding. Its idle snapshot
+    // is newer than this start, so release what this attempt opened instead of
+    // adopting it into a session nobody will ever stop.
+    if (_phase != SessionPhase.connecting) {
+      try {
+        await forwarder.stop();
+      } on Object {
+        // The stop already released what it could.
+      }
+      try {
+        await client.close();
+      } on Object {
+        // The tunnel may already be gone.
+      }
+      return;
+    }
     _forwarder = forwarder;
     _emit();
 
@@ -239,7 +255,10 @@ final class TunnelSession implements SessionDriver {
       await _fail(error);
       return;
     }
-    if (_phase != SessionPhase.connecting) return;
+    if (_phase != SessionPhase.connecting) {
+      await _teardown();
+      return;
+    }
     _path = path;
     _phase = SessionPhase.online;
     _emit();
@@ -307,6 +326,12 @@ final class TunnelSession implements SessionDriver {
       _failWith(classifyTunnelFailure(error), error);
 
   Future<void> _failWith(SessionFailure failure, Object error) async {
+    // A stop that won the race already promised the final idle snapshot; a
+    // late failure must not resurrect a session or emit into a closed stream.
+    if (_phase == SessionPhase.idle || _phase == SessionPhase.stopping) {
+      await _teardown();
+      return;
+    }
     _failure = failure;
     _detail = describeTunnelFailure(error);
     _phase = SessionPhase.failed;
