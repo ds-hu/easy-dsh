@@ -18,9 +18,8 @@ import 'package:libtailcat/libtailcat.dart';
 /// * `GET /popup` answers the page a window opened from the root page lands on,
 ///   when the test asks for one;
 /// * `GET /` with [gestures] answers a page that mimics just enough of the DSH
-///   web client's sidebar DOM (the data attributes the app's injected
-///   edge-swipe script clicks) and reports every script-driven step to
-///   [gestureReports].
+///   web client's sidebar DOM (the data attributes the app's injected swipe
+///   script clicks) and reports every script-driven step to [gestureReports].
 ///
 /// The real door forwards bytes to the Harness web listener; here the handler
 /// answers directly, which is the same contract from the client's side.
@@ -34,8 +33,9 @@ final class FakeDoor {
   /// authorization tab; the embedded-WebView e2e uses it to prove the page
   /// keeps its own document while the window is shown.
   ///
-  /// With [gestures], the authenticated root page is the edge-gesture fixture
-  /// described in [gestureReports]; existing tests keep the plain page.
+  /// With [gestures], the authenticated root page is the swipe-gesture
+  /// fixture described in [gestureReports]; existing tests keep the plain
+  /// page.
   static Future<FakeDoor> start(
     TailcatServer server, {
     bool openWindow = false,
@@ -65,15 +65,17 @@ final class FakeDoor {
   /// Whether the root page opens a window on load.
   final bool openWindow;
 
-  /// Whether the root page is the edge-gesture fixture.
+  /// Whether the root page is the swipe-gesture fixture.
   final bool gestures;
 
   /// The steps the gesture fixture's driver reported, in page order.
   ///
   /// The driver waits for the app's injected `window.__easyDshSwipe` hook,
   /// calls it the way a touch swipe would, and records each answer together
-  /// with the sidebar state it produced. This is how the integration test reads
-  /// the result: it cannot reach the page's JavaScript directly.
+  /// with the sidebar state it produced. It then replays swipes through
+  /// `window.__easyDshSwipeFrom` from viewport points nowhere near an edge, so
+  /// the test also proves the full-screen path. This is how the integration
+  /// test reads the result: it cannot reach the page's JavaScript directly.
   final List<String> gestureReports = [];
 
   /// Requests handled since the door started.
@@ -141,10 +143,10 @@ final class FakeDoor {
         '<body><h1>$pageTitle</h1>$windowScript</body></html>';
   }
 
-  /// The edge-gesture fixture.
+  /// The swipe-gesture fixture.
   ///
   /// The body mimics the subset of the DSH web client's DOM the app's injected
-  /// edge-swipe script selects: the frame's sidebar state attributes, the left
+  /// swipe script selects: the frame's sidebar state attributes, the left
   /// sidebar's toggle and drawer opener, the right sidebar's expand and collapse
   /// controls, and one hidden Session whose mounted right sidebar must never be
   /// touched. The inline driver waits for `window.__easyDshSwipe`, calls it the
@@ -256,6 +258,25 @@ final class FakeDoor {
       frame.removeAttribute('data-sidebar-drawer');
       report(window.__easyDshSwipe('left') + '|' + snapshot());
       report(window.__easyDshSwipe('left') + '|' + snapshot());
+      // Whole-screen swipes, replayed from the middle of the viewport: a
+      // drawer that covers the page closes on either direction, then a
+      // leftward swipe opens the right sidebar. The last three are too short,
+      // too vertical and too slow, so they stay with the page.
+      frame.setAttribute('data-sidebar-drawer', '');
+      report(
+        window.__easyDshSwipeFrom(120, 300, 240, 300, 80) + '|' + snapshot());
+      report(
+        window.__easyDshSwipeFrom(300, 400, 180, 400, 80) + '|' + snapshot());
+      report(
+        window.__easyDshSwipeFrom(120, 300, 140, 300, 80) + '|' + snapshot());
+      report(
+        window.__easyDshSwipeFrom(120, 300, 180, 420, 80) + '|' + snapshot());
+      report(
+        window.__easyDshSwipeFrom(300, 400, 180, 400, 1200) + '|' + snapshot());
+      // The old edge strip still works: the gesture is not an edge gesture any
+      // more, but a swipe that happens to start there must not regress.
+      report(
+        window.__easyDshSwipeFrom(8, 300, 200, 300, 80) + '|' + snapshot());
     } catch (error) {
       report('driver-error:' + error);
     }

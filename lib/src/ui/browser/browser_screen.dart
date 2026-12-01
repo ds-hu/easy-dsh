@@ -407,8 +407,8 @@ final class _BrowserScreenState extends State<BrowserScreen> {
           keepAlive: keepAlive,
           initialUrlRequest: URLRequest(url: WebUri(launchUri.toString())),
           initialSettings: _webViewSettings(),
-          // Edge swipes open the sidebars DSH itself draws; the script clicks
-          // the client's own controls, so no DSH change is involved.
+          // Swipes open the sidebars DSH itself draws; the script clicks the
+          // client's own controls, so no DSH change is involved.
           initialUserScripts: browserGestureUserScripts,
           onWebViewCreated: (controller) => _webView = controller,
           onCreateWindow: _onCreateWindow,

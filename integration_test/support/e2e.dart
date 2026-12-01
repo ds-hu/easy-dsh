@@ -59,8 +59,8 @@ final class E2eWorld {
   /// [openWindow] makes the door's page open a window on load, for the e2e
   /// that proves the embedded WebView shows it in-app.
   ///
-  /// [gestures] serves FakeDoor's edge-gesture fixture instead of the plain
-  /// page, for the e2e that drives the injected edge-swipe script.
+  /// [gestures] serves FakeDoor's swipe-gesture fixture instead of the plain
+  /// page, for the e2e that drives the injected swipe script.
   static Future<E2eWorld?> start({
     bool openWindow = false,
     bool gestures = false,

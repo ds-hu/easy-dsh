@@ -16,16 +16,19 @@
   after the first frame and again when the app returns from the background,
   so the Harness usually opens on a server that is already booted. Nothing in
   DSH, PRoot or iSH was changed; the cold start of `dsh web` itself is the same.
-- **Edge-swipe sidebars in the in-app Harness.** A right swipe from the left
-  edge opens the Harness's left sidebar and a left swipe from the right edge
-  opens its right sidebar (the same swipe closes an open one). The app injects
-  one small user script into the page which clicks the Harness's own sidebar
-  controls, so DSH itself is untouched; a page without those controls simply
-  ignores the swipe. A wide layout never closes its docked left sidebar with a
-  gesture, and a tap, a scroll or a selection stays untouched. Works on touch
-  screens (Android, iOS, Windows touch); Android with gesture navigation
-  reserves swipes that start at the very edge for the system back gesture, and
-  macOS trackpads produce no page touch events.
+- **Full-screen swipe sidebars in the in-app Harness.** A right swipe anywhere
+  on the page opens the Harness's left sidebar and a left swipe anywhere opens
+  its right sidebar (the same swipe closes an open one); no edge start is
+  required, and while the phone-width left drawer is open any horizontal swipe
+  closes it. The app injects one small user script into the page which clicks
+  the Harness's own sidebar controls, so DSH itself is untouched; a page
+  without those controls simply ignores the swipe. A wide layout never closes
+  its docked left sidebar with a gesture, and the page keeps the touches it
+  owns: taps, mostly-vertical scrolls, text fields, modal dialogs, horizontally
+  scrolling regions and text selections stay untouched. Works on touch screens
+  (Android, iOS, Windows touch); Android with gesture navigation still reserves
+  swipes that start at the very edge for the system back gesture, and macOS
+  trackpads produce no page touch events.
 - **Optional background running for the local Harness (Android and iOS).** A
   switch in the local management screen keeps a local `dsh web` running after
   the app is backgrounded. Android holds a foreground service with an ongoing

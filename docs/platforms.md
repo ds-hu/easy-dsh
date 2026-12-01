@@ -213,8 +213,8 @@ what each build supports for those three, and the native details behind them.
 
 - Deployment target 13.0.
 - In-app WebView, camera scanning, image import.
-- The in-app WebView's edge-swipe sidebars need touch events; a trackpad does
-  not deliver them, so on a Mac the Harness is reached through its own controls
+- The in-app WebView's swipe sidebars need touch events; a trackpad does not
+  deliver them, so on a Mac the Harness is reached through its own controls
   (and the injected script is present but stays dormant).
 - Entitlements (`DebugProfile.entitlements`, `Release.entitlements`): network
   client and server (the loopback forwarder), camera, user-selected files
@@ -244,8 +244,8 @@ what each build supports for those three, and the native details behind them.
   WebView2 runtime, which ships with current Windows and with Edge.
 - No camera scanner: `mobile_scanner` has no Windows implementation. Pasting
   the address or importing a QR image both work.
-- The in-app WebView's edge-swipe sidebars work on a touch screen; a mouse does
-  not produce page touch events.
+- The in-app WebView's swipe sidebars work on a touch screen; a mouse does not
+  produce page touch events.
 - CI builds unsigned; there is no installer, the zip is the portable app.
 
 ### Local deployment
@@ -314,14 +314,18 @@ what each build supports for those three, and the native details behind them.
 ## In-app WebView gestures
 
 Where the Harness is drawn inside the app (Android, iOS, macOS, Windows) the
-app injects one user script after the page loads. It adds the edge swipes a
-touch user expects without changing DSH:
+app injects one user script after the page loads. It adds the swipes a touch
+user expects without changing DSH. The gesture is not an edge gesture: a
+qualifying horizontal swipe may start anywhere on the page.
 
-- a right swipe from the left edge opens the left sidebar; when that sidebar is
-  open in drawer layout the same swipe closes it, and on a wide layout where it
-  is docked open the swipe is ignored rather than collapsing it;
-- a left swipe from the right edge opens the right sidebar (or closes it when
-  it is open).
+- a right swipe opens the left sidebar; when that sidebar is open in drawer
+  layout the same swipe closes it, and on a wide layout where it is docked open
+  the swipe is ignored rather than collapsing it;
+- a left swipe opens the right sidebar (or closes it when it is open).
+
+While the phone-width left sidebar is open it covers the page, so any
+qualifying horizontal swipe closes it instead of opening the other sidebar
+underneath.
 
 The script never prevents the page's own touch behaviour; it clicks the
 Harness's own sidebar controls (the `data-sidebar-*` elements of the installed
@@ -330,18 +334,22 @@ page without those controls (a sign-in window, a reloaded error page) ignores
 the swipe. Only the main Harness page receives the script; in-app windows
 opened by the page do not.
 
-Thresholds: the touch must start within 28 CSS px of the edge, travel at least
-56 px, be at least 1.4 times more horizontal than vertical, end within 700 ms,
-and be a single finger. A tap, a scroll, a text selection or a drag that starts
-on a text field or on a link (while the sidebar it would open is closed) is
-left alone.
+Thresholds: the touch travels at least 56 px horizontally, is at least 1.4
+times more horizontal than vertical, ends within 700 ms, and is a single
+finger. The page keeps the touches it owns: a touch that starts in a text
+field, in a modal dialog or inside a region that scrolls horizontally (a code
+block, a wide table) never becomes a swipe; a swipe that selects text is
+dropped; and a swipe that starts on a link keeps the link's own tap while the
+sidebar it would open is closed. A tap or a mostly-vertical scroll is left
+alone.
 
-Platform limits: Android's back gesture takes swipes that begin at the very
-edge when gesture navigation is selected, because Easy DSH does not exclude the
-system back gesture (Android caps such exclusion at 200 dp per edge and the
-system convention should keep working); a swipe that starts just inside the
-strip still reaches the page. macOS trackpads and mice do not produce page
-touch events, and Windows needs a touch screen.
+Platform limits: Android's back gesture still takes swipes that begin at the
+very edge when gesture navigation is selected, because Easy DSH does not
+exclude the system back gesture (Android caps such exclusion at 200 dp per edge
+and the system convention should keep working) — but the swipe no longer needs
+the edge, so starting the finger anywhere else in the page works. macOS
+trackpads and mice do not produce page touch events, and Windows needs a touch
+screen.
 
 ## Optional background running
 

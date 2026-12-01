@@ -203,12 +203,12 @@ account sign-in does) gets an in-app window layered over the Harness instead of
 having its first document replace the page; closing that window returns to the
 page exactly as it was, with any sign-in dialog still waiting.
 
-On a touch device the same WebView also answers edge swipes: a right swipe from
-the left edge opens the Harness's left sidebar and a left swipe from the right
-edge opens the right sidebar, by clicking the Harness's own controls through an
-injected user script. DSH is not modified; see
-[platforms.md](platforms.md#in-app-webview-gestures) for thresholds and the
-platform limits.
+On a touch device the same WebView also answers swipes from anywhere on the
+page: a right swipe opens the Harness's left sidebar and a left swipe opens the
+right sidebar, by clicking the Harness's own controls through an injected user
+script. DSH is not modified; see
+[platforms.md](platforms.md#in-app-webview-gestures) for thresholds, the touches
+the page keeps for itself and the platform limits.
 
 Every assistant has one switch: **Open this DSH when the app starts**. Turning
 it on for one assistant turns it off everywhere else, because the app shows one
@@ -245,7 +245,7 @@ lib/src/background/
   background_run_platform.dart  the method-channel contract (Android/iOS)
   background_run_store.dart     the remembered choice (background_run.json)
 lib/src/ui/local/     the deployment sheet, management screen, files, env, logs
-lib/src/ui/browser/browser_gestures.dart  the injected edge-swipe user script
+lib/src/ui/browser/browser_gestures.dart  the injected swipe user script
 ```
 
 Pure domain logic stays in `easy_dsh_core` so `dart test` covers it on every

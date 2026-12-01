@@ -88,7 +88,7 @@ void main() {
   // WebView touch events) and reports every step through the door; see
   // FakeDoor.gestures. The fixture also carries a hidden Session whose mounted
   // right sidebar must stay untouched.
-  testWidgets('the injected edge-swipe script drives the DSH sidebars', (
+  testWidgets('the injected swipe script drives the DSH sidebars', (
     tester,
   ) async {
     final world = (await E2eWorld.start(gestures: true))!;
@@ -98,7 +98,7 @@ void main() {
 
     await pumpUntil(
       (duration) => tester.pump(duration),
-      () => world.door.gestureReports.length >= 7,
+      () => world.door.gestureReports.length >= 13,
       timeout: const Duration(minutes: 1),
       reason:
           'the injected gesture script never drove the sidebar controls; '
@@ -112,6 +112,12 @@ void main() {
       'left:close|left=closed,right=closed,ghost=open',
       'left:open|left=open,right=closed,ghost=open',
       'ignored|left=open,right=closed,ghost=open',
+      'left:close|left=closed,right=closed,ghost=open',
+      'right:open|left=closed,right=open,ghost=open',
+      'ignored|left=closed,right=open,ghost=open',
+      'ignored|left=closed,right=open,ghost=open',
+      'ignored|left=closed,right=open,ghost=open',
+      'left:open|left=open,right=open,ghost=open',
     ]);
   }, skip: !supported);
 }

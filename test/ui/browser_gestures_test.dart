@@ -70,6 +70,21 @@ void main() {
     }
   });
 
+  test('a coordinate hook replays a swipe without touch events', () {
+    expect(
+      source,
+      contains(
+        'Object.defineProperty(window, \'$browserGestureSwipeFromHookName\'',
+      ),
+      reason: 'the macOS CI WebView has no touch events to drive',
+    );
+    expect(
+      source,
+      contains('function (startX, startY, endX, endY, durationMs)'),
+    );
+    expect(source, contains('return resolveGesture('));
+  });
+
   test('a wide layout never collapses the left sidebar it docks open', () {
     final wideAt = source.indexOf(
       'if (document.querySelector(LEFT_DRAWER) === null)',
@@ -94,10 +109,15 @@ void main() {
   });
 
   test('the swipe thresholds come from the documented constants', () {
-    expect(source, contains('var EDGE_PX = $browserGestureEdgeZonePx;'));
     expect(source, contains('var MIN_DX = $browserGestureMinDistancePx;'));
     expect(source, contains('var MIN_RATIO = $browserGestureHorizontalRatio;'));
     expect(source, contains('var MAX_MS = $browserGestureMaxDurationMs;'));
+    expect(
+      RegExp(r'var SCROLL_LIMIT = \d+;').hasMatch(source),
+      isTrue,
+      reason: 'the scrollable-region walk stays bounded on every touch start',
+    );
+    expect(source, contains('depth < SCROLL_LIMIT'));
   });
 
   test('touch listeners are passive and never claim the event', () {
@@ -123,27 +143,62 @@ void main() {
     );
   });
 
-  test('only a qualifying edge swipe in the inward direction acts', () {
+  test('a qualifying swipe may start anywhere on the page', () {
     expect(
       source,
       contains('if (event.touches.length !== 1)'),
       reason: 'multi-touch belongs to the page, not the gesture',
     );
-    expect(source, contains('touch.clientX <= EDGE_PX'));
-    expect(source, contains('width - touch.clientX <= EDGE_PX'));
+    // No edge strip: the start only needs to be a single touch the page does
+    // not own. A left-over edge comparison would silently restore the old
+    // behaviour the user asked to remove.
+    expect(source, isNot(contains('EDGE_PX')));
+    expect(source, isNot(contains('touch.clientX <=')));
+    expect(source, isNot(contains('width - touch.clientX')));
+    expect(
+      source,
+      contains('beginGesture(touch.clientX, touch.clientY, event.target)'),
+    );
     expect(source, contains('Math.abs(dx) < MIN_DX'));
     expect(source, contains('Math.abs(dx) <= dy * MIN_RATIO'));
-    expect(source, contains('Date.now() - current.startedAt > MAX_MS'));
-    expect(source, contains("current.zone === 'left' && dx > 0"));
-    expect(source, contains("current.zone === 'right' && dx < 0"));
+    expect(source, contains('now - current.startedAt > MAX_MS'));
+    // A rightward swipe drives the left sidebar, a leftward swipe the right.
+    expect(source, contains('if (dx > 0)'));
+    expect(source, contains("return runSwipe('left');"));
+    expect(source, contains("return runSwipe('right');"));
   });
 
-  test('gestures starting in text fields or on links stay with the page', () {
+  test('the page keeps touches it needs for its own drags', () {
     for (final token in const ['input', 'textarea', 'select']) {
       expect(source, contains("'$token'"));
     }
     expect(source, contains('isContentEditable'));
+    expect(source, contains('role="dialog"'));
+    expect(source, contains('aria-modal="true"'));
+    expect(source, contains('overflowX'));
+    expect(source, contains('scrollWidth > node.clientWidth'));
+    expect(
+      source,
+      contains('if (hasSelection())'),
+      reason: 'a swipe that selects text must not also toggle a sidebar',
+    );
+  });
+
+  test('a swipe that started on a link keeps the link own tap', () {
     expect(source, contains('a[href]'));
+    expect(source, contains('onLink'));
+    expect(source, contains('!leftSidebarOpen()'));
+    expect(source, contains('openRightPanel() === null'));
+  });
+
+  test('a covering drawer takes any horizontal swipe as its close', () {
+    expect(source, contains('function leftDrawerOpen()'));
+    expect(source, contains('if (leftDrawerOpen())'));
+    expect(
+      source.indexOf('if (leftDrawerOpen())'),
+      lessThan(source.indexOf('if (dx > 0)')),
+      reason: 'the covering drawer decides before the direction picks a panel',
+    );
   });
 
   test('only the on-screen session of the right sidebar is toggled', () {

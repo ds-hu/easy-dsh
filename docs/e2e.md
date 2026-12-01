@@ -15,7 +15,7 @@ non-hermetic check of the Android local deployment.
 - `integration_test/webview_test.dart` (macOS): the embedded WebView really
   asks the door for the page, which is checked by the door's own request count;
   a page's `window.open()` gets the in-app window instead of replacing the
-  Harness; and the injected edge-swipe script drives the DSH-like sidebar
+  Harness; and the injected swipe script drives the DSH-like sidebar
   fixture the door serves (the fixture reports each step through the door, so
   the test sees the result without reaching into the WebView).
 - `integration_test/app_test.dart`: the app launches with the real native
