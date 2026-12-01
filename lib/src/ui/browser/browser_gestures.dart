@@ -238,7 +238,7 @@ String browserGestureScriptSource() =>
   // not at touch end: a node the page replaces during the swipe must not lose
   // the gesture.
   function startsOnRightPanel(target) {
-    if (target === null || target === undefined) {
+    if (target === null || target === undefined || target.closest === undefined) {
       return false;
     }
     var panel = openRightPanel();
