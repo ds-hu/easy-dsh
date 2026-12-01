@@ -94,10 +94,10 @@ final UnmodifiableListView<UserScript> browserGestureUserScripts =
 ///
 /// A sidebar that covers the page takes any qualifying horizontal swipe as its
 /// close. That is the phone-width left drawer, and a right sidebar drawn
-/// fullscreen (which every expanded right sidebar is on a phone): opening the
-/// other sidebar underneath a covering one would leave two panels fighting for
-/// the same screen. A docked right sidebar still closes when the swipe starts
-/// on the panel itself. With nothing else claiming the swipe, a rightward swipe
+/// fullscreen (the default below 768 px wide, so a phone in portrait): opening
+/// the other sidebar underneath a covering one would leave two panels fighting
+/// for the same screen. A docked right sidebar still closes when the swipe
+/// starts on the panel itself. With nothing else claiming the swipe, a rightward swipe
 /// drives the left sidebar and a leftward swipe the right one. The right
 /// sidebar opens and closes. The left sidebar opens; a drawer (phone-width)
 /// layout closes it again when it is open, while a wide layout that docks the
@@ -234,13 +234,24 @@ String browserGestureScriptSource() =>
     return null;
   }
 
-  // A right sidebar drawn fullscreen covers the page: on a phone every expanded
-  // right sidebar is, and on a wide layout the user can switch it there. While
-  // it covers the page, a horizontal swipe means "close" rather than opening
-  // the left sidebar underneath it. A docked (push) right sidebar is not
-  // covering the page, but a swipe that starts on the panel itself still means
-  // "close it": the gesture acts on the panel under the finger instead of
-  // opening the other sidebar with a direction that happens to point at it.
+  // Whether the touch started on the open right sidebar. Read at touch start,
+  // not at touch end: a node the page replaces during the swipe must not lose
+  // the gesture.
+  function startsOnRightPanel(target) {
+    if (target === null || target === undefined) {
+      return false;
+    }
+    var panel = openRightPanel();
+    return panel !== null && panel.contains(target);
+  }
+
+  // A right sidebar drawn fullscreen covers the page: the default below 768 px
+  // wide, and an option on wider layouts. While it covers the page, a
+  // horizontal swipe means "close" rather than opening the left sidebar
+  // underneath it. A docked (push) right sidebar is not covering the page, but
+  // a swipe that starts on the panel itself still means "close it": the gesture
+  // acts on the panel under the finger instead of opening the other sidebar
+  // with a direction that happens to point at it.
   function rightPanelToClose(gesture) {
     var panel = openRightPanel();
     if (panel === null) {
@@ -249,11 +260,7 @@ String browserGestureScriptSource() =>
     if (panel.getAttribute(RIGHT_PANEL_ATTR) === RIGHT_FULLSCREEN) {
       return panel;
     }
-    if (gesture.target !== null && gesture.target !== undefined
-        && panel.contains(gesture.target)) {
-      return panel;
-    }
-    return null;
+    return gesture.onRightPanel === true ? panel : null;
   }
 
   function leftSidebarOpen() {
@@ -370,7 +377,7 @@ String browserGestureScriptSource() =>
       lastX: x,
       lastY: y,
       startedAt: Date.now(),
-      target: target,
+      onRightPanel: startsOnRightPanel(target),
       onLink: startsOnLink(target)
     };
   }

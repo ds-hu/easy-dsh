@@ -237,13 +237,18 @@ void main() {
     );
     expect(
       source,
-      contains('panel.contains(gesture.target)'),
+      contains('function startsOnRightPanel(target)'),
       reason: 'a swipe that starts on a docked right panel closes it too',
     );
     expect(
       source,
-      contains('target: target,'),
-      reason: 'the start target must survive until the swipe resolves',
+      contains('onRightPanel: startsOnRightPanel(target),'),
+      reason: 'panel ownership is captured at touch start, before nodes move',
+    );
+    expect(
+      source,
+      contains('return gesture.onRightPanel === true ? panel : null;'),
+      reason: 'the captured ownership decides the docked-panel close',
     );
     final drawerAt = source.indexOf('if (leftDrawerOpen())');
     final rightAt = source.indexOf('if (rightPanelToClose(current) !== null)');

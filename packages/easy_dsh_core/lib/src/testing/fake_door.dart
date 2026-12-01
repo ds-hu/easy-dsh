@@ -73,9 +73,11 @@ final class FakeDoor {
   /// The driver waits for the app's injected `window.__easyDshSwipe` hook,
   /// calls it the way a touch swipe would, and records each answer together
   /// with the sidebar state it produced. It then replays swipes through
-  /// `window.__easyDshSwipeFrom` from viewport points nowhere near an edge, so
-  /// the test also proves the full-screen path. This is how the integration
-  /// test reads the result: it cannot reach the page's JavaScript directly.
+  /// `window.__easyDshSwipeFrom` from viewport points across the page —
+  /// including the old edge strip — so the test proves both the full-screen
+  /// path and that a swipe starting at the edge still works. This is how the
+  /// integration test reads the result: it cannot reach the page's JavaScript
+  /// directly.
   final List<String> gestureReports = [];
 
   /// Requests handled since the door started.

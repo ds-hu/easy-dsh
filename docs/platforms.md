@@ -325,10 +325,10 @@ qualifying horizontal swipe may start anywhere on the page.
   it is docked open the swipe is ignored rather than collapsing it;
 - a left swipe opens the right sidebar (or closes it when it is open);
 - while a sidebar covers the page, any qualifying horizontal swipe closes it:
-  the phone-width left drawer, and a right sidebar drawn fullscreen (which is
-  every expanded right sidebar on a phone). Opening the other sidebar
-  underneath a covering one would leave two panels fighting for the same
-  screen, so the swipe never does that;
+  the phone-width left drawer, and a right sidebar drawn fullscreen (the
+  default below 768 px wide, so a phone in portrait). Opening the other
+  sidebar underneath a covering one would leave two panels fighting for the
+  same screen, so the swipe never does that;
 - a right sidebar that is only docked (push) closes when the swipe starts on
   the panel itself, in either direction; a swipe beside it keeps the direction
   rule.

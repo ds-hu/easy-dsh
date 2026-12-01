@@ -10,8 +10,9 @@
   text fields, page dialogs (including one opened above the drawer) and
   horizontally scrolling regions still keep their touches. And a swipe that
   starts on the right sidebar now closes it instead of opening the left sidebar
-  underneath: any direction closes a fullscreen right panel — every expanded
-  right sidebar on a phone — and a rightward swipe on a docked panel closes
+  underneath: any direction closes a fullscreen right panel — the default below
+  768 px wide, so a phone in portrait — and a rightward swipe on a docked
+  panel closes
   that panel too, while a swipe beside it still follows the direction rule.
   The macOS WebView e2e now serves a drawer with its real dialog role, a
   fullscreen right panel and a docked one, and replays swipes starting inside
