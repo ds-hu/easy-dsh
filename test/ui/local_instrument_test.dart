@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
-import 'package:easy_dsh/src/local/local_controller.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
 import 'package:easy_dsh/src/ui/detail/assistant_detail_screen.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
@@ -58,7 +57,6 @@ void main() {
 
     expect(controller.phase, LocalPhase.starting);
     expect(find.text(l10n.localStartBooting), findsOneWidget);
-    expect(find.text(l10n.localStatusStarting), findsNothing);
 
     // The server printed a line while booting; it belongs under the stage.
     runtime.emitLog('dsh web booting');

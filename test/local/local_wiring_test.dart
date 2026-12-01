@@ -3,7 +3,6 @@
 
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
 import 'package:easy_dsh/src/background/background_run.dart';
-import 'package:easy_dsh/src/local/local_controller.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
 import 'package:easy_dsh/src/local/server_record.dart';
 import 'package:easy_dsh/src/ui/detail/assistant_detail_screen.dart';
@@ -82,7 +81,7 @@ void main() {
       expect(harness.model.local?.phase, LocalPhase.running);
     });
 
-    testWidgets('an installed local auto-open opens the Harness, not setup', (
+    testWidgets('an installed local auto-open lands on its detail, not setup', (
       tester,
     ) async {
       final runtime = _installedRuntime();
@@ -106,9 +105,9 @@ void main() {
         reason: 'a deployed environment must not be sent back to setup',
       );
       expect(find.byType(AssistantDetailScreen), findsOneWidget);
-
-      runtime.finishStart();
-      await settle(tester);
+      // The detail route starts connecting; leaving the fake start gated keeps
+      // the test out of the WebView the real online path would open.
+      expect(harness.model.local?.phase, LocalPhase.starting);
     });
   });
 

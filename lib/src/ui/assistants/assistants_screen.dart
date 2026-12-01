@@ -43,9 +43,12 @@ final class _AssistantsScreenState extends State<AssistantsScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The notification text comes first: a start triggered below can activate
+      // the keep-alive before this callback returns, and an activation with
+      // empty text is a worse notification than a slightly later one.
+      _syncBackgroundTexts();
       unawaited(_consumeAutoOpen());
       unawaited(_warmSelectedLocal());
-      _syncBackgroundTexts();
     });
   }
 
