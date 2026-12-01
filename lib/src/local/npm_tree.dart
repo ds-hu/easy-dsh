@@ -6,11 +6,11 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-/// The dependencies npm installed for one global `dsh` package.
+/// The dependencies npm installed for one `dsh` package.
 ///
 /// DSH boots by resolving and canonicalising the same read-only package tree
 /// thousands of times. Under PRoot every one of those lookups is a ptrace
-/// round trip, and a plain `npm install -g` nests an exact-pinned dependency
+/// round trip, and an npm install nests an exact-pinned dependency
 /// in every dependent — the 0.2.2 tree carries 68 copies of zod — so the
 /// installed tree is much larger than the code needs.
 ///
@@ -154,12 +154,12 @@ bool _isTopLevelPackage(Directory root, String path) {
   return parts.length == 3 && parts.first.startsWith('@');
 }
 
-/// The packages worth adding to a second global npm install.
+/// The packages worth adding to a second project npm install.
 ///
 /// Candidates are the most-nested packages with at least [minimumCopies]
 /// copies, at most [maximumCandidates] of them. When several versions of one
 /// package qualify, only the most common version is returned: npm can carry
-/// one global copy of a name, and the other versions stay nested under their
+/// one top-level copy of a name, and the other versions stay nested under their
 /// dependents.
 ///
 /// An empty list means either there is no meaningful duplication or the extra
