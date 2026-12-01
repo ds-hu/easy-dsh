@@ -91,12 +91,27 @@ what each build supports for those three, and the native details behind them.
   Ubuntu base image (~30 MB) and a Node.js LTS tarball (~60 MB) are downloaded,
   checksum-verified and extracted → `apt` installs `ca-certificates`,
   `libstdc++6`, `libatomic1` and `xdg-user-dirs` → Node and
-  `@deepseek-ai/dsh@latest` are installed inside the rootfs → `dsh web` starts
-  on loopback. `libatomic1` is not optional: the official Node.js Linux
+  `@deepseek-ai/dsh@latest` are installed inside the rootfs as a local npm
+  project under `/opt/dsh/lib` → `dsh web` starts on loopback. `libatomic1` is not optional: the official Node.js Linux
   binaries link `libatomic.so.1` and `ubuntu-base` does not ship it, so without
   the package `node --version` aborts in the loader (exit 127, empty stdout)
   and the deploy stops at the Node step. The base step re-checks the library on
   every install, so a rootfs written by 0.3.0 is repaired in place.
+- **The installed npm tree is slimmed once, and the start is timed.** A global
+  npm install nests every exact-pinned dependency under its dependent (the
+  0.2.2 tree built for this app carries dozens of copies of zod), and DSH's
+  loader probes those paths thousands of times at boot while PRoot turns each
+  lookup into a ptrace round trip. The runtime now installs DSH as a local npm
+  project under `/opt/dsh/lib`; a project install hoists what it can, and a
+  second install with the remaining duplicated versions as direct
+  dependencies lets npm keep one copy. Source maps and type declarations that
+  nothing under `dsh web` reads are deleted afterwards. The pass is best
+  effort — a tree that cannot be slimmed still boots — and it pins only the
+  version that was just installed; it does not patch DSH or PRoot. The old
+  global tree is rebuilt on a fresh install or a DSH update, so a deployment
+  made by an older app version gets the slim tree when DSH is next updated.
+  The start log reports the cold-start time split into stop, spawn and boot,
+  so a slow device can be measured without a debugger.
 - The published `ubuntu-base` image is prepared for a phone before the guest
   starts. Its `/etc/resolv.conf` is an **empty file**, which is why apt could
   not resolve anything: it is rewritten with the phone's resolvers (read from
@@ -134,7 +149,8 @@ what each build supports for those three, and the native details behind them.
   endpoint first. The server prefers loopback port 3080 and falls back to a
   free port only when 3080 is taken, so the WebView origin (and DSH's cookies
   and local storage) survive app restarts.
-- Updating DSH reinstalls the npm package and leaves sandbox data alone.
+- Updating DSH reinstalls the npm package, reruns the tree diet, and leaves
+  sandbox data alone.
   Removing the deployment deletes the rootfs, sandbox files and downloads but
   keeps the assistant record and its settings. Choosing another Ubuntu series
   re-provisions the rootfs; the previous one is swapped out atomically.
