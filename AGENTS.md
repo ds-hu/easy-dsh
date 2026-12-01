@@ -8,12 +8,15 @@ Read [README.md](README.md) for the product view and
 ## Layout
 
 - `lib/` — the app: `src/state` (the one model), `src/ui` (screens and
-  widgets; `src/ui/local` is the local-deployment surface), `src/theme`
-  (tokens and themes), `src/platform` (capability switches and the link
-  opener), `src/storage` (the book and appearance files), `src/connect` (the direct session
-  and its HTTP probe), `src/local` (the local environment contract, the
-  controller, downloads, and one runtime per platform), and `src/update` (the
-  GitHub release check, the APK download and the installer hand-off).
+  widgets; `src/ui/local` is the local-deployment surface and
+  `src/ui/browser/browser_gestures.dart` is the injected WebView gesture
+  script), `src/theme` (tokens and themes), `src/platform` (capability
+  switches and the link opener), `src/storage` (the book and appearance
+  files), `src/connect` (the direct session and its HTTP probe), `src/local`
+  (the local environment contract, the controller, downloads, and one runtime
+  per platform), `src/background` (the opt-in keep-alive for a local server,
+  with its method-channel contract and stored preference), and `src/update`
+  (the GitHub release check, the APK download and the installer hand-off).
 - `packages/easy_dsh_core/` — pure Dart, no Flutter: the assistant book,
   direct-address parsing and probe rules, release/update selection, the local
   deployment config and sandbox paths, the tunnel session, the loopback

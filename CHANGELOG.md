@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased
+
+- **The local deployment starts visibly, and the screen stops lying about it.**
+  Starting a local Harness now names the step the device is doing — preparing
+  the environment, then starting the Linux environment — and shows the newest
+  `dsh web` output line under it, so a slow PRoot boot is visibly progressing
+  instead of looking like a stuck spinner. If `dsh web` exits on its own the
+  screen moves to a failed state ("DSH stopped unexpectedly. Start it again.")
+  instead of continuing to claim a server that is gone. The home screen also
+  reads whether the environment is installed before the first frame, with a
+  probe that runs no guest command, so a working deployment is no longer
+  mistaken for a missing one — the launch auto-open used to send it back to
+  the setup screen. A selected local assistant now warms its `dsh web` right
+  after the first frame and again when the app returns from the background,
+  so the Harness usually opens on a server that is already booted. Nothing in
+  DSH, PRoot or iSH was changed; the cold start of `dsh web` itself is the same.
+- **Edge-swipe sidebars in the in-app Harness.** A right swipe from the left
+  edge opens the Harness's left sidebar and a left swipe from the right edge
+  opens its right sidebar (the same swipe closes an open one). The app injects
+  one small user script into the page which clicks the Harness's own sidebar
+  controls, so DSH itself is untouched; a page without those controls simply
+  ignores the swipe. A wide layout never closes its docked left sidebar with a
+  gesture, and a tap, a scroll or a selection stays untouched. Works on touch
+  screens (Android, iOS, Windows touch); Android with gesture navigation
+  reserves swipes that start at the very edge for the system back gesture, and
+  macOS trackpads produce no page touch events.
+- **Optional background running for the local Harness (Android and iOS).** A
+  switch in the local management screen keeps a local `dsh web` running after
+  the app is backgrounded. Android holds a foreground service with an ongoing
+  notification and a partial wake lock (the notification permission is asked
+  when opting in; a battery-optimisation exemption is offered as a hint). iOS
+  uses the `audio` background mode with a looped silent buffer, which the
+  screen explains — this is a sideloading feature, since App Store guidelines
+  reject background audio played only to keep an app alive. The keep-alive
+  follows the server: it starts when the server starts (including during boot,
+  so backgrounding halfway through a start cannot kill it) and stops when the
+  server stops or the user turns the switch off. When Android swipes the task
+  away it destroys the Flutter engine while the foreground service keeps the
+  process (and `dsh web`) alive; the app remembers the live server's port and,
+  on the next launch, reattaches to that server when its port still answers
+  like a tokenless Harness instead of starting a second one and orphaning the
+  first. It costs battery, it is off by default, and the OS may still end the
+  app (and the server) under memory pressure or a task swipe; the next launch
+  starts the environment again. Desktop builds have no such switch.
+
 ## 0.3.5
 
 - **The local environment creates DSH's default workspace on the first

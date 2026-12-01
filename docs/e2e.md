@@ -13,7 +13,11 @@ non-hermetic check of the Android local deployment.
   (paste the address, add, confirm the key, connect), then an `HttpClient`
   fetches the door's page through the port the app bound.
 - `integration_test/webview_test.dart` (macOS): the embedded WebView really
-  asks the door for the page, which is checked by the door's own request count.
+  asks the door for the page, which is checked by the door's own request count;
+  a page's `window.open()` gets the in-app window instead of replacing the
+  Harness; and the injected edge-swipe script drives the DSH-like sidebar
+  fixture the door serves (the fixture reports each step through the door, so
+  the test sees the result without reaching into the WebView).
 - `integration_test/app_test.dart`: the app launches with the real native
   library and refuses a malformed address without crashing.
 
@@ -66,9 +70,11 @@ download, the real Node.js LTS tarball, `apt`, npm's `@deepseek-ai/dsh` and a
 real `dsh web` start, then does what the in-app WebView does with the URL
 `dsh web` printed: the tokenless origin must answer 401, the token visit
 must redirect and mint the `dsh-auth-…` cookie, and that cookie must open the
-UI. It answers the questions unit tests cannot: does the guest environment
-actually come up on Android, and does the browser authentication handshake
-work against the real server?
+UI. It also pins the start stages the UI renders (the runtime must report that
+`dsh web` is booting) and prints how long the real start took. It answers the
+questions unit tests cannot: does the guest environment actually come up on
+Android, and does the browser authentication handshake work against the real
+server?
 
 `.github/workflows/android-local-e2e.yml` runs it manually on a
 hardware-accelerated x86_64 emulator:
