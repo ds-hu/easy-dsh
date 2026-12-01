@@ -25,6 +25,7 @@ import 'host_process.dart'
         summarizeHostFailure;
 import 'mirrors.dart';
 import 'network.dart';
+import 'npm_tree.dart';
 import 'proot_command.dart';
 import 'runtime.dart';
 import 'ubuntu_release.dart';
@@ -65,6 +66,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
 
   /// DSH's own Node.js floor; the newest LTS line must still meet it.
   static const String _minimumNodeVersion = '24.9.0';
+
+  /// How long a second npm pass may take before the tree diet gives up.
+  ///
+  /// The plain install already gets 30 minutes. This pass only runs when the
+  /// tree has a meaningful number of duplicate packages, and an interrupted
+  /// pass is followed by an entry-point check plus a plain reinstall, so a
+  /// slow device is never left with a half-reified tree.
+  static const Duration _treeDietTimeout = Duration(minutes: 10);
 
   /// A first install downloads and extracts a lot; below this the runtime
   /// refuses before touching the network so the user sees `disk_full`, not a
@@ -471,8 +480,10 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     void Function(LocalStartStage stage)? onStage,
     void Function(int exitCode)? onServerExit,
   }) async {
+    final startup = Stopwatch()..start();
     // A second start must not leave a second dsh web holding the port.
     await stop();
+    final stoppedMs = startup.elapsedMilliseconds;
     final native = await _requireNative();
     await _migrateLegacyWorkspace();
     if (!await _rootfsReady()) {
@@ -531,6 +542,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     // the handle is stored so a fast exit is still observed against the active
     // process.
     onStage?.call(LocalStartStage.booting);
+    final spawnedMs = startup.elapsedMilliseconds;
 
     final announcement = Completer<DshWebAnnouncement>();
     void handleLine(String line) {
@@ -552,6 +564,10 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     while (!announcement.isCompleted) {
       final exitCode = _serverExitCode;
       if (exitCode != null) {
+        onLog(
+          '[dsh web exited before it was ready '
+          '(${startup.elapsedMilliseconds} ms)]',
+        );
         await stop();
         throw LocalRuntimeException(
           'dsh_start_timeout',
@@ -559,6 +575,10 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         );
       }
       if (stopwatch.elapsed > const Duration(seconds: 90)) {
+        onLog(
+          '[dsh web did not print its URL after '
+          '${startup.elapsedMilliseconds} ms]',
+        );
         await stop();
         throw const LocalRuntimeException(
           'dsh_start_timeout',
@@ -568,6 +588,14 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     final announced = await announcement.future;
+    final readyMs = startup.elapsedMilliseconds;
+    // The one line that makes a cold start measurable on a real phone,
+    // including how much of it was the guest boot rather than host setup.
+    onLog(
+      '[dsh web ready in $readyMs ms '
+      '(stop $stoppedMs ms, spawn ${spawnedMs - stoppedMs} ms, '
+      'boot ${readyMs - spawnedMs} ms)]',
+    );
     return LocalServer(
       port: announced.port,
       uri: announced.uri,
@@ -1581,40 +1609,16 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     AndroidNativeInfo native,
     void Function(LocalDeployEvent event) onEvent,
   ) async {
-    final registry = await _selectNpmRegistry();
-    // The mirror is a speed choice, never a single point of failure: if the
-    // install fails there, npm runs again against its default registry.
-    final registries = <Uri?>[registry, if (registry != null) null];
-    _GuestResult? failed;
-    for (final candidate in registries) {
-      final command = StringBuffer(
-        '/opt/node/bin/npm install -g @deepseek-ai/dsh@latest '
-        '--prefix /opt/dsh',
-      );
-      if (candidate != null) command.write(' --registry $candidate');
-      final result = await _runGuest(
-        native,
-        command: command.toString(),
-        failureCode: 'npm_failed',
-        timeout: const Duration(minutes: 30),
-        onLine: (line) => _emitLog(onEvent, LocalStep.dsh, line),
-      );
-      if (result.exitCode == 0) {
-        failed = null;
-        break;
-      }
-      failed = result;
-    }
-    if (failed != null) {
-      throw LocalRuntimeException(
-        'npm_failed',
-        summarizeHostFailure(
-          exitCode: failed.exitCode,
-          stderr: failed.stderr,
-          stdout: failed.stdout,
-        ),
-      );
-    }
+    final registries = await _npmRegistries();
+    await _prepareDshProject(onEvent);
+    await _npmInstall(
+      native,
+      onEvent,
+      registries: registries,
+      packages: const <String>['@deepseek-ai/dsh@latest'],
+      timeout: const Duration(minutes: 30),
+    );
+    await _ensureDshEntry();
     // Check the entry itself, not what it points at: npm may create an
     // absolute symlink such as /opt/dsh/lib/..., which only resolves inside
     // the guest. Following it from the host would report a working install as
@@ -1639,7 +1643,356 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         'dsh --version did not answer',
       );
     }
+    await _dietDshTree(
+      native,
+      onEvent,
+      registries: registries,
+      dshVersion: version,
+    );
     return version;
+  }
+
+  Future<List<Uri?>> _npmRegistries() async {
+    final registry = await _selectNpmRegistry();
+    // The mirror is a speed choice, never a single point of failure: if the
+    // install fails there, npm runs again against its default registry.
+    return <Uri?>[registry, if (registry != null) null];
+  }
+
+  /// Prepares the local npm project that owns the DSH package tree.
+  ///
+  /// Older releases installed DSH with `npm install -g`, and npm keeps a
+  /// global package's dependencies nested under it; reifying a project over
+  /// that tree leaves it nested too (verified with npm 9). A local `npm
+  /// install` is what makes the tree diet able to hoist, so a global tree is
+  /// removed and rebuilt once. A project tree is kept: npm updates it in
+  /// place, and rewriting the manifest without the previous diet's direct
+  /// dependencies lets npm prune them before the next scan.
+  ///
+  /// The tree holds no user data — DSH's state is in `/root/.dsh` — so
+  /// [forceRebuild] may also remove it when a failed diet has left it in an
+  /// unknown state.
+  Future<void> _prepareDshProject(
+    void Function(LocalDeployEvent event) onEvent, {
+    bool forceRebuild = false,
+  }) async {
+    final lib = Directory(p.join(_rootfs.path, 'opt', 'dsh', 'lib'));
+    final manifest = File(p.join(lib.path, 'package.json'));
+    final nodeModules = Directory(p.join(lib.path, 'node_modules'));
+    try {
+      final wasProject = await _isDshProjectManifest(manifest);
+      if (forceRebuild || (!wasProject && await nodeModules.exists())) {
+        if (await nodeModules.exists()) {
+          _emitLog(
+            onEvent,
+            LocalStep.dsh,
+            '[dsh tree] rebuilding the npm tree in project layout]',
+          );
+        }
+        await _deleteIfExists(nodeModules);
+        await _deleteIfExists(File(p.join(lib.path, 'package-lock.json')));
+      }
+      await lib.create(recursive: true);
+      await manifest.writeAsString(
+        jsonEncode(<String, Object>{
+          'name': 'easy-dsh-local-dsh',
+          'private': true,
+          'version': '1.0.0',
+        }),
+        flush: true,
+      );
+    } on FileSystemException catch (error) {
+      throw LocalRuntimeException(
+        'npm_failed',
+        'could not prepare /opt/dsh/lib: ${error.message}',
+      );
+    }
+  }
+
+  Future<bool> _isDshProjectManifest(File manifest) async {
+    try {
+      if (!await manifest.exists()) return false;
+      final Object? decoded = jsonDecode(await manifest.readAsString());
+      return decoded is Map<String, dynamic> &&
+          decoded['name'] == 'easy-dsh-local-dsh';
+    } on FileSystemException {
+      return false;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// Points `/opt/dsh/bin/dsh` at the entry npm just installed.
+  ///
+  /// The path is read from the package manifest rather than hardcoded, so a
+  /// DSH release that moves its launcher still boots; `/opt/dsh/bin` stays in
+  /// the guest `PATH` as it did for the global install.
+  Future<void> _ensureDshEntry() async {
+    final packageRoot = p.join(
+      _rootfs.path,
+      'opt',
+      'dsh',
+      'lib',
+      'node_modules',
+      '@deepseek-ai',
+      'dsh',
+    );
+    String? binPath;
+    try {
+      final manifest = File(p.join(packageRoot, 'package.json'));
+      if (await manifest.exists()) {
+        binPath = dshBinPathFromManifest(
+          jsonDecode(await manifest.readAsString()),
+        );
+      }
+    } on FileSystemException {
+      // Fall through to the entry path DSH has always shipped.
+    } on FormatException {
+      // Fall through to the entry path DSH has always shipped.
+    }
+    String? guestTarget;
+    if (binPath != null) {
+      guestTarget = '/opt/dsh/lib/node_modules/@deepseek-ai/dsh/$binPath';
+    } else {
+      // npm's own `.bin` link is the next most reliable answer when the
+      // manifest is unreadable; DSH's long-standing entry path is the last.
+      final npmBin = p.join(
+        _rootfs.path,
+        'opt',
+        'dsh',
+        'lib',
+        'node_modules',
+        '.bin',
+        'dsh',
+      );
+      final npmBinType = await FileSystemEntity.type(
+        npmBin,
+        followLinks: false,
+      );
+      guestTarget = npmBinType == FileSystemEntityType.notFound
+          ? '/opt/dsh/lib/node_modules/@deepseek-ai/dsh/lib/bin.js'
+          : '/opt/dsh/lib/node_modules/.bin/dsh';
+    }
+    final hostEntry = p.join(_rootfs.path, 'opt', 'dsh', 'bin', 'dsh');
+    await Directory(p.dirname(hostEntry)).create(recursive: true);
+    final type = await FileSystemEntity.type(hostEntry, followLinks: false);
+    if (type == FileSystemEntityType.directory) {
+      await Directory(hostEntry).delete(recursive: true);
+    } else if (type == FileSystemEntityType.link) {
+      await Link(hostEntry).delete();
+    } else if (type != FileSystemEntityType.notFound) {
+      await File(hostEntry).delete();
+    }
+    await Link(hostEntry).create(guestTarget);
+  }
+
+  /// Runs one npm install into the project prefix, trying each registry.
+  ///
+  /// [bestEffort] is for the optional tree diet: it tries only the selected
+  /// mirror (so a broken mirror cannot double the wait), logs the failure and
+  /// returns null. A required install throws the `npm_failed` error the
+  /// deployment has always reported.
+  Future<_GuestResult?> _npmInstall(
+    AndroidNativeInfo native,
+    void Function(LocalDeployEvent event) onEvent, {
+    required List<Uri?> registries,
+    required List<String> packages,
+    required Duration timeout,
+    bool bestEffort = false,
+    bool preferOffline = false,
+  }) async {
+    final problems = <String>[];
+    final attempts = bestEffort ? registries.take(1) : registries;
+    for (final candidate in attempts) {
+      final command = StringBuffer(
+        '/opt/node/bin/npm install --prefix /opt/dsh/lib --save-exact '
+        '--omit=dev --no-audit --no-fund ${packages.join(' ')}',
+      );
+      if (preferOffline) command.write(' --prefer-offline');
+      if (candidate != null) command.write(' --registry $candidate');
+      try {
+        final result = await _runGuest(
+          native,
+          command: command.toString(),
+          failureCode: 'npm_failed',
+          timeout: timeout,
+          onLine: (line) => _emitLog(onEvent, LocalStep.dsh, line),
+        );
+        if (result.exitCode == 0) return result;
+        problems.add(
+          summarizeHostFailure(
+            exitCode: result.exitCode,
+            stderr: result.stderr,
+            stdout: result.stdout,
+          ),
+        );
+      } on LocalRuntimeException catch (error) {
+        problems.add(error.detail ?? error.code);
+      }
+    }
+    final detail = problems.isEmpty
+        ? 'npm install failed'
+        : problems.join('; ');
+    if (bestEffort) {
+      _emitLog(
+        onEvent,
+        LocalStep.dsh,
+        '[dsh tree] extra npm pass skipped: $detail]',
+      );
+      return null;
+    }
+    throw LocalRuntimeException('npm_failed', detail);
+  }
+
+  /// Shrinks the npm tree that `dsh web` boots from and logs its size.
+  ///
+  /// A project `npm install` already hoists what it can, but an exact-pinned
+  /// dependency nested under several dependents stays nested when a different
+  /// version wins the top level. Re-running the project install with those
+  /// versions as direct dependencies lets npm keep one copy; DSH's loader
+  /// then probes far fewer paths at boot, and PRoot charges a ptrace round
+  /// trip for each. Source maps and type declarations are removed because
+  /// nothing at runtime reads them.
+  ///
+  /// Best effort by design: a tree that cannot be slimmed is still a working
+  /// deployment. The one non-negotiable case is an extra npm pass that left
+  /// `dsh --version` broken; then the plain tree is reinstalled so a failed
+  /// optimisation cannot take the deployment down with it.
+  Future<void> _dietDshTree(
+    AndroidNativeInfo native,
+    void Function(LocalDeployEvent event) onEvent, {
+    required List<Uri?> registries,
+    required String dshVersion,
+  }) async {
+    final nodeModules = Directory(
+      p.join(_rootfs.path, 'opt', 'dsh', 'lib', 'node_modules'),
+    );
+    if (!await nodeModules.exists()) {
+      _emitLog(
+        onEvent,
+        LocalStep.dsh,
+        '[dsh tree] /opt/dsh/lib/node_modules is missing; left as is]',
+      );
+      return;
+    }
+    NpmTreeSnapshot before;
+    try {
+      before = await scanNpmTree(nodeModules);
+    } on FileSystemException catch (error) {
+      _emitLog(
+        onEvent,
+        LocalStep.dsh,
+        '[dsh tree] could not be read: ${error.message}]',
+      );
+      return;
+    }
+    _emitLog(onEvent, LocalStep.dsh, '[dsh tree] ${describeNpmTree(before)}]');
+
+    final safeVersion = isSafeNpmVersion(dshVersion);
+    final candidates = safeVersion ? hoistCandidates(before) : const <String>[];
+    if (!safeVersion) {
+      _emitLog(
+        onEvent,
+        LocalStep.dsh,
+        '[dsh tree] the reported dsh version cannot be pinned; left as is]',
+      );
+    } else if (candidates.isNotEmpty) {
+      final listed = candidates.take(4).join(' ');
+      final more = candidates.length > 4 ? ' …' : '';
+      _emitLog(
+        onEvent,
+        LocalStep.dsh,
+        '[dsh tree] hoisting ${candidates.length} duplicated packages: '
+        '$listed$more]',
+      );
+      final hoisted = await _npmInstall(
+        native,
+        onEvent,
+        registries: registries,
+        packages: <String>['@deepseek-ai/dsh@$dshVersion', ...candidates],
+        timeout: _treeDietTimeout,
+        bestEffort: true,
+        preferOffline: true,
+      );
+      // The second install rewrites the package bin links; point the guest
+      // entry at the freshly written manifest before trusting the result.
+      await _ensureDshEntry();
+      // Even a failed pass can have been killed halfway through reifying the
+      // tree, so always check the entry point before keeping the result.
+      if (await _dshVersionAfterDiet(native) == null) {
+        _emitLog(
+          onEvent,
+          LocalStep.dsh,
+          '[dsh tree] ${hoisted == null ? 'the interrupted extra pass' : 'hoisting'} '
+          'left dsh unusable; restoring the plain tree]',
+        );
+        await _restorePlainDshTree(
+          native,
+          onEvent,
+          registries: registries,
+          dshVersion: dshVersion,
+        );
+      }
+    } else if (before.excessCopies > 0) {
+      _emitLog(
+        onEvent,
+        LocalStep.dsh,
+        '[dsh tree] duplicates are below the hoist threshold; left as is]',
+      );
+    }
+
+    try {
+      final pruned = await pruneDevMetadata(nodeModules);
+      final summary = describeNpmPrune(pruned);
+      if (summary != null) {
+        _emitLog(onEvent, LocalStep.dsh, '[dsh tree] $summary]');
+      }
+    } on FileSystemException catch (error) {
+      _emitLog(
+        onEvent,
+        LocalStep.dsh,
+        '[dsh tree] could not prune development files: ${error.message}]',
+      );
+    }
+
+    try {
+      final after = await scanNpmTree(nodeModules);
+      _emitLog(onEvent, LocalStep.dsh, '[dsh tree] ${describeNpmTree(after)}]');
+    } on FileSystemException {
+      // The before log already shows what was there; a second read is only
+      // for the report and must not turn a working deployment into a failure.
+    }
+  }
+
+  Future<String?> _dshVersionAfterDiet(AndroidNativeInfo native) => _guestValue(
+    native,
+    '/opt/dsh/bin/dsh --version',
+    failureCode: 'npm_failed',
+    timeout: const Duration(seconds: 180),
+  );
+
+  Future<void> _restorePlainDshTree(
+    AndroidNativeInfo native,
+    void Function(LocalDeployEvent event) onEvent, {
+    required List<Uri?> registries,
+    required String dshVersion,
+  }) async {
+    await _prepareDshProject(onEvent, forceRebuild: true);
+    await _npmInstall(
+      native,
+      onEvent,
+      registries: registries,
+      packages: <String>['@deepseek-ai/dsh@$dshVersion'],
+      timeout: const Duration(minutes: 30),
+      preferOffline: true,
+    );
+    await _ensureDshEntry();
+    if (await _dshVersionAfterDiet(native) == null) {
+      throw const LocalRuntimeException(
+        'npm_failed',
+        'dsh --version failed after restoring the npm tree',
+      );
+    }
   }
 
   Future<String?> _installedNodeVersion(AndroidNativeInfo native) async {

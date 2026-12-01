@@ -17,6 +17,19 @@
   The macOS WebView e2e now serves a drawer with its real dialog role, a
   fullscreen right panel and a docked one, and replays swipes starting inside
   all of them.
+- **A local DSH starts from a slimmer npm tree, and the start reports its
+  cost.** A global `npm install -g` nests every exact-pinned dependency under
+  its dependent (the current tree carries dozens of copies of zod), and DSH's
+  loader probes that read-only tree thousands of times while PRoot translates
+  every path lookup. The Android local runtime now installs DSH as a local npm
+  project under `/opt/dsh/lib`: the project install hoists what it can, a second
+  install with the remaining duplicated versions as direct dependencies lets
+  npm keep one copy, and source maps and type declarations that `dsh web`
+  never reads are removed. It changes neither DSH nor PRoot, pins only the
+  version that was just installed, and is best effort: a tree that cannot be
+  slimmed still boots. A deployment made by an older app version is rebuilt on
+  its next DSH update. The local start log also reports the cold-start time
+  split into stop, spawn and boot, so the gain is visible on a real phone.
 
 ## 0.3.6
 
