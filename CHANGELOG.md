@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.5
+
+- **The local environment creates DSH's default workspace on the first
+  open.** DSH resolves that workspace on Linux with `xdg-user-dir DOCUMENTS`
+  and refuses a missing answer or `$HOME`; neither guest image (Ubuntu under
+  PRoot, Alpine under iSH) shipped the tool, so the first open could not
+  create the workspace and asked the user to pick a folder manually. Both
+  environments now install `xdg-user-dirs`, map the XDG Documents directory to
+  `/root/Documents` and create it before `dsh web` starts, so DSH creates
+  `Documents/deepseek-harness/default-workspace` itself. A deployment made by
+  0.3.4 installs the package once on its next start (one-time network use);
+  nothing is deleted, and a Harness that already has a workspace is untouched.
+- **Release notes are rendered as Markdown.** The launch update prompt and
+  Settings → App updates showed GitHub's release body as truncated plain
+  text, so headings, lists and links arrived raw. Both now render the whole
+  note with the app's type and colours — headings, lists, quotes, tables,
+  inline and fenced code, and links that open in the browser. The old
+  six-line summary is gone.
+- **The Harness page clears the system navigation bar.** The WebView is drawn
+  edge to edge, so on a phone the navigation bar (or the home indicator)
+  covered the Harness's bottom row. The page is now inset by the height the
+  device reports — three-button bar, gesture bar, or a landscape side bar —
+  and while the keyboard is open that inset collapses instead of stacking
+  another gap on top of it.
+
 ## 0.3.4
 
 - **Fix: signing in to the Harness account no longer whites out the page.**

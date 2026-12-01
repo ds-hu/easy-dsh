@@ -101,6 +101,7 @@ void main() {
 
     await _tap(tester, find.text('Check for updates'));
     expect(find.text('Version 0.3.0 is available'), findsOneWidget);
+    expect(find.text('Changes'), findsOneWidget);
     expect(find.textContaining('Fixed the tunnel handshake'), findsOneWidget);
 
     await _tap(tester, find.text('Download update'));
@@ -113,6 +114,30 @@ void main() {
       find.text('The installer is open. Follow its prompts.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the update group shows the full notes instead of a summary', (
+    tester,
+  ) async {
+    final harness = await Harness.create();
+    final notes = <String>[
+      '## Changes',
+      for (var index = 0; index < 12; index++) '- change number $index',
+    ].join('\n');
+    final controller = testUpdateController(
+      fetchRelease: fakeReleaseFetcher(
+        document: updateReleaseDocument(notes: notes),
+      ),
+    );
+    addTearDown(controller.dispose);
+    await _pumpAbout(tester, harness, controller);
+
+    await _tap(tester, find.text('Check for updates'));
+
+    expect(find.text('Changes'), findsOneWidget);
+    // The last line is past the old line/character budget: the whole Markdown
+    // is rendered instead of the summary.
+    expect(find.textContaining('change number 11'), findsOneWidget);
   });
 
   testWidgets('a failed check shows the reason and a retry', (tester) async {

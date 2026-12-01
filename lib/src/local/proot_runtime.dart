@@ -481,6 +481,13 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     }
     await _sandboxGuestDir.create(recursive: true);
     await _tmpDir.create(recursive: true);
+    // `dsh web` resolves its first default workspace with
+    // `xdg-user-dir DOCUMENTS`; the guest needs the XDG Documents environment
+    // before the server starts. Writing it and checking the package are host
+    // file operations, so a normal start pays nothing here; an older rootfs
+    // pays for one apt-get repair. Failures only log: the server itself still
+    // runs, only DSH's automatic workspace is affected.
+    await _prepareDocumentsEnvironment(native, onLog);
     ProotCommand.stageTalloc(native.nativeLibraryDir!, _tmpDir.path);
     final guestEnvironment = <String, String>{
       // Keep DSH's data inside the guest root, not on the host.
@@ -711,6 +718,76 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         // Leave it where it is; the app never deletes legacy files.
       }
     }
+  }
+
+  /// Provides the guest's XDG Documents environment before `dsh web` starts.
+  ///
+  /// On Linux DSH resolves its first-use default workspace with
+  /// `xdg-user-dir DOCUMENTS` and refuses a missing answer or `$HOME`.
+  /// `/root/.config/user-dirs.dirs` and `/root/Documents` are written from the
+  /// host (a PRoot rootfs is a plain directory), and the installed binary is
+  /// checked with a host file test, so a normal start runs no extra guest
+  /// command. A rootfs whose base packages predate `xdg-user-dirs` is repaired
+  /// once with apt-get.
+  ///
+  /// Best effort: a failure is logged and left alone. The server still starts;
+  /// only DSH's automatic workspace creation is affected.
+  Future<void> _prepareDocumentsEnvironment(
+    AndroidNativeInfo native,
+    void Function(String line) onLog,
+  ) async {
+    try {
+      await GuestDocuments.writeInto(_sandboxGuestDir);
+    } on Object catch (error) {
+      onLog('[could not write the XDG Documents environment: $error]');
+    }
+    if (_hostHasDocumentsTool()) return;
+    onLog(
+      '[xdg-user-dirs missing; repairing the environment once with '
+      'apt-get install]',
+    );
+    try {
+      final result = await _runGuest(
+        native,
+        command:
+            'DEBIAN_FRONTEND=noninteractive '
+            'apt-get -o DPkg::Lock::Timeout=60 -o Acquire::Retries=3 '
+            'install -y --no-install-recommends ${GuestDocuments.package}',
+        failureCode: 'apt_failed',
+        timeout: const Duration(minutes: 3),
+        onLine: onLog,
+      );
+      if (result.exitCode != 0) {
+        onLog(
+          '[xdg-user-dirs install failed with code ${result.exitCode}; '
+          'DSH may not create its default workspace]',
+        );
+      } else if (!_hostHasDocumentsTool()) {
+        onLog(
+          '[xdg-user-dir is still missing after apt-get; '
+          'DSH may not create its default workspace]',
+        );
+      }
+    } on Object catch (error) {
+      onLog(
+        '[xdg-user-dirs install failed: $error; '
+        'DSH may not create its default workspace]',
+      );
+    }
+  }
+
+  /// Whether the extracted rootfs already contains the `xdg-user-dir` binary.
+  ///
+  /// The rootfs is a host directory, so this is instant and needs no PRoot
+  /// start; `GuestDocuments.probeCommand` is the guest-side equivalent. Both
+  /// the usrmerge and the plain `/bin` layouts are checked.
+  bool _hostHasDocumentsTool() {
+    for (final root in <String>['usr/bin', 'usr/local/bin', 'bin']) {
+      if (File(p.join(_rootfs.path, root, 'xdg-user-dir')).existsSync()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @override

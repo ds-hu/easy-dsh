@@ -138,28 +138,6 @@ GitHubRelease parseLatestRelease(String document) {
   );
 }
 
-/// [notes] cut down to something the Settings page can show without a wall of
-/// release text: at most [maximumLines] lines and [maximumCharacters]
-/// characters, ending in one ellipsis when anything was dropped.
-String releaseNotesSummary(
-  String notes, {
-  int maximumLines = 6,
-  int maximumCharacters = 480,
-}) {
-  final trimmed = notes.trim();
-  if (trimmed.isEmpty) return '';
-  var summary = trimmed;
-  final lines = summary.split('\n');
-  if (lines.length > maximumLines) {
-    summary = lines.take(maximumLines).join('\n');
-  }
-  if (summary.length > maximumCharacters) {
-    summary = summary.substring(0, maximumCharacters);
-  }
-  summary = summary.trimRight();
-  return summary == trimmed ? summary : '$summary…';
-}
-
 String? _stringField(Map<String, Object?> document, String key) {
   final value = document[key];
   return value is String ? value : null;

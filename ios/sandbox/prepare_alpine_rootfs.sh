@@ -10,9 +10,9 @@
 #
 #   1. downloads the pinned Alpine minirootfs and verifies its SHA-256;
 #   2. extracts it and lays down the directories iSH needs;
-#   3. installs bash, coreutils and Node.js + npm *inside* the image with the
-#      host iSH CLI, so the guest's apk database is real and runtime
-#      `apk add` still works;
+#   3. installs bash, coreutils, ca-certificates, xdg-user-dirs and Node.js +
+#      npm *inside* the image with the host iSH CLI, so the guest's apk database
+#      is real and runtime `apk add` still works;
 #   4. copies iSH's Node compatibility shims (WebAssembly / fetch polyfills)
 #      from the pinned iSH source into /lib;
 #   5. converts the tree to fakefs with the host fakefsify and zips it to
@@ -64,7 +64,7 @@ ALPINE_URL="${ALPINE_MIRROR}/v${ALPINE_SERIES}/releases/${ALPINE_ARCH}/${ALPINE_
 
 # One line in resources/VERSION. Bump when the rootfs content changes in a way
 # the app should notice even if the Alpine revision stays the same.
-ROOTFS_REVISION="r1"
+ROOTFS_REVISION="r2"
 
 log()  { printf '\033[0;34m[ish-rootfs]\033[0m %s\n' "$*" >&2; }
 ok()   { printf '\033[0;32m[ish-rootfs]\033[0m %s\n' "$*" >&2; }
@@ -241,11 +241,11 @@ install_packages() {
     local fakefs="$1"
     [ -d "$fakefs/data" ] && [ -f "$fakefs/meta.db" ] ||
         die "fakefs image is missing before provisioning: $fakefs"
-    log "installing bash, coreutils, nodejs and npm inside the image (a few minutes)"
+    log "installing bash, coreutils, xdg-user-dirs, nodejs and npm inside the image (a few minutes)"
     local provision_log="$CACHE_DIR/apk-provisioning.log"
     if ! "$HOST_BIN_DIR/ish" -f "$fakefs" /bin/sh -ec '
         set -eu
-        apk add --no-cache --no-progress bash coreutils ca-certificates nodejs npm
+        apk add --no-cache --no-progress bash coreutils ca-certificates xdg-user-dirs nodejs npm
         mkdir -p /root/.dsh /dev/pts /proc /sys /tmp /run
         node --version
         npm --version
@@ -264,6 +264,11 @@ install_packages() {
         node -e "if (process.version.localeCompare(\"v24.9.0\", undefined, {numeric: true}) < 0) process.exit(3); console.log(process.version)"
         test -x /usr/bin/npm
         command -v bash >/dev/null
+        # `dsh web` resolves its first default workspace with
+        # `xdg-user-dir DOCUMENTS` and refuses `$HOME`; the package provides
+        # the command and the app writes the user-dirs file at start. A
+        # missing binary here means the app cannot create that workspace.
+        command -v xdg-user-dir >/dev/null
         # The app needs HTTPS to reach DeepSeek; without the bundle
         # the Node TLS handshake fails with an opaque certificate error.
         test -s /etc/ssl/certs/ca-certificates.crt

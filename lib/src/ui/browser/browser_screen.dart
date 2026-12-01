@@ -24,6 +24,7 @@ import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
 import 'browser_keep_alive.dart';
 import 'browser_page_guard.dart';
+import 'browser_safe_area.dart';
 
 /// Settings shared by the Harness page and every window it opens.
 ///
@@ -310,45 +311,48 @@ final class _BrowserScreenState extends State<BrowserScreen> {
         _closePopup();
       },
       child: Scaffold(
-        body: Column(
-          children: [
-            _BrowserBar(
-              assistant: widget.assistant,
-              status: status,
-              live: live,
-              local: widget.assistant.kind == AssistantKind.local,
-              onBack: () => Navigator.of(context).maybePop(),
-              onRefresh: online ? _reload : null,
-              onOpenExternal: online ? () => _openExternally(model) : null,
-              onCopyAddress: online ? () => _copyAddress(model) : null,
-              onDisconnect: live && status.isOnline
-                  ? () => _disconnect(model)
-                  : null,
-            ),
-            if (online && _loading && Capabilities.browserMode.hasWebView)
-              SizedBox(
-                height: 1.5,
-                child: LinearProgressIndicator(
-                  minHeight: 1.5,
-                  backgroundColor: colors.hairline,
-                  color: colors.accent,
-                ),
+        body: BrowserSafeArea(
+          child: Column(
+            children: [
+              _BrowserBar(
+                assistant: widget.assistant,
+                status: status,
+                live: live,
+                local: widget.assistant.kind == AssistantKind.local,
+                onBack: () => Navigator.of(context).maybePop(),
+                onRefresh: online ? _reload : null,
+                onOpenExternal: online ? () => _openExternally(model) : null,
+                onCopyAddress: online ? () => _copyAddress(model) : null,
+                onDisconnect: live && status.isOnline
+                    ? () => _disconnect(model)
+                    : null,
               ),
-            Expanded(
-              child: uri == null
-                  ? _buildOffline(context, model, l10n, status)
-                  // Load the launch URL when the session has one: it is how a
-                  // direct or local Harness authenticates this client, and the
-                  // server answers with the cookie the rest of the session uses.
-                  : _buildBody(
-                      context,
-                      model,
-                      l10n,
-                      status.launchUri ?? uri,
-                      uri,
-                    ),
-            ),
-          ],
+              if (online && _loading && Capabilities.browserMode.hasWebView)
+                SizedBox(
+                  height: 1.5,
+                  child: LinearProgressIndicator(
+                    minHeight: 1.5,
+                    backgroundColor: colors.hairline,
+                    color: colors.accent,
+                  ),
+                ),
+              Expanded(
+                child: uri == null
+                    ? _buildOffline(context, model, l10n, status)
+                    // Load the launch URL when the session has one: it is how
+                    // a direct or local Harness authenticates this client, and
+                    // the server answers with the cookie the rest of the
+                    // session uses.
+                    : _buildBody(
+                        context,
+                        model,
+                        l10n,
+                        status.launchUri ?? uri,
+                        uri,
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

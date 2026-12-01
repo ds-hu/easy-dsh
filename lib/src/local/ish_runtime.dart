@@ -74,6 +74,17 @@ final class IshRuntime implements LocalEnvironmentRuntime {
   static const Duration commandTimeout = Duration(minutes: 2);
   static const Duration serverStartTimeout = Duration(seconds: 90);
 
+  /// The guest check that the packages the image is built with are usable.
+  ///
+  /// `xdg-user-dir` is included because DSH's first-use workspace lookup
+  /// refuses `$HOME`; see [GuestDocuments]. The image ships all of them, so a
+  /// failure means a damaged image or a rootfs from an older revision.
+  static const String _basePackagesCheck =
+      'command -v bash >/dev/null 2>&1 && '
+      'command -v sed >/dev/null 2>&1 && '
+      '${GuestDocuments.probeCommand} && '
+      'echo base-ok';
+
   final Directory _support;
   final IshNative _native;
 
@@ -327,6 +338,11 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       );
     }
     await _ensureBooted();
+    // `dsh web` resolves its first default workspace with
+    // `xdg-user-dir DOCUMENTS`; write the XDG Documents environment before the
+    // server starts. Best effort: a failure only logs and the server still
+    // starts, DSH just cannot create its automatic workspace.
+    await _prepareDocumentsEnvironment(onLog);
 
     final startPort = await localStartPort(port);
     final guestEnvironment = <String, String>{
@@ -554,9 +570,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     void Function(LocalDeployEvent) onEvent,
   ) async {
     final verify = await _exec(
-      'command -v bash >/dev/null 2>&1 && '
-      'command -v sed >/dev/null 2>&1 && '
-      'echo base-ok',
+      _basePackagesCheck,
       timeout: commandTimeout,
       step: LocalStep.base,
     );
@@ -571,7 +585,8 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       ),
     );
     final result = await _exec(
-      'apk add --no-cache --no-progress bash coreutils ca-certificates',
+      'apk add --no-cache --no-progress bash coreutils ca-certificates '
+      '${GuestDocuments.package}',
       timeout: packageTimeout,
       step: LocalStep.base,
       onEvent: onEvent,
@@ -587,15 +602,78 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       );
     }
     final recheck = await _exec(
-      'command -v bash >/dev/null 2>&1 && echo base-ok',
+      _basePackagesCheck,
       timeout: commandTimeout,
       step: LocalStep.base,
     );
     if (recheck.exitCode != 0) {
       throw const LocalRuntimeException(
         'base_packages_failed',
-        'bash is still unavailable after apk add',
+        'the base packages are still unavailable after apk add',
       );
+    }
+  }
+
+  /// Writes the guest's XDG user-directories file and makes sure
+  /// `xdg-user-dir` is available, best effort.
+  ///
+  /// On Linux `dsh web` resolves its first default workspace with
+  /// `xdg-user-dir DOCUMENTS` and refuses a missing answer or `$HOME`; without
+  /// this environment it reports that it cannot create the default workspace.
+  /// The bundled image ships the package, and this writes the file before
+  /// every start. An environment extracted from an image built before the
+  /// package was added gets it from `apk add` on its first start after the
+  /// update.
+  ///
+  /// Failures only lose DSH's automatic workspace: the server still starts and
+  /// the reason goes to [onLog].
+  Future<void> _prepareDocumentsEnvironment(
+    void Function(String line) onLog,
+  ) async {
+    try {
+      // One guest run for the normal case: write the file and prove the tool
+      // is there. Each iSH command costs an emulator round trip, so the check
+      // rides along instead of being a second exec.
+      final prepare = await _exec(
+        '${GuestDocuments.writeCommandFor()} && ${GuestDocuments.probeCommand}',
+        timeout: commandTimeout,
+        step: LocalStep.base,
+      );
+      if (prepare.exitCode == 0) return;
+      onLog('[XDG Documents setup incomplete; running apk add]');
+      final install = await _exec(
+        'apk add --no-cache --no-progress ${GuestDocuments.package}',
+        timeout: packageTimeout,
+        step: LocalStep.base,
+        onEvent: (LocalDeployEvent event) {
+          final detail = event.detail;
+          if (detail != null) onLog(detail);
+        },
+      );
+      if (install.exitCode != 0) {
+        onLog(
+          '[xdg-user-dirs install failed; '
+          'DSH may not create its default workspace]',
+        );
+        return;
+      }
+      onLog('[xdg-user-dirs installed]');
+      final query = await _exec(
+        GuestDocuments.queryCommand,
+        timeout: commandTimeout,
+        step: LocalStep.base,
+      );
+      final answer = query.stdoutLines.isEmpty
+          ? null
+          : query.stdoutLines.last.trim();
+      if (query.exitCode != 0 || answer != GuestDocuments.directory) {
+        onLog(
+          '[xdg-user-dir answered ${answer ?? 'nothing'}; '
+          'DSH may not create its default workspace]',
+        );
+      }
+    } on Object catch (error) {
+      onLog('[XDG Documents setup failed: $error]');
     }
   }
 

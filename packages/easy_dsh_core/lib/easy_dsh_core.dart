@@ -13,6 +13,7 @@ library;
 
 export 'src/deployment.dart';
 export 'src/direct.dart';
+export 'src/documents.dart';
 export 'src/errors.dart';
 export 'src/format.dart';
 export 'src/forwarder.dart';

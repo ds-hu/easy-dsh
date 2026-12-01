@@ -13,6 +13,7 @@ import '../../update/update_controller.dart';
 import '../../update/update_platform.dart';
 import '../../update/update_scope.dart';
 import '../about/update_texts.dart';
+import '../widgets/release_notes.dart';
 
 /// Opens the launch update prompt over the home screen.
 ///
@@ -145,7 +146,6 @@ final class _UpdatePromptDialogState extends State<UpdatePromptDialog> {
     DshColors colors,
     GitHubRelease? release,
   ) {
-    final notes = release == null ? '' : releaseNotesSummary(release.notes);
     if (_update.downloading) {
       final progress = _update.progress;
       final total = _update.total;
@@ -218,15 +218,11 @@ final class _UpdatePromptDialogState extends State<UpdatePromptDialog> {
         ),
       ];
     }
+    // The dialog's content is already a SingleChildScrollView, so the full
+    // notes can be shown: truncating the Markdown would break its constructs.
     final children = <Widget>[];
-    if (notes.isNotEmpty) {
-      children.add(
-        Text(
-          notes,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: colors.inkMuted, height: 1.45),
-        ),
-      );
+    if (release != null && release.notes.trim().isNotEmpty) {
+      children.add(ReleaseNotes(markdown: release.notes));
     }
     if (_update.candidate == null) {
       if (children.isNotEmpty) {

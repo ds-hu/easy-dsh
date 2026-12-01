@@ -1,7 +1,7 @@
 name: easy_dsh
 description: "Easy DSH — open a DeepSeek Harness over a tailcat tunnel, a direct address, or a local deployment on this device."
 publish_to: 'none'
-version: 0.3.4+10
+version: 0.3.5+11
 
 environment:
   sdk: ^3.13.0
@@ -17,6 +17,7 @@ dependencies:
   flutter_inappwebview: ^6.1.5
   flutter_localizations:
     sdk: flutter
+  flutter_markdown_plus: ^1.0.12
   flutter_svg: ^2.2.3
   image: ^4.13.1
   libtailcat: ^1.0.2
