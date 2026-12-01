@@ -80,7 +80,7 @@
   "failureLibrary": "这个构建缺少隧道库。",
   "failureCancelled": "连接已取消。",
   "failureUnknown": "通道出错了，请重试或查看详情。",
-  "failureDetailLabel": "详情",
+  "failureDetailLabel": "显示详情",
   "addTitle": "添加一个 DSH AI 助手",
   "addBody": "先选它在哪里运行，再选怎么连上它。",
   "addHint": "tc…",

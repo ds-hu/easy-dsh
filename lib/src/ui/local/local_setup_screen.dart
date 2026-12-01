@@ -542,14 +542,11 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
                       value: _portValue(l10n, controller),
                       mono: controller != null && controller.config.port != 0,
                     ),
-                    if (node != null)
-                      DetailRow(label: l10n.fieldNode, value: node, mono: true)
-                    else if (nodeTarget != null)
-                      DetailRow(
-                        label: l10n.fieldNode,
-                        value: nodeTarget,
-                        mono: true,
-                      ),
+                    DetailRow(
+                      label: l10n.fieldNode,
+                      value: node ?? nodeTarget ?? l10n.notAvailable,
+                      mono: node != null,
+                    ),
                   ],
                 ),
               ),

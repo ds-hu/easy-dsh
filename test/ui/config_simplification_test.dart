@@ -23,6 +23,15 @@ void main() {
 
   Future<void> open(WidgetTester tester, String title) async {
     final finder = find.text(title);
+    // The management list is lazy: a disclosure below the fold is not built
+    // until it is scrolled near.
+    if (finder.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
     expect(finder, findsOneWidget, reason: '"$title" should be collapsed');
     await tester.ensureVisible(finder);
     await tester.pump();
@@ -48,7 +57,6 @@ void main() {
     final runtime = FakeLocalRuntime()
       ..probeResult = const LocalProbe(
         supported: true,
-        rootfsReady: false,
         diskBytes: 2 * 1024 * 1024 * 1024,
       )
       ..distroOptions = const [

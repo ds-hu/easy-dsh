@@ -80,7 +80,7 @@
   "failureLibrary": "This build is missing the tunnel library.",
   "failureCancelled": "The connection was cancelled.",
   "failureUnknown": "The tunnel failed. Retry, or check the details.",
-  "failureDetailLabel": "Details",
+  "failureDetailLabel": "Show details",
   "addTitle": "Add a DSH assistant",
   "addBody": "Choose where it runs, then how to reach it.",
   "addHint": "tc…",
