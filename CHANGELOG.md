@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.6
 
 - **The local deployment starts visibly, and the screen stops lying about it.**
   Starting a local Harness now names the step the device is doing — preparing
