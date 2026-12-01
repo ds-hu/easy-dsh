@@ -238,26 +238,32 @@ final class SettingSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = DshColors.of(context);
     final textTheme = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: textTheme.bodyMedium),
-              if (caption != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  caption!,
-                  style: textTheme.bodySmall?.copyWith(color: colors.inkMuted),
-                ),
+    // One announcement for the whole row: a bare switch reads as "on" with no
+    // hint of which setting it belongs to.
+    return MergeSemantics(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: textTheme.bodyMedium),
+                if (caption != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    caption!,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.inkMuted,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(width: DshSpace.sm),
-        Switch(value: value, onChanged: onChanged),
-      ],
+          const SizedBox(width: DshSpace.sm),
+          Switch(value: value, onChanged: onChanged),
+        ],
+      ),
     );
   }
 }

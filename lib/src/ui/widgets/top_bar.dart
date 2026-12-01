@@ -40,8 +40,13 @@ final class TopBar extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Container(
-        height: 56,
-        padding: const EdgeInsets.symmetric(horizontal: DshSpace.xs),
+        // A minimum rather than a fixed height: the bar must grow with the
+        // user's text size instead of clipping the title.
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(
+          horizontal: DshSpace.xs,
+          vertical: DshSpace.xxs,
+        ),
         decoration: showBorder
             ? BoxDecoration(
                 border: Border(bottom: BorderSide(color: colors.hairline)),

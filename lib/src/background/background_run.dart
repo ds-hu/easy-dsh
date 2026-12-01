@@ -204,12 +204,14 @@ final class BackgroundRunController extends ChangeNotifier {
   /// Android reports the new exemption only when the app comes back, so [init]
   /// re-reads the state on resume.
   Future<void> openBatterySettings() async {
+    _errorCode = null;
     try {
-      await _platform.openBatterySettings();
+      final opened = await _platform.openBatterySettings();
+      if (!opened) _errorCode = _failureCode;
     } on Object {
       _errorCode = _failureCode;
-      _notify();
     }
+    _notify();
   }
 
   /// Tells the controller whether the local `dsh web` server is running.
@@ -233,8 +235,15 @@ final class BackgroundRunController extends ChangeNotifier {
     final changed = title != _notificationTitle || body != _notificationBody;
     _notificationTitle = title;
     _notificationBody = body;
-    if (!changed || !_active || !_serverRunning) return;
-    unawaited(_enqueue(_refreshNotification));
+    if (!changed || !_serverRunning) return;
+    if (_active) {
+      unawaited(_enqueue(_refreshNotification));
+    } else if (_enabled && _supported) {
+      // Adoption can make the server running before the first frame, when the
+      // locale (and therefore the notification text) is not known yet. The
+      // first localized text is what starts the keep-alive then.
+      unawaited(_enqueue(_reconcileService));
+    }
   }
 
   /// Releases the listeners.
@@ -304,6 +313,9 @@ final class BackgroundRunController extends ChangeNotifier {
     final shouldRun = _enabled && _supported && _authorized && _serverRunning;
     if (shouldRun) {
       if (_active) return;
+      // A foreground service with an empty notification is worse than a short
+      // delay: wait for the first localized text (set from the first frame).
+      if (_notificationTitle == null || _notificationBody == null) return;
       try {
         await _platform.activate(
           title: _notificationTitle ?? '',

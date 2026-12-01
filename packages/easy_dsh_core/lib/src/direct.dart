@@ -321,7 +321,7 @@ DirectAddress _parseUrl(String raw) {
     scheme: scheme,
     host: uri.host,
     port: port,
-    rawPath: uri.path,
+    pathSegments: uri.pathSegments,
     query: uri.queryParameters,
   );
 }
@@ -354,7 +354,12 @@ DirectAddress _parseBare(String text) {
     throw const DirectAddressException(DirectProblem.missingHost);
   }
   _checkHost(host);
-  return _build(scheme: 'http', host: host, port: port, rawPath: rawPath);
+  return _build(
+    scheme: 'http',
+    host: host,
+    port: port,
+    pathSegments: _segmentsOf(rawPath),
+  );
 }
 
 DirectAddress _parseBareIpv6(String authority, String rawPath) {
@@ -368,7 +373,7 @@ DirectAddress _parseBareIpv6(String authority, String rawPath) {
     scheme: 'http',
     host: match.group(1)!,
     port: portText == null ? null : _parsePort(portText),
-    rawPath: rawPath,
+    pathSegments: _segmentsOf(rawPath),
   );
 }
 
@@ -376,27 +381,47 @@ DirectAddress _build({
   required String scheme,
   required String host,
   required int? port,
-  required String rawPath,
+  required List<String> pathSegments,
   Map<String, String> query = const <String, String>{},
 }) {
-  final path = _normalizePathPrefix(rawPath);
+  final segments = _normalizePathSegments(pathSegments);
   final defaultPort = scheme == 'https' ? 443 : 80;
-  final origin = Uri(
-    scheme: scheme,
-    host: host,
-    port: port == null || port == defaultPort ? null : port,
-    path: path,
-  );
+  final Uri origin;
+  try {
+    // Paths are built from decoded segments, never from `Uri.path`: that
+    // getter is already percent-encoded, and feeding it to the constructor
+    // would encode the percent signs a second time.
+    origin = Uri(
+      scheme: scheme,
+      host: host,
+      port: port == null || port == defaultPort ? null : port,
+      pathSegments: segments,
+    );
+  } on FormatException {
+    // A bracketed IPv6 literal the regex accepted but the URI parser rejects.
+    throw const DirectAddressException(DirectProblem.badAddress);
+  }
   final token = _tokenFrom(query);
   return DirectAddress(origin: origin, token: token);
 }
 
-String _normalizePathPrefix(String rawPath) {
-  var path = rawPath.replaceAll(RegExp('/+'), '/');
-  if (path.isEmpty || path == '/') return '';
-  if (!path.startsWith('/')) path = '/$path';
-  if (!path.endsWith('/')) path = '$path/';
-  return path;
+List<String> _segmentsOf(String rawPath) {
+  if (rawPath.isEmpty) return const <String>[];
+  try {
+    return Uri.parse('http://localhost$rawPath').pathSegments;
+  } on FormatException {
+    throw const DirectAddressException(DirectProblem.badAddress);
+  }
+}
+
+/// `/a/b` stays `/a/b/` and `/` becomes the bare origin; empty segments from
+/// repeated slashes collapse, as a path prefix never needs them.
+List<String> _normalizePathSegments(List<String> segments) {
+  final cleaned = <String>[
+    for (final segment in segments)
+      if (segment.isNotEmpty) segment,
+  ];
+  return cleaned.isEmpty ? const <String>[] : [...cleaned, ''];
 }
 
 String? _tokenFrom(Map<String, String> query) {

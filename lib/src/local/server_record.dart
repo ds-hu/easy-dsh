@@ -19,16 +19,22 @@ import '../storage/private_file.dart';
 /// port and orphaning the first.
 final class LocalServerRecord {
   /// Creates a record for a server bound to [port].
-  const LocalServerRecord({required this.port});
+  const LocalServerRecord({required this.port, this.pid});
 
   /// The loopback port `dsh web` bound.
   final int port;
+
+  /// The host process id, when the runtime could report one.
+  final int? pid;
 
   /// The tokenless origin the server answers on.
   Uri get uri => Uri.parse('http://127.0.0.1:$port');
 
   /// Encodes the record for the store.
-  Map<String, Object?> toJson() => <String, Object?>{'port': port};
+  Map<String, Object?> toJson() => <String, Object?>{
+    'port': port,
+    if (pid != null) 'pid': pid,
+  };
 
   /// Decodes a stored record, or null when [raw] is not a valid one.
   ///
@@ -41,7 +47,9 @@ final class LocalServerRecord {
     // Port 0 is the "automatic" request, never a bound port; the upper bound
     // keeps an edited file from producing an unusable origin.
     if (rawPort is! int || rawPort < 1 || rawPort > 65535) return null;
-    return LocalServerRecord(port: rawPort);
+    final rawPid = raw['pid'];
+    final pid = rawPid is int && rawPid > 0 ? rawPid : null;
+    return LocalServerRecord(port: rawPort, pid: pid);
   }
 }
 

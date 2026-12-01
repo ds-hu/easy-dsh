@@ -38,6 +38,10 @@ final class FileAppearanceStore implements AppearanceStore {
   /// The file the mode is read from and written to.
   final File file;
 
+  /// Serializes writes so the last tap is the one on disk even when the user
+  /// flips the theme quickly.
+  Future<void> _pendingWrite = Future<void>.value();
+
   @override
   Future<ThemeMode?> read() async {
     try {
@@ -53,8 +57,19 @@ final class FileAppearanceStore implements AppearanceStore {
   }
 
   @override
-  Future<void> write(ThemeMode mode) =>
-      writePrivateFile(file, jsonEncode({'theme': themeModeName(mode)}));
+  Future<void> write(ThemeMode mode) {
+    final contents = jsonEncode({'theme': themeModeName(mode)});
+    final next = _pendingWrite.then((_) async {
+      try {
+        await writePrivateFile(file, contents);
+      } on Object {
+        // A preference that cannot be saved only means the system default
+        // comes back next launch; it must not surface as an error.
+      }
+    });
+    _pendingWrite = next;
+    return next;
+  }
 }
 
 /// The stored spelling of [mode].

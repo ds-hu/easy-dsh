@@ -16,6 +16,7 @@ import '../../state/scope.dart';
 import '../../theme/tokens.dart';
 import '../browser/browser_screen.dart';
 import '../widgets/controls.dart';
+import '../widgets/disclosure.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
@@ -107,7 +108,9 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
   Future<void> _retry(LocalController controller) async {
     final code = (controller.errorCode ?? '').toLowerCase();
     try {
-      if (code.contains('start')) {
+      if (code == 'dsh_exited' || code.contains('start')) {
+        // The environment is intact; retrying the boot is the honest next
+        // step, not reinstalling DSH over it.
         await controller.start();
       } else if (code.contains('update')) {
         // A failed update leaves the environment in place; re-read it and try
@@ -322,8 +325,8 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
   ) {
     if (controller == null) {
       return EmptyState(
-        title: l10n.localUnsupported,
-        body: l10n.localBody,
+        title: l10n.localUnsupportedTitle,
+        body: l10n.localUnsupported,
         action: FilledButton(
           onPressed: _openSetup,
           child: Text(l10n.localSetup),
@@ -331,8 +334,16 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
       );
     }
     if (controller.phase == LocalPhase.unsupported) {
-      return EmptyState(title: l10n.localUnsupported, body: l10n.localBody);
+      return EmptyState(
+        title: l10n.localUnsupportedTitle,
+        body: l10n.localUnsupported,
+      );
     }
+    final installed = controller.installed;
+    // A failed install still has facts worth reading (the log says why), so
+    // the details stay reachable even before the environment is usable.
+    final hasFacts = installed || controller.phase == LocalPhase.failed;
+    final server = controller.serverUri;
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -365,28 +376,39 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
               ),
             ),
           ],
-          _runtimeSection(context, l10n, controller),
-          _updatesSection(context, l10n, colors, controller, busy),
-          _sandboxSection(context, l10n, controller, current),
+          if (installed) ...[
+            _updatesSection(context, l10n, colors, controller, busy),
+            _filesSection(context, l10n, current),
+          ],
           _startupSection(context, l10n, model, current, busy),
-          if (background != null)
-            // The controller is its own ChangeNotifier; listen to it directly
-            // so the section repaints on a permission or service change even
-            // when the model itself did not change.
-            ListenableBuilder(
-              listenable: background,
-              builder: (context, _) =>
-                  _backgroundSection(context, l10n, background),
+          if (hasFacts)
+            Disclosure(
+              key: const ValueKey('local-manage-advanced'),
+              title: l10n.advanced,
+              child: _advancedSection(
+                context,
+                l10n,
+                colors,
+                current,
+                controller,
+                busy,
+                background,
+              ),
             ),
-          const SizedBox(height: DshSpace.xl),
-          OutlinedButton(
-            onPressed: busy ? null : () => unawaited(_remove()),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: colors.danger,
-              side: BorderSide(color: colors.danger.withValues(alpha: 0.5)),
+          if (hasFacts)
+            Disclosure(
+              key: const ValueKey('local-manage-details'),
+              title: l10n.details,
+              caption: server == null ? null : '${server.host}:${server.port}',
+              child: _detailsSection(
+                context,
+                l10n,
+                colors,
+                current,
+                controller,
+                busy,
+              ),
             ),
-            child: Text(l10n.removeDeployment),
-          ),
         ],
       ),
     );
@@ -402,11 +424,10 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
   ) {
     final installed = controller.installed;
     final running = controller.running;
-    final uri = controller.serverUri;
     final starting = controller.phase == LocalPhase.starting;
-    // While the server is starting, name the step instead of a generic
-    // "Starting": the PRoot boot is the long part, and the user can see it move
-    // on rather than wonder whether the button did anything.
+    // While the server starts, its newest line is the honest detail under the
+    // stage word: it says what the slow part is doing instead of leaving a
+    // spinner to speak for it.
     final stageDetail = starting ? controller.startDetail : null;
     return Panel(
       child: Column(
@@ -426,16 +447,6 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: DshSpace.xxs),
-          Text(
-            uri != null
-                ? '${uri.host}:${uri.port}'
-                : _environmentValue(controller),
-            style: uri != null
-                ? DshType.mono(size: 12, color: colors.inkMuted)
-                : Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: colors.inkMuted),
           ),
           if (stageDetail != null && stageDetail.trim().isNotEmpty) ...[
             const SizedBox(height: DshSpace.xxs),
@@ -478,10 +489,6 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
                     onPressed: busy ? null : () => unawaited(_start()),
                     child: Text(l10n.localStart),
                   ),
-                OutlinedButton(
-                  onPressed: busy ? null : () => unawaited(_restart()),
-                  child: Text(l10n.localRestart),
-                ),
               ],
             ],
           ),
@@ -579,11 +586,9 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
     final latest = controller.latestDsh;
     final installed = versions.dsh;
     final updateAvailable = controller.updateAvailable;
-    final checkFailed = (controller.errorCode ?? '').toLowerCase().contains(
-      'update_check',
-    );
-    final actionDisabled =
-        busy || controller.busy || _checkingUpdate || !controller.installed;
+    final caption = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: colors.inkMuted);
+    final actionDisabled = busy || controller.busy || _updating;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -592,40 +597,20 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                installed == null
-                    ? l10n.localNotInstalledNote
-                    : l10n.localInstalled(installed),
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              if (latest != null) ...[
-                const SizedBox(height: DshSpace.xxs),
-                Text(
-                  l10n.localLatest(latest),
-                  style: DshType.mono(size: 11.5, color: colors.inkMuted),
-                ),
-              ],
-              if (_checkingUpdate || _updating) ...[
-                const SizedBox(height: DshSpace.sm),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(DshRadius.pill),
-                  child: const LinearProgressIndicator(minHeight: 1.5),
-                ),
-              ],
-              if (updateAvailable && latest != null) ...[
-                const SizedBox(height: DshSpace.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.localUpdateAvailable(latest),
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: colors.ink),
-                      ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      installed == null
+                          ? l10n.notAvailable
+                          : l10n.localInstalled(installed),
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
+                  ),
+                  if (updateAvailable && latest != null) ...[
                     const SizedBox(width: DshSpace.xs),
                     OutlinedButton(
-                      onPressed: actionDisabled || _updating
+                      onPressed: actionDisabled
                           ? null
                           : () => unawaited(_update()),
                       child: Text(
@@ -633,14 +618,14 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
                       ),
                     ),
                   ],
-                ),
+                ],
+              ),
+              if (updateAvailable && latest != null) ...[
+                const SizedBox(height: DshSpace.xxs),
+                Text(l10n.localUpdateAvailable(latest), style: caption),
               ] else if (latest != null && installed != null) ...[
                 const SizedBox(height: DshSpace.xxs),
-                Text(
-                  l10n.localUpToDate,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: colors.inkMuted),
-                ),
+                Text(l10n.localUpToDate, style: caption),
               ],
               if (_updating) ...[
                 const SizedBox(height: DshSpace.sm),
@@ -649,24 +634,6 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
                   progress: controller.progress,
                 ),
               ],
-              if (checkFailed) ...[
-                const SizedBox(height: DshSpace.sm),
-                LocalNotice(
-                  message: l10n.localErrorUpdateCheck,
-                  detail: controller.errorDetail,
-                  danger: false,
-                ),
-              ],
-              const SizedBox(height: DshSpace.xs),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: actionDisabled
-                      ? null
-                      : () => unawaited(_checkForUpdates()),
-                  child: Text(l10n.localCheckUpdates),
-                ),
-              ),
             ],
           ),
         ),
@@ -674,16 +641,31 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
     );
   }
 
-  Widget _sandboxSection(
+  /// Editable things that only an advanced user needs: the background
+  /// keep-alive, the environment variables, and maintenance.
+  Widget _advancedSection(
     BuildContext context,
     AppLocalizations l10n,
-    LocalController controller,
+    DshColors colors,
     DshAssistant current,
+    LocalController controller,
+    bool busy,
+    BackgroundRunController? background,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionLabel(l10n.sectionSandbox),
+        // Background running needs a real deployment to keep alive.
+        if (background != null && controller.installed)
+          // The controller is its own ChangeNotifier; listen to it directly
+          // so the section repaints on a permission or service change even
+          // when the model itself did not change.
+          ListenableBuilder(
+            listenable: background,
+            builder: (context, _) =>
+                _backgroundSection(context, l10n, background),
+          ),
+        SectionLabel(l10n.sectionMaintenance),
         Panel(
           padding: const EdgeInsets.symmetric(
             horizontal: DshSpace.md,
@@ -693,14 +675,10 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
           child: Column(
             children: [
               _NavRow(
-                icon: Icons.folder_outlined,
-                label: l10n.localFiles,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (context) =>
-                        SandboxFilesScreen(assistant: current),
-                  ),
-                ),
+                icon: Icons.memory_rounded,
+                label: l10n.localDistro,
+                trailing: _distroValue(controller),
+                onTap: _openSetup,
               ),
               const Hairline(),
               _NavRow(
@@ -714,17 +692,129 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
                 ),
               ),
               const Hairline(),
-              _NavRow(
-                icon: Icons.article_outlined,
-                label: l10n.localLogs,
-                trailing: '${controller.logs.length}',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (context) => LocalLogsScreen(assistant: current),
-                  ),
+              // Restarting a partial install would erase its failure with a
+              // different one; reinstall/install is the honest action there.
+              if (controller.installed) ...[
+                _NavRow(
+                  icon: Icons.restart_alt_rounded,
+                  label: l10n.localRestart,
+                  onTap: () => unawaited(_restart()),
                 ),
+                const Hairline(),
+              ],
+              _NavRow(
+                icon: Icons.settings_backup_restore_rounded,
+                label: l10n.reinstall,
+                onTap: _openSetup,
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: DshSpace.sm),
+        OutlinedButton(
+          onPressed: busy ? null : () => unawaited(_remove()),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: colors.danger,
+            side: BorderSide(color: colors.danger.withValues(alpha: 0.5)),
+          ),
+          child: Text(l10n.removeDeployment),
+        ),
+      ],
+    );
+  }
+
+  /// Read-only facts: versions, paths, disk, the server log and the update
+  /// check that keeps the visible section honest.
+  Widget _detailsSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    DshColors colors,
+    DshAssistant current,
+    LocalController controller,
+    bool busy,
+  ) {
+    final latest = controller.latestDsh;
+    final caption = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: colors.inkMuted);
+    final checkFailed = (controller.errorCode ?? '').toLowerCase().contains(
+      'update_check',
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _runtimeSection(context, l10n, controller),
+        Panel(
+          padding: const EdgeInsets.symmetric(
+            horizontal: DshSpace.md,
+            vertical: DshSpace.xxs,
+          ),
+          borderRadius: DshRadius.control,
+          child: _NavRow(
+            icon: Icons.article_outlined,
+            label: l10n.localLogs,
+            trailing: '${controller.logs.length}',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (context) => LocalLogsScreen(assistant: current),
+              ),
+            ),
+          ),
+        ),
+        if (latest != null) ...[
+          const SizedBox(height: DshSpace.sm),
+          Text(l10n.localLatest(latest), style: caption),
+        ],
+        if (checkFailed) ...[
+          const SizedBox(height: DshSpace.sm),
+          LocalNotice(
+            message: l10n.localErrorUpdateCheck,
+            detail: controller.errorDetail,
+            danger: false,
+          ),
+        ],
+        if (controller.installed) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: busy || controller.busy || _checkingUpdate
+                  ? null
+                  : () => unawaited(_checkForUpdates()),
+              child: Text(l10n.localCheckUpdates),
+            ),
+          ),
+          if (_checkingUpdate)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(DshRadius.pill),
+              child: const LinearProgressIndicator(minHeight: 1.5),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _filesSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    DshAssistant current,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(l10n.sectionFiles),
+        Panel(
+          padding: const EdgeInsets.symmetric(
+            horizontal: DshSpace.md,
+            vertical: DshSpace.xxs,
+          ),
+          borderRadius: DshRadius.control,
+          child: _NavRow(
+            icon: Icons.folder_outlined,
+            label: l10n.localFiles,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (context) => SandboxFilesScreen(assistant: current),
+              ),
+            ),
           ),
         ),
       ],
@@ -885,16 +975,6 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
         ),
       ],
     );
-  }
-
-  static String _environmentValue(LocalController controller) {
-    final platform = controller.platformLabel;
-    final stored = controller.config.distroId;
-    final distro =
-        controller.probe?.distroLabel ??
-        (stored.isEmpty || stored == 'host' ? null : stored);
-    if (distro == null || distro == platform) return platform;
-    return '$platform · $distro';
   }
 
   static String _distroValue(LocalController controller) {

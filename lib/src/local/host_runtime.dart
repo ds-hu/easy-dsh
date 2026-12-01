@@ -292,6 +292,12 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     }
     var step = LocalStep.dsh;
     try {
+      _emit(
+        onEvent,
+        LocalStep.node,
+        LocalStepState.skipped,
+        detail: 'Node.js is already installed',
+      );
       await _layout.support.create(recursive: true);
       final node = await _locateNode();
       if (node == null) {
@@ -461,6 +467,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       port: serverAnnouncement.port,
       uri: serverAnnouncement.uri,
       launchToken: serverAnnouncement.token,
+      pid: process.pid,
     );
   }
 
@@ -479,6 +486,22 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       } on Object {
         // The OS may already have closed the file; stopping is idempotent.
       }
+    }
+  }
+
+  @override
+  Future<void> stopAdoptedServer(int pid) async {
+    if (pid <= 0) return;
+    try {
+      Process.killPid(pid);
+    } on Object {
+      return;
+    }
+    await Future<void>.delayed(const Duration(seconds: 2));
+    try {
+      Process.killPid(pid, ProcessSignal.sigkill);
+    } on Object {
+      // It exited between the signals.
     }
   }
 
@@ -1205,7 +1228,17 @@ final class HostRuntime implements LocalEnvironmentRuntime {
 
   /// The host architecture, memoized: Windows reports it in the environment,
   /// every other desktop gets it from `uname -m`.
-  Future<String?> _hostArch() => _archFuture ??= _detectArch();
+  Future<String?> _hostArch() async {
+    final cached = _archFuture;
+    if (cached != null) return cached;
+    final probe = _detectArch();
+    _archFuture = probe;
+    final arch = await probe;
+    // A failed `uname` must not poison the cache for the whole session: the
+    // next probe (after Node is installed, say) may answer.
+    if (arch == null) _archFuture = null;
+    return arch;
+  }
 
   Future<String?> _detectArch() async {
     final override = _archOverride;

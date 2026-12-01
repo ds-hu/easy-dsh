@@ -106,6 +106,13 @@ final class AppModel extends ChangeNotifier {
   Duration? _relayPing;
   bool _busy = false;
   bool _disposed = false;
+
+  /// Bumped whenever a connect is cancelled: every await in [connect] checks
+  /// it before touching state, so a cancelled attempt cannot come back to life
+  /// after the user detached or deleted the assistant.
+  int _connectEpoch = 0;
+  String? _connectingAssistantId;
+  Future<void>? _connectInFlight;
   LocalController? _local;
   DshAssistant? _autoOpenRequest;
   bool _touchedThisSession = false;
@@ -188,6 +195,13 @@ final class AppModel extends ChangeNotifier {
       await _library.load();
     } on BookFormatException catch (error) {
       _loadError = error;
+    } on Object catch (error) {
+      // An unreadable file (permissions, a full disk, a directory in its
+      // place) must reach the reset screen like damaged JSON instead of
+      // escaping init and leaving the app on a blank frame forever.
+      _loadError = BookFormatException(
+        'the stored book cannot be read: $error',
+      );
     }
     final stored = book.local;
     if (stored != null && _localRuntime != null) {
@@ -474,7 +488,10 @@ final class AppModel extends ChangeNotifier {
   /// local assistant's environment is left in place until the user asks the
   /// local screen to remove it.
   Future<void> removeAssistant(DshAssistant assistant) async {
-    if (_sessionAssistantId == assistant.id) await disconnect();
+    if (_sessionAssistantId == assistant.id ||
+        _connectingAssistantId == assistant.id) {
+      await disconnect();
+    }
     await _library.removeAssistant(assistant.id);
     _addresses.remove(assistant.id);
     if (assistant.kind == AssistantKind.local) {
@@ -491,11 +508,22 @@ final class AppModel extends ChangeNotifier {
   }
 
   /// Starts a session to [assistant], replacing any current one.
-  Future<void> connect(DshAssistant assistant) async {
-    if (_busy) return;
+  Future<void> connect(DshAssistant assistant) {
+    if (_busy) return Future<void>.value();
+    final future = _connect(assistant);
+    _connectInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_connectInFlight, future)) _connectInFlight = null;
+    });
+  }
+
+  Future<void> _connect(DshAssistant assistant) async {
     _busy = true;
+    final epoch = ++_connectEpoch;
+    _connectingAssistantId = assistant.id;
     try {
       await _stopSession();
+      if (epoch != _connectEpoch) return;
       _sessionAssistantId = assistant.id;
       _path = null;
       _relayPing = null;
@@ -503,12 +531,26 @@ final class AppModel extends ChangeNotifier {
       _status = const SessionStatus(phase: SessionPhase.connecting);
       _touchedThisSession = false;
       await _library.selectAssistant(assistant.id);
+      if (epoch != _connectEpoch) return;
       SessionDriver? session;
       try {
-        session = await _sessionFor(assistant);
+        session = await _sessionFor(assistant, epoch);
       } on Object catch (error) {
+        if (epoch != _connectEpoch) return;
         _setFailure(SessionFailure.unknown, detail: error.toString());
         _notify();
+        return;
+      }
+      if (epoch != _connectEpoch) {
+        // Cancelled while the session was being built (a local server may have
+        // just been started): close it rather than leak it.
+        if (session != null) {
+          try {
+            await session.stop();
+          } on Object {
+            // Nothing was left to close.
+          }
+        }
         return;
       }
       if (session == null) {
@@ -523,14 +565,45 @@ final class AppModel extends ChangeNotifier {
       _notify();
       await session.start();
     } finally {
-      _busy = false;
-      _notify();
+      // A cancelled connect no longer owns the busy flag: disconnect() cleared
+      // it and may already have started a different connection. Only the
+      // epoch that still owns this attempt may reset the shared state.
+      if (epoch == _connectEpoch) {
+        _connectingAssistantId = null;
+        _busy = false;
+        _notify();
+      }
     }
   }
 
   /// Stops the live session, if any.
+  ///
+  /// Also cancels a connect that is still booting: its orchestrator owns
+  /// [busy], so the old "busy means ignore" rule made the cancel button a
+  /// no-op exactly when it was needed. The epoch check in [connect] makes the
+  /// cancelled attempt leave the idle state alone.
   Future<void> disconnect() async {
-    if (_busy) return;
+    final inFlight = _connectInFlight;
+    if (inFlight != null) {
+      _connectEpoch++;
+      final connectingId = _connectingAssistantId;
+      await _stopSession();
+      // A local connect may be waiting for a 90-second server boot. Stopping
+      // that boot is what makes Cancel (and deleting the assistant) prompt;
+      // a plugin/direct connect is already released by _stopSession.
+      if (connectingId != null &&
+          book.byId(connectingId)?.kind == AssistantKind.local) {
+        await _local?.cancelStart();
+      }
+      try {
+        await inFlight;
+      } on Object {
+        // The connect already recorded its own failure, if any.
+      }
+      _connectingAssistantId = null;
+    } else if (_busy) {
+      return;
+    }
     _busy = true;
     try {
       await _stopSession();
@@ -563,7 +636,9 @@ final class AppModel extends ChangeNotifier {
     return _openLink(uri);
   }
 
-  Future<SessionDriver?> _sessionFor(DshAssistant assistant) async {
+  bool _cancelled(int epoch) => epoch != _connectEpoch;
+
+  Future<SessionDriver?> _sessionFor(DshAssistant assistant, int epoch) async {
     switch (assistant.kind) {
       case AssistantKind.plugin:
         final link = assistant.plugin;
@@ -581,6 +656,7 @@ final class AppModel extends ChangeNotifier {
         return DirectSession(link: link, check: _directProbe);
       case AssistantKind.local:
         final controller = await ensureLocal();
+        if (_cancelled(epoch)) return null;
         if (controller == null) {
           _setFailure(SessionFailure.localUnsupported);
           return null;
@@ -589,18 +665,32 @@ final class AppModel extends ChangeNotifier {
           // An attached controller has only the stored config; ask the runtime
           // once before assuming the environment was never installed.
           await controller.refresh();
+          if (_cancelled(epoch)) return null;
+        }
+        if (controller.phase == LocalPhase.unsupported ||
+            controller.probe?.supported == false) {
+          // "Unsupported" and "not installed" are different answers; a phone
+          // that cannot run PRoot must not be told to install something.
+          _setFailure(SessionFailure.localUnsupported);
+          return null;
         }
         if (!controller.installed) {
           _setFailure(SessionFailure.localNotInstalled);
           return null;
         }
+        // The check must happen immediately before ensureRunning: after this
+        // point the boot is owned by the controller, and disconnect() cancels
+        // it through cancelStart().
+        if (_cancelled(epoch)) return null;
         try {
           final server = await controller.ensureRunning();
+          if (_cancelled(epoch)) return null;
           return DirectSession(
             link: DirectLink(origin: server.uri, token: server.launchToken),
             check: _directProbe,
           );
         } on LocalRuntimeException catch (error) {
+          if (_cancelled(epoch)) return null;
           _setFailure(
             SessionFailure.localStartFailed,
             detail: [error.code, ?error.detail].join(': '),
@@ -692,6 +782,9 @@ final class AppModel extends ChangeNotifier {
   }
 
   void _onStatus(SessionStatus status) {
+    // A cancelled connect can leave one queued event after its listeners were
+    // detached; it must not repaint a screen that already went idle.
+    if (_session == null) return;
     _status = status;
     if (status.phase == SessionPhase.online && !_touchedThisSession) {
       _touchedThisSession = true;
@@ -702,6 +795,7 @@ final class AppModel extends ChangeNotifier {
   }
 
   void _onPath(TunnelPath path) {
+    if (_session == null) return;
     _path = path;
     _latencyHistory.add(path.latency);
     if (_latencyHistory.length > _historyLimit) _latencyHistory.removeAt(0);
@@ -709,6 +803,7 @@ final class AppModel extends ChangeNotifier {
   }
 
   void _onRelayPing(Duration latency) {
+    if (_session == null) return;
     _relayPing = latency;
     _notify();
   }

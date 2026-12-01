@@ -73,6 +73,7 @@ SessionFailure classifyTunnelFailure(Object error) {
     TailcatArgumentException() => SessionFailure.addressRejected,
     TailcatTimeoutException() => SessionFailure.relayUnreachable,
     TailcatClosedException() => SessionFailure.cancelled,
+    TailcatCancelledException() => SessionFailure.cancelled,
     TailcatFailureException() => SessionFailure.networkFailed,
     _ => SessionFailure.unknown,
   };

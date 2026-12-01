@@ -80,6 +80,7 @@ final class Harness {
     List<DshAssistant> assistants = const [],
     String? stored,
     bool damaged = false,
+    Object? bookReadError,
     bool answerInspect = true,
     String inspectKey =
         'nodekey:ffffffffffffffffffffffffffffffffffffffffffffffff',
@@ -101,7 +102,7 @@ final class Harness {
     final json = damaged
         ? '{not json'
         : stored ?? (assistants.isEmpty ? null : jsonEncode(book.toJson()));
-    final store = MemoryStore(json);
+    final store = MemoryStore(json, bookReadError);
     final tunnel = FakeTunnel();
     final opened = <Uri>[];
     final probes = <DirectAddress>[];

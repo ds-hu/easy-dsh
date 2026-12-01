@@ -44,6 +44,25 @@ void main() {
       expect(parsed.label, 'Desk');
     });
 
+    test('rejects a wrapped payload with an implausible address', () {
+      for (final input in <String>[
+        '{"v":1,"address":"http://example.com"}',
+        'easydsh://pair?address=not-an-address',
+      ]) {
+        expect(
+          () => Invite.parse(input),
+          throwsA(
+            isA<InviteException>().having(
+              (error) => error.problem,
+              'problem',
+              InviteProblem.malformed,
+            ),
+          ),
+          reason: input,
+        );
+      }
+    });
+
     test('rejects empty input', () {
       expect(
         () => Invite.parse('   '),

@@ -20,10 +20,10 @@ String stepLabel(AppLocalizations l10n, LocalStep step) => switch (step) {
 
 /// The word for a [LocalPhase] in the status hero.
 ///
-/// The unsupported phase is a sentence rather than a word; callers that show
-/// it as a headline use [AppLocalizations.localUnsupported] directly.
+/// An unsupported platform still gets a short word here; the explanatory
+/// sentence is [AppLocalizations.localUnsupported], used as body copy.
 String phaseLabel(AppLocalizations l10n, LocalPhase phase) => switch (phase) {
-  LocalPhase.unsupported => l10n.localUnsupported,
+  LocalPhase.unsupported => l10n.localStatusUnavailable,
   LocalPhase.notInstalled => l10n.localStatusNotInstalled,
   LocalPhase.installing => l10n.localStatusInstalling,
   LocalPhase.ready => l10n.localStatusStopped,
@@ -93,11 +93,11 @@ String localErrorSentence(AppLocalizations l10n, String? code) {
   if (mentions(const ['update_check'])) return l10n.localErrorUpdateCheck;
   if (mentions(const ['relaunch'])) return l10n.localErrorRelaunch;
   if (mentions(const ['remove'])) return l10n.localErrorRemove;
+  if (mentions(const ['download'])) return l10n.localErrorDownload;
   if (mentions(const ['rootfs']) && !mentions(const ['extract'])) {
     return l10n.localErrorRootfs;
   }
   if (mentions(const ['unsupported_arch', 'arch'])) return l10n.localErrorArch;
-  if (mentions(const ['download'])) return l10n.localErrorDownload;
   if (mentions(const ['extract', 'tar'])) return l10n.localErrorExtract;
   if (mentions(const ['disk', 'space', 'storage'])) return l10n.localErrorDisk;
   if (mentions(const ['release', 'distro_list'])) {

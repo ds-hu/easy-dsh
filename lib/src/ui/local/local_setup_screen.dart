@@ -12,6 +12,7 @@ import '../../local/runtime.dart';
 import '../../state/app_model.dart';
 import '../../state/scope.dart';
 import '../../theme/tokens.dart';
+import '../widgets/disclosure.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
@@ -197,6 +198,40 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
     }
   }
 
+  /// Reinstalls the environment, asking first when the user picked another
+  /// Ubuntu release: that swaps the whole root filesystem, so the sandbox
+  /// files go with it. Reinstalling the same release repairs the environment
+  /// in place and keeps them.
+  Future<void> _reinstall(LocalController controller) async {
+    final l10n = AppLocalizations.of(context);
+    final installed = _matchOption(controller.config.distroId, _distros);
+    final chosen = _chosenDistroId;
+    if (chosen != null && installed != null && chosen != installed) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l10n.reinstallVersionTitle),
+          content: Text(l10n.reinstallVersionBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l10n.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              style: TextButton.styleFrom(
+                foregroundColor: DshColors.of(context).danger,
+              ),
+              child: Text(l10n.reinstall),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    await _deploy();
+  }
+
   Future<void> _start() async {
     final controller = AppScope.read(context).local;
     if (controller == null) return;
@@ -235,7 +270,10 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
   ) {
     if (_unsupported ||
         (controller != null && controller.phase == LocalPhase.unsupported)) {
-      return EmptyState(title: l10n.localUnsupported, body: l10n.localBody);
+      return EmptyState(
+        title: l10n.localUnsupportedTitle,
+        body: l10n.localUnsupported,
+      );
     }
     if (controller != null && controller.phase == LocalPhase.installing) {
       return _installing(context, l10n, controller);
@@ -283,6 +321,15 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
   ) {
     final colors = DshColors.of(context);
     final starting = controller.phase == LocalPhase.starting;
+    final distros = _distros.isNotEmpty
+        ? _distros
+        : (controller.distros.isNotEmpty
+              ? controller.distros
+              : const <LocalDistroOption>[]);
+    final chosen =
+        _chosenDistroId ?? _matchOption(controller.config.distroId, distros);
+    final caption = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: colors.inkMuted);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         DshSpace.lg,
@@ -313,6 +360,13 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
             child: const LinearProgressIndicator(minHeight: 2),
           ),
         ],
+        if (controller.phase == LocalPhase.failed) ...[
+          const SizedBox(height: DshSpace.sm),
+          LocalNotice(
+            message: localErrorSentence(l10n, controller.errorCode),
+            detail: controller.errorDetail,
+          ),
+        ],
         const SizedBox(height: DshSpace.sm),
         Text(
           l10n.localAlreadyExists,
@@ -337,12 +391,49 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
             ],
           ],
         ),
-        const SizedBox(height: DshSpace.xs),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: controller.busy ? null : () => unawaited(_deploy()),
-            child: Text(l10n.reinstall),
+        Disclosure(
+          key: const ValueKey('local-setup-done-advanced'),
+          title: l10n.advanced,
+          caption: _environmentValue(l10n, controller, distros, chosen),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (distros.length > 1) ...[
+                Panel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: DshSpace.md,
+                    vertical: DshSpace.xxs,
+                  ),
+                  borderRadius: DshRadius.control,
+                  child: Column(
+                    children: [
+                      for (var index = 0; index < distros.length; index++) ...[
+                        if (index > 0) const Hairline(),
+                        _DistroRow(
+                          option: distros[index],
+                          selected: distros[index].id == chosen,
+                          onTap: () => setState(
+                            () => _chosenDistroId = distros[index].id,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: DshSpace.sm),
+                Text(l10n.localDistroChangeHelp, style: caption),
+                const SizedBox(height: DshSpace.md),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: controller.busy || starting
+                      ? null
+                      : () => unawaited(_reinstall(controller)),
+                  child: Text(l10n.reinstall),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -369,6 +460,9 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
     final probe = controller?.probe;
     final node = probe?.nodeVersion;
     final nodeTarget = probe?.nodeTarget;
+    final caption = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: colors.inkMuted);
+    final environment = _environmentValue(l10n, controller, distros, chosen);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         DshSpace.lg,
@@ -378,6 +472,10 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
       ),
       children: [
         Text(l10n.localBody, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: DshSpace.xs),
+        Text(l10n.localNeedsNetwork, style: caption),
+        const SizedBox(height: DshSpace.xxs),
+        Text(l10n.localNoAdmin, style: caption),
         if (failed) ...[
           const SizedBox(height: DshSpace.md),
           LocalNotice(
@@ -389,81 +487,86 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
             ),
           ),
         ],
-        SectionLabel(l10n.sectionRuntime),
-        Panel(
-          padding: const EdgeInsets.symmetric(
-            horizontal: DshSpace.md,
-            vertical: DshSpace.xxs,
-          ),
-          borderRadius: DshRadius.control,
-          child: DetailRows(
-            rows: [
-              DetailRow(
-                label: l10n.localEnvironment,
-                value: _environmentValue(l10n, controller, distros, chosen),
-              ),
-              DetailRow(
-                label: l10n.localPort,
-                value: _portValue(l10n, controller),
-                mono: controller != null && controller.config.port != 0,
-              ),
-            ],
-          ),
-        ),
-        if (node != null) ...[
-          const SizedBox(height: DshSpace.sm),
-          Text(
-            l10n.localNodeFound(node),
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: colors.inkMuted),
-          ),
-        ] else if (nodeTarget != null) ...[
-          const SizedBox(height: DshSpace.sm),
-          Text(
-            l10n.localNodeDownload(nodeTarget),
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: colors.inkMuted),
-          ),
-        ],
-        if (_loadingDistros) ...[
-          const SizedBox(height: DshSpace.sm),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(DshRadius.pill),
-            child: const LinearProgressIndicator(minHeight: 1.5),
-          ),
-        ],
-        if (distros.length > 1) ...[
-          SectionLabel(l10n.localDistro),
-          Panel(
-            padding: const EdgeInsets.symmetric(
-              horizontal: DshSpace.md,
-              vertical: DshSpace.xxs,
-            ),
-            borderRadius: DshRadius.control,
+        if (distros.length > 1)
+          Disclosure(
+            key: const ValueKey('local-setup-advanced'),
+            title: l10n.advanced,
+            caption: l10n.localDistro,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var index = 0; index < distros.length; index++) ...[
-                  if (index > 0) const Hairline(),
-                  _DistroRow(
-                    option: distros[index],
-                    selected: distros[index].id == chosen,
-                    onTap: () =>
-                        setState(() => _chosenDistroId = distros[index].id),
+                Panel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: DshSpace.md,
+                    vertical: DshSpace.xxs,
                   ),
-                ],
+                  borderRadius: DshRadius.control,
+                  child: Column(
+                    children: [
+                      for (var index = 0; index < distros.length; index++) ...[
+                        if (index > 0) const Hairline(),
+                        _DistroRow(
+                          option: distros[index],
+                          selected: distros[index].id == chosen,
+                          onTap: () => setState(
+                            () => _chosenDistroId = distros[index].id,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: DshSpace.sm),
+                Text(l10n.localDistroHelp, style: caption),
               ],
             ),
           ),
-        ],
-        if (distros.length > 1 ||
-            controller?.kind == LocalRuntimeKind.proot) ...[
-          const SizedBox(height: DshSpace.sm),
-          Text(
-            l10n.localDistroHelp,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: colors.inkMuted),
+        Disclosure(
+          key: const ValueKey('local-setup-details'),
+          title: l10n.details,
+          caption: '$environment · ${_portValue(l10n, controller)}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Panel(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: DshSpace.md,
+                  vertical: DshSpace.xxs,
+                ),
+                borderRadius: DshRadius.control,
+                child: DetailRows(
+                  rows: [
+                    DetailRow(label: l10n.localEnvironment, value: environment),
+                    DetailRow(
+                      label: l10n.localPort,
+                      value: _portValue(l10n, controller),
+                      mono: controller != null && controller.config.port != 0,
+                    ),
+                    DetailRow(
+                      label: l10n.fieldNode,
+                      value: node ?? nodeTarget ?? l10n.notAvailable,
+                      mono: node != null,
+                    ),
+                  ],
+                ),
+              ),
+              if (node != null) ...[
+                const SizedBox(height: DshSpace.sm),
+                Text(l10n.localNodeFound(node), style: caption),
+              ] else if (nodeTarget != null) ...[
+                const SizedBox(height: DshSpace.sm),
+                Text(l10n.localNodeDownload(nodeTarget), style: caption),
+              ],
+              if (_loadingDistros) ...[
+                const SizedBox(height: DshSpace.sm),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(DshRadius.pill),
+                  child: const LinearProgressIndicator(minHeight: 1.5),
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
         const SizedBox(height: DshSpace.xl),
         SizedBox(
           width: double.infinity,

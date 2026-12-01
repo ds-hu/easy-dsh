@@ -219,7 +219,10 @@ final class _LocalFileEditorScreenState extends State<LocalFileEditorScreen> {
     final problem = _problem;
     if (problem != null) {
       final (title, body) = switch (problem) {
-        _EditorProblem.unsupported => (l10n.localUnsupported, l10n.localBody),
+        _EditorProblem.unsupported => (
+          l10n.localUnsupportedTitle,
+          l10n.localUnsupported,
+        ),
         _EditorProblem.notInstalled => (
           l10n.localNotInstalledNote,
           l10n.localBody,

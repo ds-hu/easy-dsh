@@ -16,6 +16,11 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   /// What [probe] answers.
   LocalProbe probeResult = const LocalProbe(supported: false);
 
+  /// The distributions [distros] offers; the first one is the default.
+  List<LocalDistroOption> distroOptions = const [
+    LocalDistroOption(id: 'host', label: 'Test', detail: 'host'),
+  ];
+
   /// When set, [versions] waits for it before answering.
   Completer<void>? versionsGate;
 
@@ -41,6 +46,37 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
 
   /// How often [versions] ran.
   int versionsCalls = 0;
+
+  /// How often [install] ran.
+  int installCalls = 0;
+
+  /// How often [updateDsh] ran.
+  int updateCalls = 0;
+
+  /// How often [remove] ran.
+  int removeCalls = 0;
+
+  /// When set, [distros] throws it instead of answering.
+  Object? distrosError;
+
+  /// Whether [install] completes instead of throwing [UnimplementedError].
+  bool installEnabled = false;
+
+  /// When set, [install] throws it.
+  Object? installError;
+
+  /// Whether [updateDsh] completes instead of throwing [UnimplementedError].
+  bool updateEnabled = false;
+
+  /// When set, [updateDsh] throws it.
+  Object? updateError;
+
+  /// Pids passed to [stopAdoptedServer], in order.
+  final List<int> stoppedAdoptedPids = <int>[];
+
+  /// When true, [stop] fails an in-flight start the way a killed process
+  /// would, so cancellation can be observed without a real runtime.
+  bool failStartOnStop = false;
 
   /// When set, the fake reports the server exiting in the same turn its start
   /// future resolves: the URL line arrived, the process was already gone.
@@ -82,9 +118,11 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   String get defaultDistroId => 'host';
 
   @override
-  Future<List<LocalDistroOption>> distros() async => const [
-    LocalDistroOption(id: 'host', label: 'Test', detail: 'host'),
-  ];
+  Future<List<LocalDistroOption>> distros() async {
+    final error = distrosError;
+    if (error != null) throw error;
+    return distroOptions;
+  }
 
   @override
   Future<LocalProbe> probe() async {
@@ -97,14 +135,20 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
     required String distroId,
     required void Function(LocalDeployEvent event) onEvent,
   }) async {
-    throw UnimplementedError();
+    installCalls++;
+    final error = installError;
+    if (error != null) throw error;
+    if (!installEnabled) throw UnimplementedError();
   }
 
   @override
   Future<void> updateDsh({
     required void Function(LocalDeployEvent event) onEvent,
   }) async {
-    throw UnimplementedError();
+    updateCalls++;
+    final error = updateError;
+    if (error != null) throw error;
+    if (!updateEnabled) throw UnimplementedError();
   }
 
   @override
@@ -130,8 +174,22 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   }
 
   @override
+  Future<void> stopAdoptedServer(int pid) async {
+    stoppedAdoptedPids.add(pid);
+  }
+
+  @override
   Future<void> stop() async {
     stopCalls++;
+    if (failStartOnStop) {
+      _startGate?.completeError(
+        const LocalRuntimeException(
+          'dsh_start_timeout',
+          'the boot was cancelled',
+        ),
+      );
+      _startGate = null;
+    }
   }
 
   @override
@@ -145,7 +203,9 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   Future<LocalFileSystem> files() async => throw UnimplementedError();
 
   @override
-  Future<void> remove() async {}
+  Future<void> remove() async {
+    removeCalls++;
+  }
 
   @override
   Future<void> dispose() async {}

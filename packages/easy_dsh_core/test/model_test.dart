@@ -146,6 +146,19 @@ void main() {
       );
     });
 
+    test('keeps one encoding for a percent-encoded path prefix', () {
+      final parsed = parseDirectAddress(
+        'https://app.example/%E5%B7%A5%E4%BD%9C%E5%8F%B0/?token=abc',
+      );
+      final link = DirectLink(origin: parsed.origin, token: parsed.token);
+      final decoded = DirectLink.fromJson(link.toJson());
+
+      expect(decoded.origin.path, '/%E5%B7%A5%E4%BD%9C%E5%8F%B0');
+      expect(decoded.origin.toString(), isNot(contains('%25')));
+      expect(decoded.launchUri.toString(), isNot(contains('%25')));
+      expect(decoded.launchUri?.path, '/%E5%B7%A5%E4%BD%9C%E5%8F%B0');
+    });
+
     test('normalizes a trailing slash in the origin', () {
       expect(
         DirectLink.normalizeOrigin(Uri.parse('http://host:3080/')).toString(),
@@ -168,6 +181,18 @@ void main() {
         ..['kind'] = 'direct'
         ..remove('direct');
       expect(() => DshAssistant.fromJson(json), throwsFormatException);
+    });
+
+    test('a missing last_opened_at stays null', () {
+      final json = _plugin().toJson()..remove('last_opened_at');
+      expect(DshAssistant.fromJson(json).lastOpenedAt, isNull);
+    });
+
+    test('a non-string timestamp is a damaged entry, not a TypeError', () {
+      final json = _plugin().toJson()..['last_opened_at'] = 12;
+      expect(() => DshAssistant.fromJson(json), throwsFormatException);
+      final created = _plugin().toJson()..['created_at'] = false;
+      expect(() => DshAssistant.fromJson(created), throwsFormatException);
     });
 
     test('local assistants carry a marker, not an address', () {

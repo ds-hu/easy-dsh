@@ -69,7 +69,10 @@ final class LocalLogsScreen extends StatelessWidget {
           ),
           Expanded(
             child: controller == null
-                ? EmptyState(title: l10n.localUnsupported, body: l10n.localBody)
+                ? EmptyState(
+                    title: l10n.localUnsupportedTitle,
+                    body: l10n.localUnsupported,
+                  )
                 : logs.isEmpty
                 ? EmptyState(title: l10n.logsTitle, body: l10n.logsEmpty)
                 : _LogList(lines: logs),

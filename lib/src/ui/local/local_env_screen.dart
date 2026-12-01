@@ -56,8 +56,8 @@ final class LocalEnvScreen extends StatelessWidget {
   ) {
     if (controller == null) {
       return EmptyState(
-        title: l10n.localUnsupported,
-        body: l10n.localBody,
+        title: l10n.localUnsupportedTitle,
+        body: l10n.localUnsupported,
         action: FilledButton(
           onPressed: () => _openSetup(context),
           child: Text(l10n.localSetup),
@@ -65,7 +65,10 @@ final class LocalEnvScreen extends StatelessWidget {
       );
     }
     if (controller.phase == LocalPhase.unsupported) {
-      return EmptyState(title: l10n.localUnsupported, body: l10n.localBody);
+      return EmptyState(
+        title: l10n.localUnsupportedTitle,
+        body: l10n.localUnsupported,
+      );
     }
     final variables = controller.config.env;
     final editable = !controller.busy;

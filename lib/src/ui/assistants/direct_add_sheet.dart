@@ -12,6 +12,7 @@ import '../../state/app_model.dart';
 import '../../theme/tokens.dart';
 import '../format.dart';
 import '../widgets/controls.dart';
+import '../widgets/disclosure.dart';
 import '../widgets/inputs.dart';
 import 'sheet_parts.dart';
 
@@ -167,6 +168,7 @@ final class _DirectAddSheetState extends State<DirectAddSheet> {
     final l10n = AppLocalizations.of(context);
     final colors = DshColors.of(context);
     return SheetBody(
+      onClose: _submitting ? null : () => Navigator.of(context).pop(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -242,11 +244,14 @@ final class _DirectAddSheetState extends State<DirectAddSheet> {
             onPressed: _address == null || _submitting ? null : _submit,
             child: Text(l10n.directAdd),
           ),
-          const SizedBox(height: DshSpace.md),
-          Text(
-            l10n.directServerHelp,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: colors.inkMuted),
+          Disclosure(
+            key: const ValueKey('direct-add-details'),
+            title: l10n.details,
+            child: Text(
+              l10n.directServerHelp,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: colors.inkMuted),
+            ),
           ),
         ],
       ),

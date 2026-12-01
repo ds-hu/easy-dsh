@@ -18,12 +18,19 @@ void main() {
       expect(decoded?.uri, Uri.parse('http://127.0.0.1:3080'));
     });
 
+    test('round-trips the process id', () {
+      const record = LocalServerRecord(port: 3080, pid: 4242);
+      expect(record.toJson(), <String, Object?>{'port': 3080, 'pid': 4242});
+      expect(LocalServerRecord.fromJson(record.toJson())?.pid, 4242);
+    });
+
     test('ignores fields a newer version may add', () {
       final decoded = LocalServerRecord.fromJson(<String, Object?>{
         'port': 4000,
         'pid': 1234,
       });
       expect(decoded?.port, 4000);
+      expect(decoded?.pid, 1234);
     });
 
     test('treats anything but a valid port as a damaged record', () {

@@ -301,7 +301,12 @@ final class UpdateController extends ChangeNotifier {
     _skippedVersion = tag;
     _promptDismissed = true;
     _notify();
-    await _skipStore?.write(tag);
+    try {
+      await _skipStore?.write(tag);
+    } on Object {
+      // The in-memory choice still hides the prompt this run; a lost file only
+      // offers the release once more after a restart.
+    }
   }
 
   /// Offers the skipped release in the launch prompt again.
@@ -309,7 +314,12 @@ final class UpdateController extends ChangeNotifier {
     if (_skippedVersion == null) return;
     _skippedVersion = null;
     _notify();
-    await _skipStore?.write(null);
+    try {
+      await _skipStore?.write(null);
+    } on Object {
+      // Offering the release again must not fail because a preference file
+      // could not be written.
+    }
   }
 
   /// Opens the system page where installing unknown apps is allowed.

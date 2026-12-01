@@ -151,8 +151,8 @@ what each build supports for those three, and the native details behind them.
   and local storage) survive app restarts.
 - Updating DSH reinstalls the npm package, reruns the tree diet, and leaves
   sandbox data alone.
-  Removing the deployment deletes the rootfs, sandbox files and downloads but
-  keeps the assistant record and its settings. Choosing another Ubuntu series
+  Removing the deployment deletes the rootfs, sandbox files, downloads and the
+  assistant record in one confirmed action. Choosing another Ubuntu series
   re-provisions the rootfs; the previous one is swapped out atomically.
 - PRoot is user-space syscall tracing, not a VM: expect slower shell work than
   a native process. The first install downloads the image and Node; later
@@ -406,10 +406,11 @@ option is a deliberate user choice, not a default.
 
 Android replaces the activity's Flutter engine when the task is swiped away, so
 a launch after that has no in-memory server handle. The app therefore saves the
-live `dsh web` port in `local_server.json` in the app support directory and, on
-the next launch, adopts the server only when that port still refuses a tokenless
-request with `dsh web authentication required` — the same exact answer a
-Harness gives. A stale record (the process died, the environment was removed, or
+live `dsh web` port and process id in `local_server.json` in the app support
+directory and, on the next launch, adopts the server only when that port still
+refuses a tokenless request with `dsh web authentication required` — the same
+exact answer a Harness gives. Stopping an adopted server signals the recorded
+process id, since the new engine has no `Process` handle for it. A stale record (the process died, the environment was removed, or
 another program now holds the port) is dropped and the launch starts a fresh
 server, so a saved record can never point the UI at a stranger. The state
 survives because the Harness auth cookie has a Max-Age and the WebView's cookie

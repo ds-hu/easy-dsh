@@ -33,6 +33,12 @@ final class FakeTunnelClient implements TunnelClient {
   /// Ports passed to [connect], in order.
   final List<int> connectCalls = [];
 
+  /// When set, the next probe waits for it before answering.
+  Completer<TunnelPath>? probeGate;
+
+  /// Whether a probe reached [probeGate].
+  bool probeStarted = false;
+
   /// Whether [close] ran.
   bool closed = false;
 
@@ -47,6 +53,11 @@ final class FakeTunnelClient implements TunnelClient {
 
   @override
   Future<TunnelPath> probe({Duration? timeout}) async {
+    final gate = probeGate;
+    if (gate != null) {
+      probeStarted = true;
+      await gate.future;
+    }
     if (probeResponses.isEmpty) {
       return const TunnelPath(
         latency: Duration(milliseconds: 12),

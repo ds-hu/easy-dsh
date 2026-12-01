@@ -91,6 +91,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   Uri? _npmRegistry;
 
   Process? _serverProcess;
+  Process? _requestedStop;
   int? _serverExitCode;
   bool _legacyWorkspaceMoved = false;
 
@@ -424,6 +425,19 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         'install the local deployment first',
       );
     }
+    for (final step in const [
+      LocalStep.runtime,
+      LocalStep.rootfs,
+      LocalStep.base,
+      LocalStep.node,
+    ]) {
+      _emitStep(
+        onEvent,
+        step,
+        LocalStepState.skipped,
+        detail: 'already installed',
+      );
+    }
     _emitStep(
       onEvent,
       LocalStep.dsh,
@@ -451,6 +465,13 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         LocalStep.dsh,
         LocalStepState.done,
         detail: '@deepseek-ai/dsh $version',
+      );
+      _emitStep(onEvent, LocalStep.check, LocalStepState.running);
+      _emitStep(
+        onEvent,
+        LocalStep.check,
+        LocalStepState.done,
+        detail: 'dsh $version',
       );
     } on LocalRuntimeException catch (error) {
       _emitStep(
@@ -600,15 +621,19 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       port: announced.port,
       uri: announced.uri,
       launchToken: announced.token,
+      pid: process.pid,
     );
   }
 
   @override
   Future<void> stop() async {
     final process = _serverProcess;
-    _serverProcess = null;
     _serverExitCode = null;
     if (process == null) return;
+    // Remember which handle the user asked to stop: the exit watcher must skip
+    // onServerExit for this process even though the handle is deliberately
+    // kept until the kill resolves (so a timeout can be retried).
+    _requestedStop = process;
     try {
       // The default signal is SIGTERM: let PRoot stop its traced tree.
       process.kill();
@@ -616,7 +641,15 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       // Already gone.
     }
     try {
-      await process.exitCode.timeout(const Duration(seconds: 5));
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 5),
+      );
+      // The exit watcher and this stop race on the same future. Record the
+      // code here too: if stop wins, the start loop still sees that its
+      // process died instead of waiting out the 90-second boot timeout.
+      _serverExitCode ??= exitCode;
+      _serverProcess = null;
+      _requestedStop = null;
       return;
     } on TimeoutException {
       // PRoot did not stop the traced tree politely; force it.
@@ -624,12 +657,53 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     try {
       process.kill(ProcessSignal.sigkill);
     } on ProcessException {
+      _serverProcess = null;
+      _requestedStop = null;
       return;
     }
     try {
-      await process.exitCode.timeout(const Duration(seconds: 3));
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 3),
+      );
+      _serverExitCode ??= exitCode;
+      _serverProcess = null;
+      _requestedStop = null;
     } on TimeoutException {
-      // Nothing else Dart can do; the orphan check happens on next start.
+      // Keep the handle: the next stop retries it instead of pretending the
+      // child is gone and leaving an untracked process behind.
+    }
+  }
+
+  @override
+  Future<void> stopAdoptedServer(int pid) async {
+    if (pid <= 0) return;
+    try {
+      Process.killPid(pid);
+    } on Object {
+      // Already gone, or the pid belongs to something we cannot signal.
+    }
+    // Give PRoot a moment to take its traced tree down, then force it. The
+    // record is only adopted when its port answered, so this is the same
+    // process this runtime would have held.
+    for (var attempt = 0; attempt < 25; attempt++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!await _processExists(pid)) return;
+    }
+    try {
+      Process.killPid(pid, ProcessSignal.sigkill);
+    } on Object {
+      // Nothing else Dart can do; a later stop or start will try again.
+    }
+  }
+
+  Future<bool> _processExists(int pid) async {
+    // Android is Linux under the hood and does expose /proc; Platform.isLinux
+    // is false there, which would skip the SIGKILL escalation entirely.
+    if (!Platform.isLinux && !Platform.isAndroid) return false;
+    try {
+      return await Directory('/proc/$pid').exists();
+    } on FileSystemException {
+      return false;
     }
   }
 
@@ -878,7 +952,9 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     if (cached != null) return cached;
     try {
       final info = await _native.resolve();
-      _nativeInfo = info;
+      // An incomplete snapshot (library dir not ready yet, say) must not be
+      // frozen for the session; only a usable one is worth caching.
+      if (info.isComplete) _nativeInfo = info;
       return info;
     } catch (_) {
       return null;
@@ -2175,10 +2251,18 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     final exitCode = await process.exitCode;
     if (!identical(_serverProcess, process)) return;
     _serverExitCode = exitCode;
+    if (identical(_requestedStop, process)) {
+      // The app asked for this exit. Clear the retained handle so a later
+      // start cannot mistake it for a live server, but do not call the crash
+      // callback that would turn a normal Stop into "Needs attention".
+      _requestedStop = null;
+      _serverProcess = null;
+      onLog('[dsh web stopped]');
+      return;
+    }
     onLog('[dsh web exited with code $exitCode]');
-    // A stop() clears _serverProcess before killing the tree, so reaching this
-    // point means the server died on its own; the controller must retire the
-    // server it believes is running.
+    // Reaching this point means the server died on its own; the controller
+    // must retire the server it believes is running.
     onServerExit?.call(exitCode);
   }
 

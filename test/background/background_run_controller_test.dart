@@ -27,6 +27,9 @@ void main() {
   ) async {
     final controller = testController(platform, store);
     await controller.init();
+    // The app shell supplies this from the first frame; tests do the same so
+    // a persisted opt-in can start its keep-alive.
+    controller.setNotificationTexts(title: 'Test', body: 'Test server');
     return controller;
   }
 
@@ -73,6 +76,30 @@ void main() {
 
       expect(controller.active, isFalse);
       expect(platform.deactivations, 1);
+    });
+  });
+
+  group('notification text', () {
+    test('waits for the first localized text before activating', () async {
+      final platform = FakeBackgroundRunPlatform();
+      final store = MemoryBackgroundRunStore(enabled: true);
+      final controller = testController(platform, store);
+      await controller.init();
+      await controller.syncLocalServer(running: true);
+
+      // Adopting a saved server runs before the first frame, when the locale
+      // (and its notification text) is not available yet.
+      expect(controller.active, isFalse);
+
+      controller.setNotificationTexts(
+        title: 'Travel DSH',
+        body: 'Tap to return.',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.active, isTrue);
+      expect(platform.activations.single.title, 'Travel DSH');
+      expect(platform.activations.single.body, 'Tap to return.');
     });
   });
 
