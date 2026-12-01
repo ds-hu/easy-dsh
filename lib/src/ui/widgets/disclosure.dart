@@ -4,7 +4,6 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
-import 'surface.dart';
 
 /// A section heading that hides technical content until it is asked for.
 ///
@@ -63,7 +62,6 @@ final class _DisclosureState extends State<Disclosure> {
                 bottom: DshSpace.xs,
               ),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Column(

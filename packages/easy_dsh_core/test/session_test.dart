@@ -87,7 +87,7 @@ void main() {
     final gate = Completer<TunnelPath>();
     client.probeGate = gate;
     final session = _session(client);
-    addTearDown(() => session.stop());
+    addTearDown(session.stop);
 
     final starting = session.start();
     await _until(() => client.probeStarted);

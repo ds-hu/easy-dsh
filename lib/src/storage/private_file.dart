@@ -20,7 +20,7 @@ Future<void> writePrivateFile(File file, String contents) async {
   final directory = file.parent;
   if (!await directory.exists()) await directory.create(recursive: true);
   final serial = _temporarySerial++;
-  final temporary = File('${file.path}.${Platform.pid}.$serial.tmp');
+  final temporary = File('${file.path}.$pid.$serial.tmp');
   try {
     // Create and restrict the file before writing the secrets, so a crash
     // leaves an empty owner-only file instead of a readable half-written one.

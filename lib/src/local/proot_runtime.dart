@@ -661,7 +661,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   Future<void> stopAdoptedServer(int pid) async {
     if (pid <= 0) return;
     try {
-      Process.killPid(pid, ProcessSignal.sigterm);
+      Process.killPid(pid);
     } on Object {
       // Already gone, or the pid belongs to something we cannot signal.
     }

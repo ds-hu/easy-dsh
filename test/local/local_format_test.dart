@@ -3,6 +3,7 @@
 
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
+import 'package:easy_dsh/src/ui/assistants/local_status.dart';
 import 'package:easy_dsh/src/ui/local/local_format.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

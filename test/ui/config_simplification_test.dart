@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
+import 'package:easy_dsh/src/local/runtime.dart';
 import 'package:easy_dsh/src/ui/about/about_screen.dart';
 import 'package:easy_dsh/src/ui/local/local_management_screen.dart';
 import 'package:easy_dsh/src/ui/local/local_setup_screen.dart';

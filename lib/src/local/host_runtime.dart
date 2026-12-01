@@ -493,7 +493,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
   Future<void> stopAdoptedServer(int pid) async {
     if (pid <= 0) return;
     try {
-      Process.killPid(pid, ProcessSignal.sigterm);
+      Process.killPid(pid);
     } on Object {
       return;
     }
