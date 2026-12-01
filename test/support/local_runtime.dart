@@ -53,6 +53,9 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   /// How often [updateDsh] ran.
   int updateCalls = 0;
 
+  /// How often [remove] ran.
+  int removeCalls = 0;
+
   /// When set, [distros] throws it instead of answering.
   Object? distrosError;
 
@@ -70,6 +73,10 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
 
   /// Pids passed to [stopAdoptedServer], in order.
   final List<int> stoppedAdoptedPids = <int>[];
+
+  /// When true, [stop] fails an in-flight start the way a killed process
+  /// would, so cancellation can be observed without a real runtime.
+  bool failStartOnStop = false;
 
   /// When set, the fake reports the server exiting in the same turn its start
   /// future resolves: the URL line arrived, the process was already gone.
@@ -174,6 +181,15 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   @override
   Future<void> stop() async {
     stopCalls++;
+    if (failStartOnStop) {
+      _startGate?.completeError(
+        const LocalRuntimeException(
+          'dsh_start_timeout',
+          'the boot was cancelled',
+        ),
+      );
+      _startGate = null;
+    }
   }
 
   @override
@@ -187,7 +203,9 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   Future<LocalFileSystem> files() async => throw UnimplementedError();
 
   @override
-  Future<void> remove() async {}
+  Future<void> remove() async {
+    removeCalls++;
+  }
 
   @override
   Future<void> dispose() async {}

@@ -655,7 +655,8 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (background != null)
+        // Background running needs a real deployment to keep alive.
+        if (background != null && controller.installed)
           // The controller is its own ChangeNotifier; listen to it directly
           // so the section repaints on a permission or service change even
           // when the model itself did not change.
@@ -691,12 +692,16 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
                 ),
               ),
               const Hairline(),
-              _NavRow(
-                icon: Icons.restart_alt_rounded,
-                label: l10n.localRestart,
-                onTap: () => unawaited(_restart()),
-              ),
-              const Hairline(),
+              // Restarting a partial install would erase its failure with a
+              // different one; reinstall/install is the honest action there.
+              if (controller.installed) ...[
+                _NavRow(
+                  icon: Icons.restart_alt_rounded,
+                  label: l10n.localRestart,
+                  onTap: () => unawaited(_restart()),
+                ),
+                const Hairline(),
+              ],
               _NavRow(
                 icon: Icons.settings_backup_restore_rounded,
                 label: l10n.reinstall,
@@ -767,20 +772,22 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen>
             danger: false,
           ),
         ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: busy || controller.busy || _checkingUpdate
-                ? null
-                : () => unawaited(_checkForUpdates()),
-            child: Text(l10n.localCheckUpdates),
+        if (controller.installed) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: busy || controller.busy || _checkingUpdate
+                  ? null
+                  : () => unawaited(_checkForUpdates()),
+              child: Text(l10n.localCheckUpdates),
+            ),
           ),
-        ),
-        if (_checkingUpdate)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(DshRadius.pill),
-            child: const LinearProgressIndicator(minHeight: 1.5),
-          ),
+          if (_checkingUpdate)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(DshRadius.pill),
+              child: const LinearProgressIndicator(minHeight: 1.5),
+            ),
+        ],
       ],
     );
   }

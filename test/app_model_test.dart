@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:easy_dsh/src/local/runtime.dart';
 import 'package:easy_dsh/src/storage/file_book_store.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart' show ThemeMode;
@@ -12,6 +13,7 @@ import 'package:path/path.dart' as p;
 
 import 'support/appearance_store.dart';
 import 'support/harness.dart';
+import 'support/local_runtime.dart';
 
 const String _v1Book =
     '{"version":1,"servers":[{"id":"old-1","label":"Old Mac",'
@@ -265,6 +267,31 @@ void main() {
       expect(harness.model.book.isEmpty, isTrue);
       expect(harness.model.phase, SessionPhase.idle);
       expect(harness.tunnel.last.stopped, isTrue);
+    });
+
+    test('disconnects a local server that is still booting', () async {
+      final runtime = FakeLocalRuntime()
+        ..probeResult = const LocalProbe(supported: true, rootfsReady: true)
+        ..failStartOnStop = true;
+      final local = testAssistant(kind: AssistantKind.local);
+      final harness = await Harness.create(
+        assistants: [local],
+        localRuntime: runtime,
+      );
+
+      final connecting = harness.model.connect(local);
+      for (var attempt = 0; attempt < 10; attempt++) {
+        if (runtime.startCalls > 0) break;
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(runtime.startCalls, 1);
+
+      // Cancel signals the boot instead of waiting out its 90-second timeout.
+      await harness.model.disconnect();
+
+      expect(harness.model.status.phase, SessionPhase.idle);
+      expect(runtime.stopCalls, greaterThanOrEqualTo(1));
+      await connecting;
     });
 
     test('retry starts a fresh session for the same assistant', () async {

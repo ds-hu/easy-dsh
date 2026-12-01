@@ -153,6 +153,57 @@ void main() {
       expect(controller.installed, isTrue);
     });
 
+    test('a configuration change waits for a boot and restarts it', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      final starting = controller.start();
+      await _settle();
+      final configuring = controller.configure(
+        controller.config.copyWith(
+          env: const [EnvVar(name: 'EASY_DSH_TEST', value: '1')],
+        ),
+      );
+      await _settle();
+      // The old boot must finish before its replacement starts.
+      expect(runtime.startCalls, 1);
+      expect(runtime.stopCalls, 0);
+
+      runtime.finishStart();
+      await starting;
+      await _settle();
+      await _settle();
+      expect(runtime.startCalls, 2);
+
+      runtime.finishStart();
+      await configuring;
+      expect(controller.phase, LocalPhase.running);
+      expect(runtime.stopCalls, 1);
+    });
+
+    test('removal waits for a boot before deleting the rootfs', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      final starting = controller.start();
+      await _settle();
+      final removing = controller.removeDeployment();
+      await _settle();
+      expect(runtime.removeCalls, 0);
+
+      runtime.finishStart();
+      await starting;
+      await removing;
+
+      expect(runtime.removeCalls, 1);
+      expect(controller.phase, LocalPhase.notInstalled);
+      expect(controller.installed, isFalse);
+    });
+
     test('a failed start keeps the deployment installed', () async {
       final runtime = _installedRuntime();
       final controller = _controller(runtime);

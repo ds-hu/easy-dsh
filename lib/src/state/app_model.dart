@@ -534,7 +534,7 @@ final class AppModel extends ChangeNotifier {
       if (epoch != _connectEpoch) return;
       SessionDriver? session;
       try {
-        session = await _sessionFor(assistant);
+        session = await _sessionFor(assistant, epoch);
       } on Object catch (error) {
         if (epoch != _connectEpoch) return;
         _setFailure(SessionFailure.unknown, detail: error.toString());
@@ -565,9 +565,14 @@ final class AppModel extends ChangeNotifier {
       _notify();
       await session.start();
     } finally {
-      _connectingAssistantId = null;
-      _busy = false;
-      _notify();
+      // A cancelled connect no longer owns the busy flag: disconnect() cleared
+      // it and may already have started a different connection. Only the
+      // epoch that still owns this attempt may reset the shared state.
+      if (epoch == _connectEpoch) {
+        _connectingAssistantId = null;
+        _busy = false;
+        _notify();
+      }
     }
   }
 
@@ -581,12 +586,21 @@ final class AppModel extends ChangeNotifier {
     final inFlight = _connectInFlight;
     if (inFlight != null) {
       _connectEpoch++;
+      final connectingId = _connectingAssistantId;
       await _stopSession();
+      // A local connect may be waiting for a 90-second server boot. Stopping
+      // that boot is what makes Cancel (and deleting the assistant) prompt;
+      // a plugin/direct connect is already released by _stopSession.
+      if (connectingId != null &&
+          book.byId(connectingId)?.kind == AssistantKind.local) {
+        await _local?.cancelStart();
+      }
       try {
         await inFlight;
       } on Object {
         // The connect already recorded its own failure, if any.
       }
+      _connectingAssistantId = null;
     } else if (_busy) {
       return;
     }
@@ -622,7 +636,9 @@ final class AppModel extends ChangeNotifier {
     return _openLink(uri);
   }
 
-  Future<SessionDriver?> _sessionFor(DshAssistant assistant) async {
+  bool _cancelled(int epoch) => epoch != _connectEpoch;
+
+  Future<SessionDriver?> _sessionFor(DshAssistant assistant, int epoch) async {
     switch (assistant.kind) {
       case AssistantKind.plugin:
         final link = assistant.plugin;
@@ -640,6 +656,7 @@ final class AppModel extends ChangeNotifier {
         return DirectSession(link: link, check: _directProbe);
       case AssistantKind.local:
         final controller = await ensureLocal();
+        if (_cancelled(epoch)) return null;
         if (controller == null) {
           _setFailure(SessionFailure.localUnsupported);
           return null;
@@ -648,6 +665,7 @@ final class AppModel extends ChangeNotifier {
           // An attached controller has only the stored config; ask the runtime
           // once before assuming the environment was never installed.
           await controller.refresh();
+          if (_cancelled(epoch)) return null;
         }
         if (controller.phase == LocalPhase.unsupported ||
             controller.probe?.supported == false) {
@@ -660,13 +678,19 @@ final class AppModel extends ChangeNotifier {
           _setFailure(SessionFailure.localNotInstalled);
           return null;
         }
+        // The check must happen immediately before ensureRunning: after this
+        // point the boot is owned by the controller, and disconnect() cancels
+        // it through cancelStart().
+        if (_cancelled(epoch)) return null;
         try {
           final server = await controller.ensureRunning();
+          if (_cancelled(epoch)) return null;
           return DirectSession(
             link: DirectLink(origin: server.uri, token: server.launchToken),
             check: _directProbe,
           );
         } on LocalRuntimeException catch (error) {
+          if (_cancelled(epoch)) return null;
           _setFailure(
             SessionFailure.localStartFailed,
             detail: [error.code, ?error.detail].join(': '),

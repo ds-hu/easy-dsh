@@ -91,6 +91,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   Uri? _npmRegistry;
 
   Process? _serverProcess;
+  Process? _requestedStop;
   int? _serverExitCode;
   bool _legacyWorkspaceMoved = false;
 
@@ -629,6 +630,10 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     final process = _serverProcess;
     _serverExitCode = null;
     if (process == null) return;
+    // Remember which handle the user asked to stop: the exit watcher must skip
+    // onServerExit for this process even though the handle is deliberately
+    // kept until the kill resolves (so a timeout can be retried).
+    _requestedStop = process;
     try {
       // The default signal is SIGTERM: let PRoot stop its traced tree.
       process.kill();
@@ -636,8 +641,15 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       // Already gone.
     }
     try {
-      await process.exitCode.timeout(const Duration(seconds: 5));
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 5),
+      );
+      // The exit watcher and this stop race on the same future. Record the
+      // code here too: if stop wins, the start loop still sees that its
+      // process died instead of waiting out the 90-second boot timeout.
+      _serverExitCode ??= exitCode;
       _serverProcess = null;
+      _requestedStop = null;
       return;
     } on TimeoutException {
       // PRoot did not stop the traced tree politely; force it.
@@ -646,11 +658,16 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       process.kill(ProcessSignal.sigkill);
     } on ProcessException {
       _serverProcess = null;
+      _requestedStop = null;
       return;
     }
     try {
-      await process.exitCode.timeout(const Duration(seconds: 3));
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 3),
+      );
+      _serverExitCode ??= exitCode;
       _serverProcess = null;
+      _requestedStop = null;
     } on TimeoutException {
       // Keep the handle: the next stop retries it instead of pretending the
       // child is gone and leaving an untracked process behind.
@@ -680,7 +697,9 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   }
 
   Future<bool> _processExists(int pid) async {
-    if (!Platform.isLinux) return false;
+    // Android is Linux under the hood and does expose /proc; Platform.isLinux
+    // is false there, which would skip the SIGKILL escalation entirely.
+    if (!Platform.isLinux && !Platform.isAndroid) return false;
     try {
       return await Directory('/proc/$pid').exists();
     } on FileSystemException {
@@ -2232,10 +2251,18 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     final exitCode = await process.exitCode;
     if (!identical(_serverProcess, process)) return;
     _serverExitCode = exitCode;
+    if (identical(_requestedStop, process)) {
+      // The app asked for this exit. Clear the retained handle so a later
+      // start cannot mistake it for a live server, but do not call the crash
+      // callback that would turn a normal Stop into "Needs attention".
+      _requestedStop = null;
+      _serverProcess = null;
+      onLog('[dsh web stopped]');
+      return;
+    }
     onLog('[dsh web exited with code $exitCode]');
-    // A stop() clears _serverProcess before killing the tree, so reaching this
-    // point means the server died on its own; the controller must retire the
-    // server it believes is running.
+    // Reaching this point means the server died on its own; the controller
+    // must retire the server it believes is running.
     onServerExit?.call(exitCode);
   }
 

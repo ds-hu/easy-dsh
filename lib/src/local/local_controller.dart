@@ -205,8 +205,9 @@ final class LocalController extends ChangeNotifier {
       _deployed = probe.supported && probe.rootfsReady;
       // A refresh explains the environment, it does not erase the failure
       // that brought the user here: a failed start stays failed (with its
-      // sentence and Retry) until a start actually succeeds.
-      final keepFailure = _phase == LocalPhase.failed;
+      // sentence and Retry) until a start actually succeeds. An unsupported
+      // device, however, is a different answer and drops the old failure.
+      final keepFailure = _phase == LocalPhase.failed && probe.supported;
       if (!probe.supported) {
         _phase = LocalPhase.unsupported;
         _versions = const LocalVersions();
@@ -312,14 +313,25 @@ final class LocalController extends ChangeNotifier {
         _errorDetail = null;
       }
     } on LocalRuntimeException catch (error) {
-      _errorCode = error.code;
-      _errorDetail = error.detail;
+      _recordDiscoveryFailure(error.code, error.detail);
     } on Object catch (error) {
-      _errorCode = 'distro_list_failed';
-      _errorDetail = error.toString();
+      _recordDiscoveryFailure('distro_list_failed', error.toString());
     } finally {
       _notify();
     }
+  }
+
+  /// Records a discovery problem only when it is the most useful sentence on
+  /// screen. A failed install or start must not be replaced by an offline
+  /// release list (and then cleared by its next successful read).
+  void _recordDiscoveryFailure(String code, String? detail) {
+    if (_phase == LocalPhase.failed &&
+        _errorCode != null &&
+        !_isDiscoveryError(_errorCode)) {
+      return;
+    }
+    _errorCode = code;
+    _errorDetail = detail;
   }
 
   static bool _isDiscoveryError(String? code) {
@@ -667,8 +679,10 @@ final class LocalController extends ChangeNotifier {
 
   /// The server exited without the app asking it to.
   ///
-  /// The runtime only reports this for a process that died on its own: [stop]
-  /// clears its handle before killing it. An exit during [LocalPhase.starting]
+  /// The runtime only reports this for a process that died on its own: a
+  /// runtime that retains the handle until a kill resolves marks a requested
+  /// stop first, so its watcher can suppress this callback. An exit during
+  /// [LocalPhase.starting]
   /// is remembered for [_start], because the runtime may have printed the URL
   /// in the same turn it died; the start must not then claim a dead server is
   /// running. Once running, the controller must stop claiming a live server, or
@@ -713,6 +727,28 @@ final class LocalController extends ChangeNotifier {
     _notify();
   }
 
+  /// Cancels a start that is still booting.
+  ///
+  /// A connect can be cancelled or its assistant deleted while the server is
+  /// booting. Waiting for the runtime's full timeout would leave Cancel
+  /// blocked for up to 90 seconds; signalling the runtime first makes the
+  /// boot fail promptly, then the normal [stop] path clears the phase.
+  Future<void> cancelStart() async {
+    final booting = _startInFlight;
+    if (booting == null) return;
+    try {
+      await _runtime.stop();
+    } on Object {
+      // The runtime may not have a process yet; the wait below still applies.
+    }
+    try {
+      await booting;
+    } on Object {
+      // The cancelled boot reports the failure it was given.
+    }
+    await stop();
+  }
+
   /// Stops and starts again; used after changing the port.
   Future<void> restart() async {
     await stop();
@@ -725,6 +761,18 @@ final class LocalController extends ChangeNotifier {
   /// when `dsh web` launches, and the browser and the guest would otherwise
   /// keep using the old address or the old variables.
   Future<void> configure(LocalEnvironmentConfig next) async {
+    if (_busy) return;
+    // A boot owns the process and reads the old config. Let it finish so the
+    // restart below really uses the new port/environment instead of leaving a
+    // server running with settings the screen no longer shows.
+    final booting = _startInFlight;
+    if (booting != null) {
+      try {
+        await booting;
+      } on Object {
+        // A failed boot has nothing to restart; the config is still stored.
+      }
+    }
     if (_busy) return;
     final portChanged = next.port != _config.port;
     final environmentChanged = !_sameEnvironment(next.env, _config.env);
@@ -747,6 +795,17 @@ final class LocalController extends ChangeNotifier {
   /// Deletes the environment and everything in it. The caller confirms first;
   /// this is the only operation that removes user files.
   Future<void> removeDeployment() async {
+    if (_busy) return;
+    // Do not delete the rootfs out from under a boot: wait for its handle,
+    // then stop it normally before removing the environment.
+    final booting = _startInFlight;
+    if (booting != null) {
+      try {
+        await booting;
+      } on Object {
+        // The failed boot left nothing to protect; removal still proceeds.
+      }
+    }
     if (_busy) return;
     _busy = true;
     try {
