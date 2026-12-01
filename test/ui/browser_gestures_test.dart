@@ -5,12 +5,12 @@ import 'package:easy_dsh/src/ui/browser/browser_gestures.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The DSH web client's DOM hooks the script clicks.
+/// The DSH web client's DOM contract the script reads and clicks.
 ///
 /// These values are the contract with a client this repository does not own:
 /// pinning them here makes a DSH rename fail the suite instead of silently
-/// turning the gesture into a no-op. The right sidebar's open state is an
-/// attribute, hence the two spellings.
+/// turning the gesture into a no-op. The right sidebar's open state and its
+/// presentation are attributes, hence the spellings without brackets.
 const List<String> _dshDomHooks = [
   '[data-sidebar-toggle]',
   '[data-sidebar-opener]',
@@ -20,6 +20,8 @@ const List<String> _dshDomHooks = [
   '[data-sidebar-right-expand]',
   '[data-sidebar-right-toggle]',
   'data-sidebar-right-open',
+  'data-sidebar-right-panel',
+  'fullscreen',
 ];
 
 void main() {
@@ -82,7 +84,19 @@ void main() {
       source,
       contains('function (startX, startY, endX, endY, durationMs)'),
     );
-    expect(source, contains('return resolveGesture('));
+    expect(
+      source,
+      contains('document.elementFromPoint(startX, startY)'),
+      reason: 'the replay must run the page-owned-region checks too',
+    );
+    expect(
+      source,
+      contains('var current = beginGesture(startX, startY, target);'),
+    );
+    expect(
+      source,
+      contains('return resolveGesture(current, endX, endY, Date.now());'),
+    );
   });
 
   test('a wide layout never collapses the left sidebar it docks open', () {
@@ -175,12 +189,34 @@ void main() {
     expect(source, contains('isContentEditable'));
     expect(source, contains('role="dialog"'));
     expect(source, contains('aria-modal="true"'));
+    expect(source, contains('function insidePageDialog(element)'));
     expect(source, contains('overflowX'));
     expect(source, contains('scrollWidth > node.clientWidth'));
     expect(
       source,
       contains('if (hasSelection())'),
       reason: 'a swipe that selects text must not also toggle a sidebar',
+    );
+  });
+
+  test('the open left drawer keeps its whole surface swipeable', () {
+    // DSH renders the phone-width drawer as a modal dialog, so the generic
+    // dialog rule used to swallow every swipe that began on the drawer itself
+    // and only the page strip beside it could close it.
+    expect(source, contains('function leftDrawerSurface()'));
+    expect(
+      source,
+      contains('toggle.closest(\'[role="dialog"], [aria-modal="true"]\')'),
+      reason: 'the drawer dialog is found from its own toggle',
+    );
+    final carveOutAt = source.indexOf(
+      'if (dialog === leftDrawerSurface() && leftDrawerOpen())',
+    );
+    expect(carveOutAt, isNonNegative);
+    expect(
+      source.indexOf('return true;', carveOutAt),
+      greaterThan(carveOutAt),
+      reason: 'any other dialog keeps its touch',
     );
   });
 
@@ -191,13 +227,44 @@ void main() {
     expect(source, contains('openRightPanel() === null'));
   });
 
-  test('a covering drawer takes any horizontal swipe as its close', () {
+  test('a covering sidebar takes any horizontal swipe as its close', () {
     expect(source, contains('function leftDrawerOpen()'));
-    expect(source, contains('if (leftDrawerOpen())'));
+    expect(source, contains('function rightPanelToClose(gesture)'));
     expect(
-      source.indexOf('if (leftDrawerOpen())'),
-      lessThan(source.indexOf('if (dx > 0)')),
-      reason: 'the covering drawer decides before the direction picks a panel',
+      source,
+      contains("panel.getAttribute(RIGHT_PANEL_ATTR) === RIGHT_FULLSCREEN"),
+      reason: 'a fullscreen right panel covers the page',
+    );
+    expect(
+      source,
+      contains('function startsOnRightPanel(target)'),
+      reason: 'a swipe that starts on a docked right panel closes it too',
+    );
+    expect(
+      source,
+      contains('onRightPanel: startsOnRightPanel(target),'),
+      reason: 'panel ownership is captured at touch start, before nodes move',
+    );
+    expect(
+      source,
+      contains('return gesture.onRightPanel === true ? panel : null;'),
+      reason: 'the captured ownership decides the docked-panel close',
+    );
+    final drawerAt = source.indexOf('if (leftDrawerOpen())');
+    final rightAt = source.indexOf('if (rightPanelToClose(current) !== null)');
+    final directionAt = source.indexOf('if (dx > 0)');
+    expect(drawerAt, isNonNegative);
+    expect(rightAt, isNonNegative);
+    expect(directionAt, isNonNegative);
+    expect(
+      drawerAt,
+      lessThan(rightAt),
+      reason: 'a left drawer above a fullscreen right panel closes first',
+    );
+    expect(
+      rightAt,
+      lessThan(directionAt),
+      reason: 'the panel under the swipe decides before the direction',
     );
   });
 

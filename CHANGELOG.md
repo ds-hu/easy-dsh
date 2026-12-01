@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.7
+
+- **Swipe-to-close works on the whole covering sidebar.** The phone-width left
+  drawer is a modal dialog in DSH's DOM, so the injected gesture script used to
+  treat every touch on the drawer's own surface as the page's, and only the
+  narrow strip beside it could close the drawer. The script now excludes that
+  one dialog: a horizontal swipe anywhere on the open drawer closes it, while
+  text fields, page dialogs (including one opened above the drawer) and
+  horizontally scrolling regions still keep their touches. And a swipe that
+  starts on the right sidebar now closes it instead of opening the left sidebar
+  underneath: any direction closes a fullscreen right panel — the default below
+  768 px wide, so a phone in portrait — and a rightward swipe on a docked
+  panel closes
+  that panel too, while a swipe beside it still follows the direction rule.
+  The macOS WebView e2e now serves a drawer with its real dialog role, a
+  fullscreen right panel and a docked one, and replays swipes starting inside
+  all of them.
+
 ## 0.3.6
 
 - **The local deployment starts visibly, and the screen stops lying about it.**

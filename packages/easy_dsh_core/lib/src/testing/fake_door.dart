@@ -73,9 +73,11 @@ final class FakeDoor {
   /// The driver waits for the app's injected `window.__easyDshSwipe` hook,
   /// calls it the way a touch swipe would, and records each answer together
   /// with the sidebar state it produced. It then replays swipes through
-  /// `window.__easyDshSwipeFrom` from viewport points nowhere near an edge, so
-  /// the test also proves the full-screen path. This is how the integration
-  /// test reads the result: it cannot reach the page's JavaScript directly.
+  /// `window.__easyDshSwipeFrom` from viewport points across the page —
+  /// including the old edge strip — so the test proves both the full-screen
+  /// path and that a swipe starting at the edge still works. This is how the
+  /// integration test reads the result: it cannot reach the page's JavaScript
+  /// directly.
   final List<String> gestureReports = [];
 
   /// Requests handled since the door started.
@@ -146,21 +148,42 @@ final class FakeDoor {
   /// The swipe-gesture fixture.
   ///
   /// The body mimics the subset of the DSH web client's DOM the app's injected
-  /// swipe script selects: the frame's sidebar state attributes, the left
-  /// sidebar's toggle and drawer opener, the right sidebar's expand and collapse
-  /// controls, and one hidden Session whose mounted right sidebar must never be
-  /// touched. The inline driver waits for `window.__easyDshSwipe`, calls it the
-  /// way a touch swipe would, and reports each answer with the state it produced
-  /// to [gestureReports]. The middle calls open and close the two sidebars; the
-  /// last two drop the drawer attribute, where an open left sidebar must be left
-  /// alone instead of collapsed.
+  /// swipe script selects: the frame's sidebar state attributes, the phone-width
+  /// left drawer (which DSH renders as a modal dialog covering the page), the
+  /// right sidebar's fullscreen panel and its expand/collapse controls, and one
+  /// hidden Session whose mounted right sidebar must never be touched. The
+  /// inline driver waits for `window.__easyDshSwipe`, calls it the way a touch
+  /// swipe would, and replays swipes from coordinates the app's hook hit-tests.
+  /// Every step is reported with the sidebar state it produced to
+  /// [gestureReports]. The middle calls open and close the two sidebars; the
+  /// replay steps prove a swipe that starts on the open drawer still closes it,
+  /// a rightward swipe closes the covering right panel instead of opening the
+  /// left sidebar, and a page modal dialog keeps its own touch. The last steps
+  /// switch to a wide layout, where the docked (push) right panel closes only
+  /// when the swipe starts on the panel and the same swipe beside it still
+  /// opens the left sidebar; the two direct calls before that drop the drawer
+  /// attribute, where an open left sidebar must be left alone instead of
+  /// collapsed.
   String _gesturePage() =>
       '''
-<!doctype html><html><head><title>$pageTitle</title></head><body>
+<!doctype html><html><head><title>$pageTitle</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  #left-panel, #right-panel, #page-modal {
+    position: fixed; inset: 0; background: #fff;
+  }
+  #left-panel { z-index: 3; }
+  #right-panel { z-index: 2; background: #eee; }
+  #right-panel[data-sidebar-right-panel="push"] { left: 50%; }
+  #page-modal { z-index: 4; }
+  #left-panel[hidden], #right-panel[hidden], #page-modal[hidden] {
+    display: none;
+  }
+</style></head><body>
 <h1>$pageTitle</h1>
 <div id="frame" data-sidebar-drawer data-sidebar-collapsed>
   <button id="left-opener" type="button" data-sidebar-opener>open</button>
-  <div id="left-panel">
+  <div id="left-panel" role="dialog" aria-modal="true" hidden>
     <button id="left-toggle" type="button" data-sidebar-toggle>toggle</button>
   </div>
   <div id="right-ghost" data-sidebar-right-session="ghost" hidden>
@@ -171,18 +194,22 @@ final class FakeDoor {
     </div>
   </div>
   <div id="right-session" data-sidebar-right-session="e2e">
-    <div id="right-panel" data-sidebar-right-session="e2e">
+    <div id="right-panel" data-sidebar-right-session="e2e"
+        data-sidebar-right-panel="fullscreen" hidden>
       <button id="right-toggle" type="button"
           data-sidebar-right-toggle>collapse</button>
     </div>
   </div>
   <button id="right-expand" type="button" data-sidebar-right-expand>expand</button>
+  <div id="page-modal" role="dialog" aria-modal="true" hidden>page modal</div>
 </div>
 <script>
 (function () {
   var frame = document.getElementById('frame');
+  var leftPanel = document.getElementById('left-panel');
   var rightPanel = document.getElementById('right-panel');
   var ghostPanel = document.getElementById('right-ghost-panel');
+  var pageModal = document.getElementById('page-modal');
   var queue = [];
   var busy = false;
 
@@ -215,8 +242,30 @@ final class FakeDoor {
     return 'left=' + left + ',right=' + right + ',ghost=' + ghost;
   }
 
+  // Viewport-relative start points, so a replay does not depend on the CI
+  // window's width.
+  function xAt(fraction) {
+    return Math.floor(window.innerWidth * fraction);
+  }
+
+  // DSH marks the open left drawer as the page's modal dialog, and the right
+  // panel only covers the page while it is open. Hide the closed overlays so a
+  // coordinate replay hit-tests what a finger would touch.
+  function sync() {
+    var drawerOpen = frame.hasAttribute('data-sidebar-drawer')
+      && !frame.hasAttribute('data-sidebar-collapsed');
+    leftPanel.hidden = !drawerOpen;
+    if (drawerOpen) {
+      leftPanel.setAttribute('aria-modal', 'true');
+    } else {
+      leftPanel.removeAttribute('aria-modal');
+    }
+    rightPanel.hidden = !rightPanel.hasAttribute('data-sidebar-right-open');
+  }
+
   document.getElementById('left-opener').addEventListener('click', function () {
     frame.removeAttribute('data-sidebar-collapsed');
+    sync();
   });
   document.getElementById('left-toggle').addEventListener('click', function () {
     if (frame.hasAttribute('data-sidebar-collapsed')) {
@@ -224,17 +273,22 @@ final class FakeDoor {
     } else {
       frame.setAttribute('data-sidebar-collapsed', '');
     }
+    sync();
   });
   document.getElementById('right-expand').addEventListener('click', function () {
     rightPanel.setAttribute('data-sidebar-right-open', '');
+    sync();
   });
   document.getElementById('right-toggle').addEventListener('click', function () {
     rightPanel.removeAttribute('data-sidebar-right-open');
+    sync();
   });
   document.getElementById('right-ghost-toggle').addEventListener(
     'click', function () {
       ghostPanel.removeAttribute('data-sidebar-right-open');
     });
+
+  sync();
 
   var waited = 0;
   function drive() {
@@ -256,27 +310,54 @@ final class FakeDoor {
       // A wide layout docks the sidebar open: the gesture opens a collapsed one
       // and ignores an open one instead of collapsing it.
       frame.removeAttribute('data-sidebar-drawer');
+      sync();
       report(window.__easyDshSwipe('left') + '|' + snapshot());
       report(window.__easyDshSwipe('left') + '|' + snapshot());
-      // Whole-screen swipes, replayed from the middle of the viewport: a
-      // drawer that covers the page closes on either direction, then a
-      // leftward swipe opens the right sidebar. The last three are too short,
-      // too vertical and too slow, so they stay with the page.
       frame.setAttribute('data-sidebar-drawer', '');
+      sync();
+      // The open drawer is itself a dialog; the close swipe still starts on
+      // its surface (the old dialog rule only let the strip beside it work).
       report(
         window.__easyDshSwipeFrom(120, 300, 240, 300, 80) + '|' + snapshot());
+      // A leftward swipe opens the fullscreen right panel, which covers the
+      // page; a rightward swipe then closes it instead of opening the left
+      // sidebar underneath it.
       report(
         window.__easyDshSwipeFrom(300, 400, 180, 400, 80) + '|' + snapshot());
+      report(
+        window.__easyDshSwipeFrom(300, 400, 420, 400, 80) + '|' + snapshot());
+      // Too short, too vertical and too slow stay with the page.
       report(
         window.__easyDshSwipeFrom(120, 300, 140, 300, 80) + '|' + snapshot());
       report(
         window.__easyDshSwipeFrom(120, 300, 180, 420, 80) + '|' + snapshot());
       report(
         window.__easyDshSwipeFrom(300, 400, 180, 400, 1200) + '|' + snapshot());
+      // A page modal dialog keeps its own touch.
+      pageModal.hidden = false;
+      report(
+        window.__easyDshSwipeFrom(120, 300, 240, 300, 80) + '|' + snapshot());
+      pageModal.hidden = true;
       // The old edge strip still works: the gesture is not an edge gesture any
       // more, but a swipe that happens to start there must not regress.
       report(
         window.__easyDshSwipeFrom(8, 300, 200, 300, 80) + '|' + snapshot());
+      // On a wide layout the right panel is docked (push) instead of covering
+      // the page. A swipe beside it still opens the left sidebar, while a
+      // swipe that starts on the panel itself closes it, even pointing right.
+      report(window.__easyDshSwipe('left') + '|' + snapshot());
+      frame.removeAttribute('data-sidebar-drawer');
+      rightPanel.setAttribute('data-sidebar-right-panel', 'push');
+      sync();
+      report(
+        window.__easyDshSwipeFrom(xAt(0.2), 300, xAt(0.2) - 120, 300, 80)
+          + '|' + snapshot());
+      report(
+        window.__easyDshSwipeFrom(xAt(0.2), 300, xAt(0.2) + 120, 300, 80)
+          + '|' + snapshot());
+      report(
+        window.__easyDshSwipeFrom(xAt(0.8), 300, xAt(0.8) + 120, 300, 80)
+          + '|' + snapshot());
     } catch (error) {
       report('driver-error:' + error);
     }

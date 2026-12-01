@@ -16,8 +16,11 @@ non-hermetic check of the Android local deployment.
   asks the door for the page, which is checked by the door's own request count;
   a page's `window.open()` gets the in-app window instead of replacing the
   Harness; and the injected swipe script drives the DSH-like sidebar
-  fixture the door serves (the fixture reports each step through the door, so
-  the test sees the result without reaching into the WebView).
+  fixture the door serves — including a swipe that starts inside the open
+  drawer, a swipe that closes a fullscreen right panel instead of opening the
+  left sidebar, and a docked right panel that closes only for a swipe starting
+  on it (the fixture reports each step through the door, so the test sees the
+  result without reaching into the WebView).
 - `integration_test/app_test.dart`: the app launches with the real native
   library and refuses a malformed address without crashing.
 
