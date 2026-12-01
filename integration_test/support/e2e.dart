@@ -58,7 +58,13 @@ final class E2eWorld {
   ///
   /// [openWindow] makes the door's page open a window on load, for the e2e
   /// that proves the embedded WebView shows it in-app.
-  static Future<E2eWorld?> start({bool openWindow = false}) async {
+  ///
+  /// [gestures] serves FakeDoor's edge-gesture fixture instead of the plain
+  /// page, for the e2e that drives the injected edge-swipe script.
+  static Future<E2eWorld?> start({
+    bool openWindow = false,
+    bool gestures = false,
+  }) async {
     final relayPath = testRelayPath;
     if (relayPath == null) return null;
     final relay = await LocalRelay.start(relayPath);
@@ -66,7 +72,11 @@ final class E2eWorld {
       final server = await TailcatServer.start(
         TailcatServerConfig(region: relay.region),
       );
-      final door = await FakeDoor.start(server, openWindow: openWindow);
+      final door = await FakeDoor.start(
+        server,
+        openWindow: openWindow,
+        gestures: gestures,
+      );
       final built = await buildModel();
       return E2eWorld._(
         relay: relay,

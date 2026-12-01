@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:easy_dsh/src/local/proot_runtime.dart';
+import 'package:easy_dsh/src/local/runtime.dart' show LocalStartStage;
 import 'package:easy_dsh_core/easy_dsh_core.dart' show nodeVersionIsUsable;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,12 +96,28 @@ void main() {
     expect(await files.readText('/root/e2e-check.txt'), 'easy-dsh e2e');
 
     // The whole chain: start the real Harness and open the URL it prints.
+    // The stages are what the UI renders instead of a bare "Starting"; a
+    // runtime that forgets to report them would leave that copy lying, so the
+    // device test pins that the boot stage actually arrives.
+    final stages = <LocalStartStage>[];
+    final startWatch = Stopwatch()..start();
     final server = await runtime.start(
       port: 0,
       environment: const <String, String>{},
       onLog: (line) => debugPrint('[dsh] $line'),
+      onStage: (stage) {
+        stages.add(stage);
+        debugPrint(
+          '[e2e] start stage ${stage.name} at '
+          '${startWatch.elapsedMilliseconds}ms',
+        );
+      },
     );
-    debugPrint('[e2e] dsh web printed its URL on port ${server.port}');
+    debugPrint(
+      '[e2e] dsh web printed its URL after '
+      '${startWatch.elapsedMilliseconds}ms on port ${server.port}',
+    );
+    expect(stages, contains(LocalStartStage.booting));
     expect(server.port, greaterThan(0));
 
     // What the in-app WebView does: open the exact URL `dsh web` printed, with

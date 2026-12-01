@@ -61,6 +61,14 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<!-- The `audio` mode keeps the app rendering a looping, silent buffer so
+		     the in-process local DSH server survives backgrounding. It is opt-in
+		     on the local-deployment screen and the playback stops as soon as the
+		     user turns the option off (ios/Runner/BackgroundKeepAlive.swift). -->
+		<string>audio</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

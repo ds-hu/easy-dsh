@@ -22,6 +22,7 @@ import '../widgets/controls.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
+import 'browser_gestures.dart';
 import 'browser_keep_alive.dart';
 import 'browser_page_guard.dart';
 import 'browser_safe_area.dart';
@@ -406,6 +407,9 @@ final class _BrowserScreenState extends State<BrowserScreen> {
           keepAlive: keepAlive,
           initialUrlRequest: URLRequest(url: WebUri(launchUri.toString())),
           initialSettings: _webViewSettings(),
+          // Edge swipes open the sidebars DSH itself draws; the script clicks
+          // the client's own controls, so no DSH change is involved.
+          initialUserScripts: browserGestureUserScripts,
           onWebViewCreated: (controller) => _webView = controller,
           onCreateWindow: _onCreateWindow,
           onCloseWindow: (controller) => _closePopup(),

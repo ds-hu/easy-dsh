@@ -82,6 +82,38 @@ void main() {
     );
     expect(find.text(l10n.browserWindow), findsNothing);
   }, skip: !supported);
+
+  // The gesture script lives inside the page, so the page's fixture drives the
+  // injected hook the way a touch swipe would (a Flutter test cannot synthesise
+  // WebView touch events) and reports every step through the door; see
+  // FakeDoor.gestures. The fixture also carries a hidden Session whose mounted
+  // right sidebar must stay untouched.
+  testWidgets('the injected edge-swipe script drives the DSH sidebars', (
+    tester,
+  ) async {
+    final world = (await E2eWorld.start(gestures: true))!;
+    addTearDown(world.dispose);
+
+    await _openHarness(tester, world, l10n);
+
+    await pumpUntil(
+      (duration) => tester.pump(duration),
+      () => world.door.gestureReports.length >= 7,
+      timeout: const Duration(minutes: 1),
+      reason:
+          'the injected gesture script never drove the sidebar controls; '
+          'check that BrowserScreen passes browserGestureUserScripts',
+    );
+    expect(world.door.gestureReports, const [
+      'installed',
+      'left:open|left=open,right=closed,ghost=open',
+      'right:open|left=open,right=open,ghost=open',
+      'right:close|left=open,right=closed,ghost=open',
+      'left:close|left=closed,right=closed,ghost=open',
+      'left:open|left=open,right=closed,ghost=open',
+      'ignored|left=open,right=closed,ghost=open',
+    ]);
+  }, skip: !supported);
 }
 
 /// Adds a remote assistant for [world] and opens its Harness page.

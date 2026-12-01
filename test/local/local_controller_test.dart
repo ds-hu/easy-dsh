@@ -5,9 +5,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:easy_dsh/src/local/local_controller.dart';
+import 'package:easy_dsh/src/local/network.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
+import 'package:easy_dsh/src/local/server_record.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/local_runtime.dart';
+import '../support/local_server_record.dart';
 
 void main() {
   group('localStartPort', () {
@@ -28,10 +33,49 @@ void main() {
     });
   });
 
+  group('localHarnessAnswers', () {
+    test('accepts the tokenless refusal of a live server', () async {
+      final (server, served) = await _answerOnce(
+        HttpStatus.unauthorized,
+        'dsh web authentication required',
+      );
+
+      expect(await localHarnessAnswers(server.port), isTrue);
+      await served;
+    });
+
+    test('rejects a success page', () async {
+      final (server, served) = await _answerOnce(
+        HttpStatus.ok,
+        'the Harness is up',
+      );
+
+      expect(await localHarnessAnswers(server.port), isFalse);
+      await served;
+    });
+
+    test('rejects a 401 that does not name the Harness', () async {
+      final (server, served) = await _answerOnce(
+        HttpStatus.unauthorized,
+        'unauthorized',
+      );
+
+      expect(await localHarnessAnswers(server.port), isFalse);
+      await served;
+    });
+
+    test('rejects a port nobody listens on', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final port = server.port;
+      await server.close(force: true);
+
+      expect(await localHarnessAnswers(port), isFalse);
+    });
+  });
+
   group('LocalController start', () {
     test('shares one runtime start between concurrent callers', () async {
-      final runtime = _FakeRuntime()
-        ..probeResult = const LocalProbe(supported: true, rootfsReady: true);
+      final runtime = _installedRuntime();
       final controller = _controller(runtime);
       addTearDown(controller.dispose);
 
@@ -50,8 +94,7 @@ void main() {
     });
 
     test('reuses a running server instead of starting twice', () async {
-      final runtime = _FakeRuntime()
-        ..probeResult = const LocalProbe(supported: true, rootfsReady: true);
+      final runtime = _installedRuntime();
       final controller = _controller(runtime);
       addTearDown(controller.dispose);
 
@@ -66,10 +109,239 @@ void main() {
     });
   });
 
+  group('LocalController start stages', () {
+    test('reports preparing, then booting, then clears on success', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      final stages = <LocalStartStage?>[];
+      controller.addListener(() => stages.add(controller.startStage));
+
+      final starting = controller.start();
+      await _settle();
+      expect(controller.phase, LocalPhase.starting);
+      // The fake reports booting as soon as its server is launched, exactly
+      // where the real runtimes report it after Process.start.
+      expect(controller.startStage, LocalStartStage.booting);
+      expect(controller.startDetail, isNull);
+
+      runtime.emitLog('dsh web listening on 127.0.0.1:3080');
+      expect(controller.startDetail, 'dsh web listening on 127.0.0.1:3080');
+
+      runtime.finishStart();
+      await starting;
+
+      expect(controller.phase, LocalPhase.running);
+      expect(controller.startStage, isNull);
+      expect(controller.startDetail, isNull);
+      expect(stages.first, LocalStartStage.preparing);
+      expect(
+        stages.indexOf(LocalStartStage.preparing),
+        lessThan(stages.indexOf(LocalStartStage.booting)),
+      );
+      expect(stages.last, isNull);
+    });
+
+    test('clears the stage when the start fails', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+
+      final starting = controller.start();
+      await _settle();
+      expect(controller.startStage, LocalStartStage.booting);
+
+      runtime.failStart(
+        const LocalRuntimeException('dsh_start_timeout', 'no URL was printed'),
+      );
+      await expectLater(
+        starting,
+        throwsA(
+          isA<LocalRuntimeException>().having(
+            (error) => error.code,
+            'code',
+            'dsh_start_timeout',
+          ),
+        ),
+      );
+
+      expect(controller.phase, LocalPhase.failed);
+      expect(controller.startStage, isNull);
+      expect(controller.startDetail, isNull);
+    });
+  });
+
+  group('LocalController hydrate', () {
+    test('reads an installed environment without touching versions', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+
+      await controller.hydrate();
+
+      expect(controller.probe?.rootfsReady, isTrue);
+      expect(controller.phase, LocalPhase.ready);
+      expect(controller.installed, isTrue);
+      expect(controller.hydrated, isTrue);
+      expect(runtime.probeCalls, 1);
+      // versions() is the guest work hydrate exists to avoid at startup.
+      expect(runtime.versionsCalls, 0);
+    });
+
+    test('reports a missing environment', () async {
+      final runtime = _FakeRuntime()
+        ..probeResult = const LocalProbe(supported: true);
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+
+      await controller.hydrate();
+
+      expect(controller.phase, LocalPhase.notInstalled);
+      expect(controller.installed, isFalse);
+      expect(runtime.versionsCalls, 0);
+    });
+
+    test('reports an unsupported device', () async {
+      final runtime = _FakeRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+
+      await controller.hydrate();
+
+      expect(controller.phase, LocalPhase.unsupported);
+      expect(runtime.versionsCalls, 0);
+    });
+
+    test('does not flip the phase while a start is in flight', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+
+      final starting = controller.start();
+      await _settle();
+      expect(controller.phase, LocalPhase.starting);
+
+      await controller.hydrate();
+
+      // The start owns the phase; a readiness read must not roll it back to
+      // ready while `dsh web` is booting.
+      expect(runtime.probeCalls, 0);
+      expect(controller.phase, LocalPhase.starting);
+      expect(controller.hydrated, isFalse);
+
+      runtime.finishStart();
+      await starting;
+      expect(controller.phase, LocalPhase.running);
+    });
+  });
+
+  group('LocalController server exit', () {
+    test('a server that stops on its own fails the phase', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await _running(controller, runtime);
+
+      runtime.reportServerExit(137);
+
+      expect(controller.phase, LocalPhase.failed);
+      expect(controller.errorCode, 'dsh_exited');
+      expect(controller.errorDetail, 'dsh web exited with code 137');
+      expect(controller.server, isNull);
+      expect(controller.running, isFalse);
+      expect(controller.logs.last, contains('dsh web exited with code 137'));
+    });
+
+    test('an exit before the URL is still a start timeout', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+
+      final starting = controller.start();
+      await _settle();
+
+      runtime.reportServerExit(1);
+      expect(controller.phase, LocalPhase.starting);
+
+      runtime.failStart(
+        const LocalRuntimeException(
+          'dsh_start_timeout',
+          'dsh web exited with code 1 before printing its URL',
+        ),
+      );
+      await expectLater(
+        starting,
+        throwsA(
+          isA<LocalRuntimeException>().having(
+            (error) => error.code,
+            'code',
+            'dsh_start_timeout',
+          ),
+        ),
+      );
+
+      expect(controller.phase, LocalPhase.failed);
+      expect(controller.errorCode, 'dsh_start_timeout');
+      expect(controller.server, isNull);
+
+      // The remembered exit from the failed start must not poison the next one.
+      final retry = controller.start();
+      await _settle();
+      runtime.finishStart();
+      await retry;
+      expect(controller.phase, LocalPhase.running);
+    });
+
+    test(
+      'an exit after the URL but before the start returns is not running',
+      () async {
+        final runtime = _installedRuntime()
+          ..exitOnReturn = true
+          ..exitCodeOnReturn = 3;
+        final controller = _controller(runtime);
+        addTearDown(controller.dispose);
+
+        final starting = controller.start();
+        await _settle();
+        runtime.finishStart();
+
+        await expectLater(
+          starting,
+          throwsA(
+            isA<LocalRuntimeException>().having(
+              (error) => error.code,
+              'code',
+              'dsh_exited',
+            ),
+          ),
+        );
+        expect(controller.phase, LocalPhase.failed);
+        expect(controller.errorCode, 'dsh_exited');
+        expect(controller.errorDetail, 'dsh web exited with code 3');
+        expect(controller.server, isNull);
+        expect(controller.running, isFalse);
+      },
+    );
+
+    test('stop does not report the server as a crash', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await _running(controller, runtime);
+
+      await controller.stop();
+
+      expect(controller.phase, LocalPhase.ready);
+      expect(controller.errorCode, isNull);
+      expect(controller.errorDetail, isNull);
+      expect(controller.server, isNull);
+      expect(runtime.stopCalls, 1);
+    });
+  });
+
   group('LocalController prewarm', () {
     test('refreshes, then starts the server silently', () async {
-      final runtime = _FakeRuntime()
-        ..probeResult = const LocalProbe(supported: true, rootfsReady: true);
+      final runtime = _installedRuntime();
       final controller = _controller(runtime);
       addTearDown(controller.dispose);
 
@@ -87,8 +359,7 @@ void main() {
     test(
       'a refresh during prewarm does not step on the starting phase',
       () async {
-        final runtime = _FakeRuntime()
-          ..probeResult = const LocalProbe(supported: true, rootfsReady: true);
+        final runtime = _installedRuntime();
         final controller = _controller(runtime);
         addTearDown(controller.dispose);
 
@@ -107,8 +378,7 @@ void main() {
     );
 
     test('is a no-op once the server is running', () async {
-      final runtime = _FakeRuntime()
-        ..probeResult = const LocalProbe(supported: true, rootfsReady: true);
+      final runtime = _installedRuntime();
       final controller = _controller(runtime);
       addTearDown(controller.dispose);
 
@@ -122,7 +392,466 @@ void main() {
       expect(runtime.probeCalls, 0);
     });
   });
+
+  group('LocalController adoption', () {
+    test('adopts the saved server when its port answers', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      final checked = <int>[];
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (port) async {
+          checked.add(port);
+          return true;
+        },
+      );
+      addTearDown(controller.dispose);
+      // What the app does before the first frame: read the environment, then
+      // adopt a server that background running kept alive.
+      await controller.hydrate();
+      expect(controller.phase, LocalPhase.ready);
+
+      await controller.adoptSavedServer();
+
+      expect(checked, <int>[4567]);
+      expect(controller.phase, LocalPhase.running);
+      expect(controller.server?.port, 4567);
+      expect(controller.serverUri, Uri.parse('http://127.0.0.1:4567'));
+      // The browser opens the plain origin; only a real launch URL has a token.
+      expect(controller.server?.launchToken, isNull);
+      expect(controller.errorCode, isNull);
+      expect(runtime.startCalls, 0);
+      // Still saved: if this engine dies too, the next launch adopts it again.
+      expect(store.record?.port, 4567);
+      expect(store.writes, isEmpty);
+    });
+
+    test(
+      'probes the environment when the launch is not hydrated yet',
+      () async {
+        final runtime = _installedRuntime();
+        final store = MemoryLocalServerRecordStore(
+          record: const LocalServerRecord(port: 4567),
+        );
+        final controller = _adoptingController(
+          runtime,
+          serverRecords: store,
+          serverCheck: (_) async => true,
+        );
+        addTearDown(controller.dispose);
+        expect(controller.phase, LocalPhase.notInstalled);
+
+        await controller.adoptSavedServer();
+
+        expect(runtime.probeCalls, 1);
+        expect(runtime.startCalls, 0);
+        expect(controller.phase, LocalPhase.running);
+        expect(controller.server?.port, 4567);
+      },
+    );
+
+    test('clears a record whose environment is gone', () async {
+      final runtime = _FakeRuntime()
+        ..probeResult = const LocalProbe(supported: true);
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      var checks = 0;
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async {
+          checks++;
+          return true;
+        },
+      );
+      addTearDown(controller.dispose);
+
+      await controller.adoptSavedServer();
+
+      expect(controller.phase, LocalPhase.notInstalled);
+      expect(controller.server, isNull);
+      expect(store.record, isNull);
+      expect(
+        checks,
+        0,
+        reason: 'a port cannot belong to a server whose environment is gone',
+      );
+    });
+
+    test('clears a record whose port no longer answers', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async => false,
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      await controller.adoptSavedServer();
+
+      expect(controller.phase, LocalPhase.ready);
+      expect(controller.server, isNull);
+      expect(store.record, isNull);
+      expect(notifications, 0, reason: 'a stale record changes no state');
+    });
+
+    test('does nothing without a saved record', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore();
+      var checks = 0;
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async {
+          checks++;
+          return true;
+        },
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      await controller.adoptSavedServer();
+
+      expect(checks, 0);
+      expect(controller.phase, LocalPhase.ready);
+      expect(store.writes, isEmpty);
+    });
+
+    test('does nothing without a record store', () async {
+      final runtime = _installedRuntime();
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      await controller.adoptSavedServer();
+
+      expect(controller.phase, LocalPhase.ready);
+      expect(controller.server, isNull);
+    });
+
+    test('does nothing while a probe action is in flight', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      var checks = 0;
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async {
+          checks++;
+          return true;
+        },
+      );
+      addTearDown(controller.dispose);
+
+      // refresh() owns the phase (it sets busy synchronously); adoption must
+      // not read the record under it.
+      final refreshing = controller.refresh();
+      await controller.adoptSavedServer();
+      await refreshing;
+
+      expect(checks, 0);
+      expect(controller.server, isNull);
+      expect(store.record?.port, 4567);
+    });
+
+    test('does nothing while a start is in flight', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      var checks = 0;
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async {
+          checks++;
+          return true;
+        },
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      final starting = controller.start();
+      await _settle();
+      expect(controller.phase, LocalPhase.starting);
+
+      await controller.adoptSavedServer();
+      expect(checks, 0, reason: 'a start owns the server');
+
+      runtime.finishStart();
+      await starting;
+      await _settle();
+      expect(controller.server?.port, 3080);
+      expect(
+        store.record?.port,
+        3080,
+        reason: 'the successful start saved its own port',
+      );
+      expect(store.writes, hasLength(1));
+    });
+
+    test('a start that begins during the port check wins', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      final check = Completer<bool>();
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) => check.future,
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      final adopting = controller.adoptSavedServer();
+      await _settle();
+      expect(controller.phase, LocalPhase.ready);
+
+      final starting = controller.start();
+      await _settle();
+      check.complete(true);
+      await adopting;
+
+      // The check answered for the saved port, but the start began first and
+      // owns the server now; adopting would replace its handle.
+      expect(controller.phase, LocalPhase.starting);
+      expect(controller.server, isNull);
+
+      runtime.finishStart();
+      await starting;
+      await _settle();
+      expect(controller.server?.port, 3080);
+    });
+
+    test('ensureRunning reuses the adopted server', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async => true,
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+      await controller.adoptSavedServer();
+
+      final server = await controller.ensureRunning();
+
+      expect(server.port, 4567);
+      expect(runtime.startCalls, 0);
+    });
+
+    test('a start saves the running port', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore();
+      final controller = _adoptingController(runtime, serverRecords: store);
+      addTearDown(controller.dispose);
+
+      final starting = controller.start();
+      await _settle();
+      runtime.finishStart();
+      await starting;
+      await _settle();
+
+      expect(store.record?.port, 3080);
+    });
+
+    test('a failed start clears the saved record', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      final controller = _adoptingController(runtime, serverRecords: store);
+      addTearDown(controller.dispose);
+
+      final starting = controller.start();
+      await _settle();
+      runtime.failStart(
+        const LocalRuntimeException('dsh_start_timeout', 'no URL was printed'),
+      );
+      await expectLater(starting, throwsA(isA<LocalRuntimeException>()));
+
+      expect(store.record, isNull);
+      expect(controller.phase, LocalPhase.failed);
+    });
+
+    test('stop clears the saved record', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore();
+      final controller = _adoptingController(runtime, serverRecords: store);
+      addTearDown(controller.dispose);
+      await _running(controller, runtime);
+      await _settle();
+      expect(store.record?.port, 3080);
+
+      await controller.stop();
+
+      expect(store.record, isNull);
+      expect(controller.running, isFalse);
+    });
+
+    test('removeDeployment clears the saved record', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore();
+      final controller = _adoptingController(runtime, serverRecords: store);
+      addTearDown(controller.dispose);
+      await _running(controller, runtime);
+      await _settle();
+      expect(store.record?.port, 3080);
+
+      await controller.removeDeployment();
+
+      expect(store.record, isNull);
+      expect(controller.phase, LocalPhase.notInstalled);
+    });
+
+    test('a spontaneous exit clears the saved record', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore();
+      final controller = _adoptingController(runtime, serverRecords: store);
+      addTearDown(controller.dispose);
+      await _running(controller, runtime);
+      await _settle();
+
+      runtime.reportServerExit(137);
+      await _settle();
+
+      expect(controller.errorCode, 'dsh_exited');
+      expect(store.record, isNull);
+    });
+
+    test('dispose leaves the record for the next engine', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async => true,
+      );
+      await controller.hydrate();
+      await controller.adoptSavedServer();
+      expect(controller.phase, LocalPhase.running);
+
+      controller.dispose();
+      await _settle();
+
+      // The whole point: background running keeps the process alive after the
+      // engine is gone, so the record must survive dispose.
+      expect(store.record?.port, 4567);
+      expect(store.writes, isEmpty);
+    });
+
+    test('a port check that throws clears the record instead', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      );
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async => throw StateError('connection reset'),
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      // Must not throw: a stale record cannot fail a launch.
+      await controller.adoptSavedServer();
+
+      expect(controller.server, isNull);
+      expect(store.record, isNull);
+    });
+
+    test('a store that cannot read is a quiet no-op', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 4567),
+      )..readError = StateError('disk unavailable');
+      var checks = 0;
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async {
+          checks++;
+          return true;
+        },
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      // Persistence is best effort; a broken store must not fail the launch.
+      await controller.adoptSavedServer();
+
+      expect(checks, 0);
+      expect(controller.phase, LocalPhase.ready);
+      expect(controller.server, isNull);
+    });
+
+    test('a store that cannot write does not fail a start', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore()
+        ..writeError = StateError('disk full');
+      final controller = _adoptingController(runtime, serverRecords: store);
+      addTearDown(controller.dispose);
+
+      final starting = controller.start();
+      await _settle();
+      runtime.finishStart();
+      await starting;
+      await _settle();
+
+      expect(controller.phase, LocalPhase.running);
+      expect(controller.server?.port, 3080);
+      expect(store.record, isNull);
+    });
+
+    test('clears a record with an impossible port', () async {
+      final runtime = _installedRuntime();
+      final store = MemoryLocalServerRecordStore(
+        record: const LocalServerRecord(port: 0),
+      );
+      var checks = 0;
+      final controller = _adoptingController(
+        runtime,
+        serverRecords: store,
+        serverCheck: (_) async {
+          checks++;
+          return true;
+        },
+      );
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      // A store is an external boundary; one bad record must not throw.
+      await controller.adoptSavedServer();
+
+      expect(checks, 0);
+      expect(controller.server, isNull);
+      expect(store.record, isNull);
+    });
+  });
 }
+
+/// A runtime whose probe reports a ready environment.
+_FakeRuntime _installedRuntime() =>
+    _FakeRuntime()
+      ..probeResult = const LocalProbe(supported: true, rootfsReady: true);
 
 LocalController _controller(_FakeRuntime runtime) => LocalController(
   config: LocalEnvironmentConfig.defaults(),
@@ -131,80 +860,44 @@ LocalController _controller(_FakeRuntime runtime) => LocalController(
   fetchText: (_) async => '{"dist-tags": {"latest": "9.9.9"}}',
 );
 
+/// A controller that persists its running port in [serverRecords] and asks
+/// [serverCheck] whether a saved one still answers (false unless a test says
+/// otherwise).
+LocalController _adoptingController(
+  _FakeRuntime runtime, {
+  required MemoryLocalServerRecordStore serverRecords,
+  LocalServerCheck? serverCheck,
+}) => LocalController(
+  config: LocalEnvironmentConfig.defaults(),
+  runtime: runtime,
+  persist: (_) async {},
+  fetchText: (_) async => '{"dist-tags": {"latest": "9.9.9"}}',
+  serverRecords: serverRecords,
+  serverCheck: serverCheck ?? (_) async => false,
+);
+
+/// Serves exactly one request with [status] and [body] on loopback.
+Future<(HttpServer, Future<void>)> _answerOnce(int status, String body) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  final served = server.first.then((request) async {
+    request.response.statusCode = status;
+    request.response.write(body);
+    await request.response.close();
+  });
+  return (server, served);
+}
+
+/// Starts [controller] and leaves it with a running server.
+Future<void> _running(LocalController controller, _FakeRuntime runtime) async {
+  final starting = controller.start();
+  await _settle();
+  runtime.finishStart();
+  await starting;
+  expect(controller.phase, LocalPhase.running);
+}
+
 /// Lets queued microtasks and the fake runtime's futures run.
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
-final class _FakeRuntime implements LocalEnvironmentRuntime {
-  LocalProbe probeResult = const LocalProbe(supported: false);
-  Completer<void>? _startGate;
-  int probeCalls = 0;
-  int startCalls = 0;
-
-  void finishStart() {
-    _startGate?.complete();
-    _startGate = null;
-  }
-
-  @override
-  LocalRuntimeKind get kind => LocalRuntimeKind.host;
-
-  @override
-  String get platformLabel => 'Test';
-
-  @override
-  String get defaultDistroId => 'host';
-
-  @override
-  Future<List<LocalDistroOption>> distros() async => const [
-    LocalDistroOption(id: 'host', label: 'Test', detail: 'host'),
-  ];
-
-  @override
-  Future<LocalProbe> probe() async {
-    probeCalls++;
-    return probeResult;
-  }
-
-  @override
-  Future<void> install({
-    required String distroId,
-    required void Function(LocalDeployEvent event) onEvent,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<void> updateDsh({
-    required void Function(LocalDeployEvent event) onEvent,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<LocalServer> start({
-    required int port,
-    required Map<String, String> environment,
-    required void Function(String line) onLog,
-  }) async {
-    startCalls++;
-    final bound = port == 0 ? 3080 : port;
-    final gate = _startGate = Completer<void>();
-    await gate.future;
-    return LocalServer(port: bound, uri: Uri.parse('http://127.0.0.1:$bound'));
-  }
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<LocalVersions> versions() async => const LocalVersions();
-
-  @override
-  Future<LocalFileSystem> files() async => throw UnimplementedError();
-
-  @override
-  Future<void> remove() async {}
-
-  @override
-  Future<void> dispose() async {}
-}
+typedef _FakeRuntime = FakeLocalRuntime;

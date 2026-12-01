@@ -10,6 +10,7 @@ import '../../local/runtime.dart';
 import '../../theme/tokens.dart';
 import '../assistants/local_status.dart';
 import '../format.dart';
+import '../local/local_format.dart';
 import '../trace/latency_strip.dart';
 import '../trace/signal_trace.dart';
 import '../widgets/brand.dart';
@@ -149,7 +150,14 @@ final class LocalInstrument extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final phase = controller?.phase;
     final running = controller?.running ?? false;
-    final word = localStatusWord(l10n, phase);
+    final starting = phase == LocalPhase.starting;
+    // While the server starts, the headline names the real step instead of a
+    // generic "Starting": the PRoot boot is the long part, and the user can see
+    // it progress rather than wonder whether the tap registered.
+    final word = starting
+        ? localStartStageWord(l10n, controller?.startStage)
+        : localStatusWord(l10n, phase);
+    final startDetail = starting ? controller?.startDetail : null;
     final wordColor = localStatusColor(colors, phase);
     final versions = controller?.versions ?? const LocalVersions();
     final server = controller?.server;
@@ -181,6 +189,15 @@ final class LocalInstrument extends StatelessWidget {
                 StatusPill(phase: status.phase, path: path, local: true),
             ],
           ),
+          if (startDetail != null && startDetail.trim().isNotEmpty) ...[
+            const SizedBox(height: DshSpace.xxs),
+            Text(
+              startDetail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DshType.mono(size: 11, color: colors.inkMuted),
+            ),
+          ],
           const SizedBox(height: DshSpace.md),
           SignalTrace(
             state: traceState,

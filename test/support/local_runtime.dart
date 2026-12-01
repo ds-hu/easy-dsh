@@ -1,0 +1,149 @@
+// Copyright (c) 2026 the Easy DSH authors.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import 'dart:async';
+
+import 'package:easy_dsh/src/local/runtime.dart';
+import 'package:easy_dsh_core/easy_dsh_core.dart';
+
+/// A runtime that behaves like the real ones where the controller and the
+/// app's wiring can observe it: a probe with a scripted answer, a start that
+/// reports [LocalStartStage.booting] once its server "launches" and then waits
+/// for the test to release it, and callbacks for the server's own exit.
+///
+/// The real runtimes need a device (PRoot, iSH, a host Node); this is the
+/// shared test double for the code above them.
+final class FakeLocalRuntime implements LocalEnvironmentRuntime {
+  /// What [probe] answers.
+  LocalProbe probeResult = const LocalProbe(supported: false);
+
+  Completer<void>? _startGate;
+  void Function(String line)? _onLog;
+  void Function(LocalStartStage stage)? _onStage;
+  void Function(int exitCode)? _onServerExit;
+
+  /// Whether [start] reports [LocalStartStage.booting] immediately.
+  ///
+  /// The real runtimes do; a test that wants to observe the controller's own
+  /// first stage sets this to false and calls [reportStage] itself.
+  bool reportBootingImmediately = true;
+
+  /// How often [probe] ran.
+  int probeCalls = 0;
+
+  /// How often [start] ran.
+  int startCalls = 0;
+
+  /// How often [stop] ran.
+  int stopCalls = 0;
+
+  /// How often [versions] ran.
+  int versionsCalls = 0;
+
+  /// When set, the fake reports the server exiting in the same turn its start
+  /// future resolves: the URL line arrived, the process was already gone.
+  bool exitOnReturn = false;
+
+  /// The exit code reported when [exitOnReturn] is set.
+  int exitCodeOnReturn = 1;
+
+  /// Releases the in-flight start, as the real runtimes do when the server
+  /// printed its URL.
+  void finishStart() {
+    _startGate?.complete();
+    _startGate = null;
+  }
+
+  /// Fails the in-flight start the way a runtime fails after the server died
+  /// before printing its URL.
+  void failStart(LocalRuntimeException error) {
+    _startGate?.completeError(error);
+    _startGate = null;
+  }
+
+  /// Emits a server output line through the start's log callback.
+  void emitLog(String line) => _onLog?.call(line);
+
+  /// Reports a start stage through the start's stage callback.
+  void reportStage(LocalStartStage stage) => _onStage?.call(stage);
+
+  /// Reports the started server exiting on its own.
+  void reportServerExit(int exitCode) => _onServerExit?.call(exitCode);
+
+  @override
+  LocalRuntimeKind get kind => LocalRuntimeKind.host;
+
+  @override
+  String get platformLabel => 'Test';
+
+  @override
+  String get defaultDistroId => 'host';
+
+  @override
+  Future<List<LocalDistroOption>> distros() async => const [
+    LocalDistroOption(id: 'host', label: 'Test', detail: 'host'),
+  ];
+
+  @override
+  Future<LocalProbe> probe() async {
+    probeCalls++;
+    return probeResult;
+  }
+
+  @override
+  Future<void> install({
+    required String distroId,
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> updateDsh({
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<LocalServer> start({
+    required int port,
+    required Map<String, String> environment,
+    required void Function(String line) onLog,
+    void Function(LocalStartStage stage)? onStage,
+    void Function(int exitCode)? onServerExit,
+  }) async {
+    startCalls++;
+    _onLog = onLog;
+    _onStage = onStage;
+    _onServerExit = onServerExit;
+    // The real runtimes report booting right after the server process exists;
+    // the gate below is the wait for its URL.
+    if (reportBootingImmediately) onStage?.call(LocalStartStage.booting);
+    final bound = port == 0 ? 3080 : port;
+    final gate = _startGate = Completer<void>();
+    await gate.future;
+    if (exitOnReturn) onServerExit?.call(exitCodeOnReturn);
+    return LocalServer(port: bound, uri: Uri.parse('http://127.0.0.1:$bound'));
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCalls++;
+  }
+
+  @override
+  Future<LocalVersions> versions() async {
+    versionsCalls++;
+    return const LocalVersions();
+  }
+
+  @override
+  Future<LocalFileSystem> files() async => throw UnimplementedError();
+
+  @override
+  Future<void> remove() async {}
+
+  @override
+  Future<void> dispose() async {}
+}

@@ -7,8 +7,12 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/widgets.dart';
 
 import 'src/app.dart';
+import 'src/background/background_run.dart';
+import 'src/background/background_run_platform.dart';
+import 'src/background/background_run_store.dart';
 import 'src/connect/io_probe.dart';
 import 'src/local/runtime_factory.dart';
+import 'src/local/server_record.dart';
 import 'src/platform/link_opener.dart';
 import 'src/state/app_model.dart';
 import 'src/storage/appearance_store.dart';
@@ -21,11 +25,24 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await FileBookStore.open();
   final appearanceStore = await FileAppearanceStore.open();
+  // The background-running choice is a device preference (one file read) and
+  // its platform status is one channel call: reading it before the model lets
+  // the local screens show the truth on their first frame.
+  final background = BackgroundRunController(
+    platform: ChannelBackgroundRunPlatform(),
+    store: await FileBackgroundRunStore.open(),
+  );
+  await background.init();
+  // Remembers a local `dsh web` across an engine restart (Android's background
+  // running keeps it alive when the task is swiped away).
+  final localServerRecords = await FileLocalServerRecordStore.open();
   final model = AppModel(
     library: AssistantLibrary(store: store),
     pluginSessions: _openSession,
     directProbe: _probeDirect,
     localRuntime: createLocalRuntime,
+    localServerRecords: localServerRecords,
+    background: background,
     appearanceStore: appearanceStore,
   );
   await model.init();

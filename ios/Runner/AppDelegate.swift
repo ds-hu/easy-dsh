@@ -16,5 +16,10 @@ import UIKit
     // Registered as soon as the engine exists so the Dart side can probe it
     // while the local-deployment screen is still loading.
     ISHBridge.register(with: engineBridge.applicationRegistrar.messenger())
+    // The opt-in silent-audio background keep-alive for the local DSH
+    // (lib/src/background/background_run_platform.dart). It stays idle until
+    // Dart calls `activate`, which only happens after the user turns the option
+    // on and a local server is running.
+    BackgroundKeepAlive.register(with: engineBridge.applicationRegistrar.messenger())
   }
 }

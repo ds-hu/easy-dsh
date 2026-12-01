@@ -32,6 +32,17 @@ String phaseLabel(AppLocalizations l10n, LocalPhase phase) => switch (phase) {
   LocalPhase.failed => l10n.localStatusFailed,
 };
 
+/// The word for a start [stage], for the status hero while a start is running.
+///
+/// A null stage means no stage was reported yet, which the phase's own word
+/// still describes honestly; the UI can always render the result.
+String localStartStageWord(AppLocalizations l10n, LocalStartStage? stage) =>
+    switch (stage) {
+      LocalStartStage.preparing => l10n.localStartPreparing,
+      LocalStartStage.booting => l10n.localStartBooting,
+      null => l10n.localStatusStarting,
+    };
+
 /// The colour that belongs to [phase]: teal only while the server is live,
 /// red only when something broke, quiet ink otherwise.
 Color phaseColor(DshColors colors, LocalPhase phase) => switch (phase) {
@@ -76,6 +87,9 @@ String localErrorSentence(AppLocalizations l10n, String? code) {
   final normalized = code.toLowerCase();
   bool mentions(List<String> needles) => needles.any(normalized.contains);
   if (normalized == 'environment_not_ready') return l10n.errorNotReady;
+  // An exact code: `dsh_exited` would otherwise land in the generic npm/dsh
+  // group below and read as a package failure instead of a stopped server.
+  if (normalized == 'dsh_exited') return l10n.localErrorExited;
   if (mentions(const ['update_check'])) return l10n.localErrorUpdateCheck;
   if (mentions(const ['relaunch'])) return l10n.localErrorRelaunch;
   if (mentions(const ['remove'])) return l10n.localErrorRemove;

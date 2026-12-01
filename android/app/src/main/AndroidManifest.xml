@@ -9,6 +9,18 @@
          installer; Android 8+ requires this permission for that hand-off and
          asks the user once to allow installing unknown apps. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Optional background running: while the local DSH server runs, the user
+         may keep it alive after the app is backgrounded. A foreground service
+         (with an ongoing notification) plus a partial wake lock is the only
+         supported way to do that; the notification permission is asked at the
+         moment the user opts in, and the battery-optimisation exemption is
+         requested from the management screen (both are optional hints, not
+         requirements for the service itself). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
 
     <application
         android:label="Easy DSH"
@@ -50,6 +62,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Optional background running: the foreground service that keeps the
+             local PRoot `dsh web` process alive after the app is backgrounded.
+             The user starts it from the local management screen; it is
+             `stopWithTask="false"` so swiping the task away does not kill the
+             server the user asked to keep running. Android 14+ requires an
+             explicit specialUse type and its subtype string for review. -->
+        <service
+            android:name=".BackgroundRunService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="local DSH web server"/>
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

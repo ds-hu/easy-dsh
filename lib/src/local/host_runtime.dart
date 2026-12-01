@@ -335,6 +335,8 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     required int port,
     required Map<String, String> environment,
     required void Function(String line) onLog,
+    void Function(LocalStartStage stage)? onStage,
+    void Function(int exitCode)? onServerExit,
   }) async {
     await _migrateLegacyWorkspace();
     try {
@@ -342,6 +344,8 @@ final class HostRuntime implements LocalEnvironmentRuntime {
         port: port,
         environment: environment,
         onLog: onLog,
+        onStage: onStage,
+        onServerExit: onServerExit,
       );
     } on LocalRuntimeException {
       rethrow;
@@ -356,6 +360,8 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     required int port,
     required Map<String, String> environment,
     required void Function(String line) onLog,
+    void Function(LocalStartStage stage)? onStage,
+    void Function(int exitCode)? onServerExit,
   }) async {
     if (!_supported) {
       throw const LocalRuntimeException(
@@ -404,6 +410,10 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     }
     _serverProcess = process;
     _serverExitCode = null;
+    // The child exists from here on; the remaining start time is `dsh web`
+    // booting and printing its URL. Report it after the handle is stored so a
+    // fast exit is still observed against the active process.
+    onStage?.call(LocalStartStage.booting);
 
     DshWebAnnouncement? announced;
     final tail = <String>[];
@@ -421,7 +431,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
 
     _pipeLines(process.stdout, handleLine);
     _pipeLines(process.stderr, handleLine);
-    unawaited(_watchServerExit(process, handleLine));
+    unawaited(_watchServerExit(process, handleLine, onServerExit));
 
     // The printed URL is the readiness signal: `dsh web` prints it once it is
     // listening, so there is no health request to wait for.
@@ -1126,16 +1136,21 @@ final class HostRuntime implements LocalEnvironmentRuntime {
     }
   }
 
-  /// Sends a line to the log when the server exits on its own, so a crash is
-  /// visible in the management screen.
+  /// Sends a line to the log and tells the controller when the server exits on
+  /// its own, so a crash is visible instead of a screen that still claims the
+  /// server is running.
   Future<void> _watchServerExit(
     Process process,
     void Function(String line) handleLine,
+    void Function(int exitCode)? onServerExit,
   ) async {
     final exitCode = await process.exitCode;
     if (!identical(_serverProcess, process)) return;
     _serverExitCode = exitCode;
     handleLine('[dsh web exited with code $exitCode]');
+    // A stop() clears _serverProcess before terminating the child, so reaching
+    // this point means the app did not ask for the exit.
+    onServerExit?.call(exitCode);
   }
 
   // ----------------------------------------------------------------- facts
