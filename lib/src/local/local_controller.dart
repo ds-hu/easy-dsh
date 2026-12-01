@@ -445,8 +445,8 @@ final class LocalController extends ChangeNotifier {
     // frame asks to warm. That read owns no phase and is not an install, so
     // wait it out: returning here would silently drop the warm exactly on the
     // slow platforms the eager start is meant to help.
-    final refresh = _refreshInFlight;
-    if (refresh != null) await refresh;
+    final versionRead = _refreshInFlight;
+    if (versionRead != null) await versionRead;
     if (_disposed || busy || _phase == LocalPhase.installing) return;
     if (_server != null) return;
     if (!installed) {
