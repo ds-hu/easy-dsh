@@ -205,8 +205,9 @@ page exactly as it was, with any sign-in dialog still waiting.
 
 On a touch device the same WebView also answers swipes from anywhere on the
 page: a right swipe opens the Harness's left sidebar and a left swipe opens the
-right sidebar, by clicking the Harness's own controls through an injected user
-script. DSH is not modified; see
+right sidebar (a sidebar that covers the page closes on either direction, and a
+swipe that starts on the right sidebar closes it), by clicking the Harness's
+own controls through an injected user script. DSH is not modified; see
 [platforms.md](platforms.md#in-app-webview-gestures) for thresholds, the touches
 the page keeps for itself and the platform limits.
 

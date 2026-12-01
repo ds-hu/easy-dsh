@@ -87,7 +87,9 @@ void main() {
   // injected hook the way a touch swipe would (a Flutter test cannot synthesise
   // WebView touch events) and reports every step through the door; see
   // FakeDoor.gestures. The fixture also carries a hidden Session whose mounted
-  // right sidebar must stay untouched.
+  // right sidebar must stay untouched, an open drawer that is itself a modal
+  // dialog, a fullscreen right panel that covers the page, and a wide layout
+  // where the docked right panel closes only for a swipe that starts on it.
   testWidgets('the injected swipe script drives the DSH sidebars', (
     tester,
   ) async {
@@ -98,7 +100,7 @@ void main() {
 
     await pumpUntil(
       (duration) => tester.pump(duration),
-      () => world.door.gestureReports.length >= 13,
+      () => world.door.gestureReports.length >= 19,
       timeout: const Duration(minutes: 1),
       reason:
           'the injected gesture script never drove the sidebar controls; '
@@ -114,10 +116,16 @@ void main() {
       'ignored|left=open,right=closed,ghost=open',
       'left:close|left=closed,right=closed,ghost=open',
       'right:open|left=closed,right=open,ghost=open',
-      'ignored|left=closed,right=open,ghost=open',
-      'ignored|left=closed,right=open,ghost=open',
-      'ignored|left=closed,right=open,ghost=open',
+      'right:close|left=closed,right=closed,ghost=open',
+      'ignored|left=closed,right=closed,ghost=open',
+      'ignored|left=closed,right=closed,ghost=open',
+      'ignored|left=closed,right=closed,ghost=open',
+      'ignored|left=closed,right=closed,ghost=open',
+      'left:open|left=open,right=closed,ghost=open',
+      'left:close|left=closed,right=closed,ghost=open',
+      'right:open|left=closed,right=open,ghost=open',
       'left:open|left=open,right=open,ghost=open',
+      'right:close|left=open,right=closed,ghost=open',
     ]);
   }, skip: !supported);
 }

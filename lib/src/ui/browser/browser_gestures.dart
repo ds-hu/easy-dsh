@@ -28,11 +28,13 @@ const String browserGestureHookName = '__easyDshSwipe';
 /// The `window` hook that replays a swipe from its coordinates.
 ///
 /// `window.__easyDshSwipeFrom(x1, y1, x2, y2[, durationMs])` runs the same
-/// distance, direction, time and close-when-open decisions the touch listener
-/// runs, without needing real touch events. It exists because the macOS CI
-/// WebView exposes no touch events to a desktop page: the integration test
-/// still proves that a swipe starting at an arbitrary point of the viewport
-/// reaches the sidebar controls, not only one that starts on an edge.
+/// start checks, distance, direction, time and close-when-open decisions the
+/// touch listener runs, hit-testing the start point for the page-owned regions
+/// the listener would see, without needing real touch events. It exists because
+/// the macOS CI WebView exposes no touch events to a desktop page: the
+/// integration test still proves that a swipe starting at an arbitrary point of
+/// the viewport reaches the sidebar controls, not only one that starts on an
+/// edge.
 const String browserGestureSwipeFromHookName = '__easyDshSwipeFrom';
 
 /// The user-script group the gesture script belongs to.
@@ -88,19 +90,29 @@ final UnmodifiableListView<UserScript> browserGestureUserScripts =
 /// adds passive capture-phase touch listeners. A swipe qualifies when it starts
 /// anywhere on the page the page itself does not own, travels at least
 /// [browserGestureMinDistancePx] horizontally and mostly horizontally
-/// ([browserGestureHorizontalRatio]) within [browserGestureMaxDurationMs]. A
-/// rightward swipe drives the left sidebar and a leftward swipe the right one.
-/// The right sidebar opens and closes. The left sidebar opens; a drawer
-/// (phone-width) layout closes it again when it is open, while a wide layout
-/// that docks the sidebar open ignores the gesture instead of collapsing a
-/// sidebar the user never hid.
+/// ([browserGestureHorizontalRatio]) within [browserGestureMaxDurationMs].
 ///
-/// The page keeps its touches where a horizontal drag means something to it: a
-/// touch starting in a text field, a dialog, or a horizontally scrollable
-/// element never becomes a gesture, a swipe that selects text is dropped, and a
-/// swipe starting on a link keeps the link's own tap while the sidebar it would
-/// open is closed. Nothing in the script calls the event's default-prevention
-/// path, so scrolling, text selection and link taps stay untouched.
+/// A sidebar that covers the page takes any qualifying horizontal swipe as its
+/// close. That is the phone-width left drawer, and a right sidebar drawn
+/// fullscreen (which every expanded right sidebar is on a phone): opening the
+/// other sidebar underneath a covering one would leave two panels fighting for
+/// the same screen. A docked right sidebar still closes when the swipe starts
+/// on the panel itself. With nothing else claiming the swipe, a rightward swipe
+/// drives the left sidebar and a leftward swipe the right one. The right
+/// sidebar opens and closes. The left sidebar opens; a drawer (phone-width)
+/// layout closes it again when it is open, while a wide layout that docks the
+/// sidebar open ignores the gesture instead of collapsing a sidebar the user
+/// never hid.
+///
+/// The open left drawer is itself a modal dialog in DSH's DOM (it covers the
+/// page and holds focus), so that one dialog is excluded from the page-dialog
+/// rule: its whole surface is where the close swipe must be able to start. Any
+/// other dialog keeps its touches. The page also keeps a touch that starts in a
+/// text field or a horizontally scrollable element, a swipe that selects text
+/// is dropped, and a swipe starting on a link keeps the link's own tap while
+/// the sidebar it would open is closed. Nothing in the script calls the event's
+/// default-prevention path, so scrolling, text selection and link taps stay
+/// untouched.
 String browserGestureScriptSource() =>
     '''
 (function () {
@@ -128,6 +140,10 @@ String browserGestureScriptSource() =>
   var RIGHT_SESSION = '[data-sidebar-right-session]';
   var RIGHT_EXPAND = '[data-sidebar-right-expand]';
   var RIGHT_TOGGLE = '[data-sidebar-right-toggle]';
+  // The right panel's presentation attribute: `fullscreen` means it covers the
+  // page, `push` means the frame makes room for it.
+  var RIGHT_PANEL_ATTR = 'data-sidebar-right-panel';
+  var RIGHT_FULLSCREEN = 'fullscreen';
 
   function isEditable(element) {
     if (element === null || element === undefined || element.tagName === undefined) {
@@ -147,11 +163,22 @@ String browserGestureScriptSource() =>
     return element.closest('a[href]') !== null;
   }
 
-  function insideDialog(element) {
+  function insidePageDialog(element) {
     if (element === null || element === undefined || element.closest === undefined) {
       return false;
     }
-    return element.closest('[role="dialog"], [aria-modal="true"]') !== null;
+    var dialog = element.closest('[role="dialog"], [aria-modal="true"]');
+    if (dialog === null) {
+      return false;
+    }
+    // The open left drawer is a dialog of the page's own making: it covers the
+    // page and holds focus, but its surface is the close gesture's start
+    // area. Any other dialog, including one opened above the drawer, owns its
+    // touch.
+    if (dialog === leftDrawerSurface() && leftDrawerOpen()) {
+      return false;
+    }
+    return true;
   }
 
   // A horizontal drag inside a scrolled region belongs to that region. The
@@ -207,6 +234,28 @@ String browserGestureScriptSource() =>
     return null;
   }
 
+  // A right sidebar drawn fullscreen covers the page: on a phone every expanded
+  // right sidebar is, and on a wide layout the user can switch it there. While
+  // it covers the page, a horizontal swipe means "close" rather than opening
+  // the left sidebar underneath it. A docked (push) right sidebar is not
+  // covering the page, but a swipe that starts on the panel itself still means
+  // "close it": the gesture acts on the panel under the finger instead of
+  // opening the other sidebar with a direction that happens to point at it.
+  function rightPanelToClose(gesture) {
+    var panel = openRightPanel();
+    if (panel === null) {
+      return null;
+    }
+    if (panel.getAttribute(RIGHT_PANEL_ATTR) === RIGHT_FULLSCREEN) {
+      return panel;
+    }
+    if (gesture.target !== null && gesture.target !== undefined
+        && panel.contains(gesture.target)) {
+      return panel;
+    }
+    return null;
+  }
+
   function leftSidebarOpen() {
     return document.querySelector(LEFT_TOGGLE) !== null
       && document.querySelector(LEFT_CLOSED) === null;
@@ -218,6 +267,16 @@ String browserGestureScriptSource() =>
   // leave two panels fighting for the same screen.
   function leftDrawerOpen() {
     return document.querySelector(LEFT_DRAWER) !== null && leftSidebarOpen();
+  }
+
+  // The drawer's own modal element. It is found from the sidebar's toggle so a
+  // dialog opened above the drawer is a different element and keeps its touch.
+  function leftDrawerSurface() {
+    var toggle = document.querySelector(LEFT_TOGGLE);
+    if (toggle === null || toggle.closest === undefined) {
+      return null;
+    }
+    return toggle.closest('[role="dialog"], [aria-modal="true"]');
   }
 
   function toggleLeftSidebar() {
@@ -292,13 +351,14 @@ String browserGestureScriptSource() =>
   }
 
   // What a touch start may become a gesture. The page owns the touch when it
-  // starts in a text field, in a modal dialog or inside a region that scrolls
-  // horizontally; those are checked before any tracking happens.
+  // starts in a text field, in a page modal dialog (the open left drawer is the
+  // one exception) or inside a region that scrolls horizontally; those are
+  // checked before any tracking happens.
   function beginGesture(x, y, target) {
     if (isEditable(target)) {
       return null;
     }
-    if (insideDialog(target)) {
+    if (insidePageDialog(target)) {
       return null;
     }
     if (insideHorizontalScroller(target)) {
@@ -310,13 +370,14 @@ String browserGestureScriptSource() =>
       lastX: x,
       lastY: y,
       startedAt: Date.now(),
+      target: target,
       onLink: startsOnLink(target)
     };
   }
 
-  // Turns the tracked touch into an action, or drops it. The swipe direction
-  // picks the sidebar; a drawer that already covers the page takes any swipe as
-  // its close gesture.
+  // Turns the tracked touch into an action, or drops it. A sidebar that covers
+  // the page, or the right panel the swipe starts on, closes even when the
+  // direction points at the other sidebar; otherwise the direction picks it.
   function resolveGesture(current, endX, endY, now) {
     if (current === null) {
       return 'ignored';
@@ -337,6 +398,9 @@ String browserGestureScriptSource() =>
     }
     if (leftDrawerOpen()) {
       return runSwipe('left');
+    }
+    if (rightPanelToClose(current) !== null) {
+      return runSwipe('right');
     }
     if (dx > 0) {
       // A swipe that starts on a link could otherwise navigate as well; while
@@ -367,18 +431,19 @@ String browserGestureScriptSource() =>
       if (typeof durationMs === 'number') {
         startedAt -= durationMs;
       }
-      return resolveGesture(
-        {
-          x: startX,
-          y: startY,
-          lastX: startX,
-          lastY: startY,
-          startedAt: startedAt,
-          onLink: false
-        },
-        endX,
-        endY,
-        Date.now());
+      // Hit-test the start so the replay runs the same page-owned-region checks
+      // a real touch start runs, including the drawer's dialog exception.
+      var target = document.elementFromPoint
+        ? document.elementFromPoint(startX, startY)
+        : null;
+      var current = beginGesture(startX, startY, target);
+      if (current === null) {
+        return 'ignored';
+      }
+      current.startedAt = startedAt;
+      current.lastX = endX;
+      current.lastY = endY;
+      return resolveGesture(current, endX, endY, Date.now());
     },
     configurable: true,
     enumerable: false,
