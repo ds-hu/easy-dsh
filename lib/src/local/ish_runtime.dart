@@ -329,6 +329,8 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     required int port,
     required Map<String, String> environment,
     required void Function(String line) onLog,
+    void Function(LocalStartStage stage)? onStage,
+    void Function(int exitCode)? onServerExit,
   }) async {
     await stop();
     if (!await _hasInstalledEnvironment()) {
@@ -367,15 +369,12 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     );
     _serverHandle = handle;
     _serverExitCode = null;
-    unawaited(
-      handle.result
-          .then((result) {
-            if (identical(_serverHandle, handle)) {
-              _serverExitCode = result.exitCode;
-            }
-          })
-          .catchError((Object _) {}),
-    );
+    // The guest command exists from here on; the remaining start time is
+    // `dsh web` booting inside the guest and printing its URL. Report it after
+    // the handle is stored so a fast exit is still observed against the active
+    // run.
+    onStage?.call(LocalStartStage.booting);
+    unawaited(_watchServerExit(handle, onServerExit));
 
     // The printed URL is the readiness signal: `dsh web` prints it once it is
     // listening, so there is no separate health request to wait for.
@@ -916,6 +915,26 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       result: session.result,
       native: _native,
     );
+  }
+
+  /// Records the server's own exit and tells the controller.
+  ///
+  /// A stop() clears [_serverHandle] before cancelling the run, so a requested
+  /// shutdown returns before the callback and never looks like a crash. A run
+  /// that could not start is the start's own failure, not a server exit.
+  Future<void> _watchServerExit(
+    _RunHandle handle,
+    void Function(int exitCode)? onServerExit,
+  ) async {
+    final _CommandResult result;
+    try {
+      result = await handle.result;
+    } on Object {
+      return;
+    }
+    if (!identical(_serverHandle, handle)) return;
+    _serverExitCode = result.exitCode;
+    onServerExit?.call(result.exitCode);
   }
 
   Future<_CommandResult> _exec(

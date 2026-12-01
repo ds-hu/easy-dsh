@@ -7,10 +7,12 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 
+import '../background/background_run.dart';
 import '../connect/direct_session.dart';
 import '../local/local_controller.dart';
 import '../local/network.dart';
 import '../local/runtime.dart';
+import '../local/server_record.dart';
 import '../platform/link_opener.dart';
 import '../storage/appearance_store.dart';
 
@@ -36,6 +38,9 @@ final class AppModel extends ChangeNotifier {
     required PluginSessionFactory pluginSessions,
     required DirectProbeCheck directProbe,
     LocalRuntimeResolver? localRuntime,
+    LocalServerRecordStore? localServerRecords,
+    LocalServerCheck? localServerCheck,
+    BackgroundRunController? background,
     TextFetcher fetchText = fetchTextFromNetwork,
     LinkOpener openLink = openInSystemBrowser,
     AddressInspector? inspector,
@@ -52,6 +57,12 @@ final class AppModel extends ChangeNotifier {
        // ignore: prefer_initializing_formals
        _localRuntime = localRuntime,
        // ignore: prefer_initializing_formals
+       _localServerRecords = localServerRecords,
+       // ignore: prefer_initializing_formals
+       _localServerCheck = localServerCheck,
+       // ignore: prefer_initializing_formals
+       _background = background,
+       // ignore: prefer_initializing_formals
        _fetchText = fetchText,
        // ignore: prefer_initializing_formals
        _openLink = openLink,
@@ -64,6 +75,9 @@ final class AppModel extends ChangeNotifier {
   final PluginSessionFactory _pluginSessions;
   final DirectProbeCheck _directProbe;
   final LocalRuntimeResolver? _localRuntime;
+  final LocalServerRecordStore? _localServerRecords;
+  final LocalServerCheck? _localServerCheck;
+  final BackgroundRunController? _background;
   final TextFetcher _fetchText;
   final LinkOpener _openLink;
   final AddressInspector _inspector;
@@ -81,6 +95,10 @@ final class AppModel extends ChangeNotifier {
 
   bool _loading = true;
   BookFormatException? _loadError;
+
+  /// The last answer the background controller was told, so log lines and
+  /// probes that do not change whether the server is held cost nothing.
+  bool _backgroundHeld = false;
   SessionDriver? _session;
   String? _sessionAssistantId;
   SessionStatus _status = const SessionStatus(phase: SessionPhase.idle);
@@ -151,6 +169,14 @@ final class AppModel extends ChangeNotifier {
   /// The local environment controller, when this device has one.
   LocalController? get local => _local;
 
+  /// The one optional background-running controller, when this build has one.
+  ///
+  /// It is a controller of its own rather than part of the local state because
+  /// it outlives one deployment: the user's choice is a device preference, and
+  /// the screens ask it whether DSH may keep running after the app leaves the
+  /// foreground.
+  BackgroundRunController? get background => _background;
+
   /// Whether the app should open an assistant automatically, once; the home
   /// screen consumes it.
   DshAssistant? get autoOpenRequest => _autoOpenRequest;
@@ -166,12 +192,25 @@ final class AppModel extends ChangeNotifier {
     final stored = book.local;
     if (stored != null && _localRuntime != null) {
       await _attachLocal(stored);
+      // The attached controller starts out knowing only the stored config.
+      // Read the environment before the first frame so the home screen never
+      // claims "not deployed" for a working deployment (auto-open used to
+      // branch on that lie), then read the versions in the background: that
+      // full read may boot the guest, which must not delay the frame.
+      await _local?.hydrate();
+      // Background running keeps `dsh web` (and its process) alive after
+      // Android destroys the engine when the task is swiped away. Adopting the
+      // still-answering server here keeps the next launch from starting a
+      // second one on a new port and orphaning the first.
+      await _local?.adoptSavedServer();
+      unawaited(_local?.refresh());
     }
     _themeMode.value = await _loadThemeMode();
     final auto = book.autoOpen;
     if (auto != null) _autoOpenRequest = auto;
     _loading = false;
     _notify();
+    _syncBackground();
   }
 
   /// Consumes the pending auto-open request; the home screen calls this once.
@@ -313,6 +352,12 @@ final class AppModel extends ChangeNotifier {
   /// them with the same phase and sentences.
   Future<void> prewarmLocal() async {
     await _local?.prewarm();
+  }
+
+  /// Re-reads the local environment; the home screen does it when the app
+  /// comes back, because the server may have died while it was away.
+  Future<void> refreshLocal() async {
+    await _local?.refresh();
   }
 
   /// Installs (or retries installing) the local environment.
@@ -596,6 +641,8 @@ final class AppModel extends ChangeNotifier {
       fetchText: _fetchText,
       persist: _library.setLocalEnvironment,
       clock: _clock,
+      serverRecords: _localServerRecords,
+      serverCheck: _localServerCheck,
     )..addListener(_onLocalChanged);
     _local = controller;
     _notify();
@@ -610,9 +657,30 @@ final class AppModel extends ChangeNotifier {
         ..removeListener(_onLocalChanged)
         ..dispose();
     }
+    _syncBackground();
   }
 
-  void _onLocalChanged() => _notify();
+  void _onLocalChanged() {
+    _notify();
+    _syncBackground();
+  }
+
+  /// Tells the background service whether the local server needs to be held.
+  ///
+  /// It is active while `dsh web` is starting too, not only once it listens:
+  /// the slow part is the boot, and a user who backgrounds the app halfway
+  /// through it must not have the start killed by the OS. The controller
+  /// notifies for every log line and probe too, so only a change of answer is
+  /// forwarded (the controller's own call is idempotent either way).
+  void _syncBackground() {
+    final background = _background;
+    if (background == null) return;
+    final phase = _local?.phase;
+    final holding = phase == LocalPhase.starting || phase == LocalPhase.running;
+    if (holding == _backgroundHeld) return;
+    _backgroundHeld = holding;
+    unawaited(background.syncLocalServer(running: holding));
+  }
 
   void _setFailure(SessionFailure failure, {String? detail}) {
     _status = SessionStatus(

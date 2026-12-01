@@ -34,6 +34,28 @@ enum LocalPhase {
   failed,
 }
 
+/// The part of a start that is in flight, shown while the phase is
+/// [LocalPhase.starting].
+///
+/// A `dsh web` start used to be one opaque wait: the screen said "Starting"
+/// whether the device was still booting the environment or the server process
+/// was already up and only its URL line was missing. The controller reports one
+/// of these stages so the copy can name the work that is actually happening.
+enum LocalStartStage {
+  /// The app is getting the environment ready to launch the server: checking
+  /// the root filesystem, booting the guest kernel, reserving the port, writing
+  /// the workspace environment. No server process exists yet.
+  ///
+  /// The controller reports this itself at the very beginning of a start; a
+  /// runtime never sends it through [LocalEnvironmentRuntime.start].
+  preparing,
+
+  /// The server process or guest command was launched, and the app is waiting
+  /// for it to print its URL. This is the stage the runtime reports once the
+  /// launch call returned.
+  booting,
+}
+
 /// The provisioning steps shown in the deployment sheet.
 enum LocalStep {
   /// The platform runtime (PRoot, iSH) itself.
@@ -365,10 +387,23 @@ abstract interface class LocalEnvironmentRuntime {
   /// ([preferredLocalPort] when it is free, else a free one). Returns once the
   /// server printed its URL. [onLog] receives every output line while the
   /// server runs; [environment] is added on top of the runtime's own.
+  ///
+  /// [onStage] reports the stage as it happens: implementations call it with
+  /// [LocalStartStage.booting] once the server process or guest command was
+  /// launched. [LocalStartStage.preparing] is owned by the controller and is
+  /// never sent from here, so a runtime only needs to report the moment it can
+  /// see the server itself.
+  ///
+  /// [onServerExit] fires only when the server started by this call exits on
+  /// its own. A requested [stop] clears the runtime's process handle before it
+  /// kills anything, so a shutdown the app asked for never reaches it. The
+  /// controller uses this to stop claiming a dead server is running.
   Future<LocalServer> start({
     required int port,
     required Map<String, String> environment,
     required void Function(String line) onLog,
+    void Function(LocalStartStage stage)? onStage,
+    void Function(int exitCode)? onServerExit,
   });
 
   /// Stops the server, if running. Idempotent.

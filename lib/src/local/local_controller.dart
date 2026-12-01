@@ -6,7 +6,9 @@ import 'dart:async';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'network.dart';
 import 'runtime.dart';
+import 'server_record.dart';
 
 /// Reads one metadata document (the npm registry, a release index).
 typedef TextFetcher = Future<String> Function(Uri url);
@@ -18,14 +20,25 @@ typedef TextFetcher = Future<String> Function(Uri url);
 /// for everything that touches the environment. The model persists the chosen
 /// port, distribution and environment variables through [persist]; the
 /// controller never writes the book itself.
+///
+/// A running server's port may also be remembered in an optional
+/// [LocalServerRecordStore]. Android's background running keeps the process
+/// alive past the Flutter engine, so the next controller can adopt a server the
+/// previous one started instead of starting a second `dsh web`.
 final class LocalController extends ChangeNotifier {
   /// Creates a controller over [runtime] with the stored [config].
+  ///
+  /// [serverRecords] remembers the running server for the next engine restart;
+  /// without a store nothing is persisted. [serverCheck] validates a saved port
+  /// and defaults to [localHarnessAnswers].
   LocalController({
     required LocalEnvironmentConfig config,
     required LocalEnvironmentRuntime runtime,
     required Future<void> Function(LocalEnvironmentConfig config) persist,
     required TextFetcher fetchText,
     DateTime Function()? clock,
+    LocalServerRecordStore? serverRecords,
+    LocalServerCheck? serverCheck,
     // The config stays private: [config] is the read-only view.
     // ignore: prefer_initializing_formals
   }) : _config = config,
@@ -37,7 +50,10 @@ final class LocalController extends ChangeNotifier {
        _persist = persist,
        // ignore: prefer_initializing_formals
        _fetchText = fetchText,
-       _clock = clock ?? DateTime.now {
+       _clock = clock ?? DateTime.now,
+       // ignore: prefer_initializing_formals
+       _serverRecords = serverRecords,
+       _serverCheck = serverCheck ?? localHarnessAnswers {
     _seedSteps();
   }
 
@@ -45,6 +61,12 @@ final class LocalController extends ChangeNotifier {
   final Future<void> Function(LocalEnvironmentConfig config) _persist;
   final TextFetcher _fetchText;
   final DateTime Function() _clock;
+
+  /// Where a running server is remembered, when this build persists one.
+  final LocalServerRecordStore? _serverRecords;
+
+  /// How a saved port is validated before it is adopted.
+  final LocalServerCheck _serverCheck;
 
   LocalEnvironmentConfig _config;
   LocalPhase _phase = LocalPhase.notInstalled;
@@ -59,6 +81,12 @@ final class LocalController extends ChangeNotifier {
   String? _latestDsh;
   Future<LocalServer>? _startInFlight;
   Future<void>? _refreshInFlight;
+  Future<void>? _hydrateInFlight;
+  LocalStartStage? _startStage;
+  String? _startDetail;
+  int? _pendingServerExit;
+  Future<void> _recordWrites = Future<void>.value();
+  bool _hydrated = false;
   bool _busy = false;
   bool _disposed = false;
   bool _updateAvailable = false;
@@ -132,6 +160,23 @@ final class LocalController extends ChangeNotifier {
   /// The URL of the running server, if any.
   Uri? get serverUri => _server?.uri;
 
+  /// Which part of a start is in flight, or null when no start is running.
+  ///
+  /// The starting hero renders this instead of the bare [LocalPhase.starting]
+  /// word, so the copy names the work the device is actually doing: preparing
+  /// the environment, then booting the server.
+  LocalStartStage? get startStage => _startStage;
+
+  /// The newest server output line seen while a start is in flight.
+  ///
+  /// Runtimes redact the launch token before it reaches this controller, so
+  /// the line is safe to show. It is the honest detail under the stage word;
+  /// null before the server printed anything, and cleared with the stage.
+  String? get startDetail => _startDetail;
+
+  /// Whether [hydrate] applied a readiness probe result.
+  bool get hydrated => _hydrated;
+
   /// Re-reads the environment without changing it. Safe to call on every
   /// screen open; cheap.
   ///
@@ -176,6 +221,67 @@ final class LocalController extends ChangeNotifier {
       _fail('unknown', error.toString());
     } finally {
       _busy = false;
+      _notify();
+    }
+  }
+
+  /// Reads whether an environment exists, before the first frame.
+  ///
+  /// [refresh] also reads the versions, and on the mobile runtimes that read can
+  /// spawn a guest command — exactly the startup cost that made the home screen
+  /// feel slow. The screen only needs the readiness answer, which a probe
+  /// returns without touching the environment, so this deliberately stops
+  /// after [LocalEnvironmentRuntime.probe].
+  ///
+  /// A prewarm, an install or a start already owns the phase; applying a probe
+  /// result then would flip the screen back to ready while `dsh web` is
+  /// booting, so this returns without touching anything.
+  Future<void> hydrate() {
+    final inFlight = _hydrateInFlight;
+    if (inFlight != null) return inFlight;
+    final result = _hydrate();
+    _hydrateInFlight = result;
+    return result.whenComplete(() {
+      if (identical(_hydrateInFlight, result)) _hydrateInFlight = null;
+    });
+  }
+
+  /// Whether a cheap hydration read may apply its result right now.
+  ///
+  /// [LocalPhase.starting] is checked as well as the two futures because
+  /// [start] sets the phase synchronously before its in-flight future is
+  /// published.
+  bool get _canHydrate =>
+      !_busy && _startInFlight == null && _phase != LocalPhase.starting;
+
+  Future<void> _hydrate() async {
+    if (!_canHydrate) return;
+    try {
+      final probe = await _runtime.probe();
+      // An install or a start may have begun while the probe ran; its phase is
+      // newer than this read, so drop the stale answer.
+      if (!_canHydrate) return;
+      _probe = probe;
+      if (!probe.supported) {
+        _phase = LocalPhase.unsupported;
+        _versions = const LocalVersions();
+      } else if (probe.rootfsReady) {
+        // A running server keeps the running phase; only a stopped deployment
+        // becomes ready. The versions are not read here on purpose; the caller
+        // follows up with refresh() in the background when it needs them.
+        if (_server == null) _phase = LocalPhase.ready;
+      } else {
+        _phase = LocalPhase.notInstalled;
+        _versions = const LocalVersions();
+      }
+      _errorCode = null;
+      _errorDetail = null;
+      _hydrated = true;
+    } on LocalRuntimeException catch (error) {
+      _fail(error.code, error.detail);
+    } on Object catch (error) {
+      _fail('unknown', error.toString());
+    } finally {
       _notify();
     }
   }
@@ -334,6 +440,13 @@ final class LocalController extends ChangeNotifier {
   /// [phase]. A failure here leaves the phase failed, which is the same
   /// sentence the visible start would show.
   Future<void> prewarm() async {
+    if (_disposed) return;
+    // The launch path reads the versions in the background while the first
+    // frame asks to warm. That read owns no phase and is not an install, so
+    // wait it out: returning here would silently drop the warm exactly on the
+    // slow platforms the eager start is meant to help.
+    final versionRead = _refreshInFlight;
+    if (versionRead != null) await versionRead;
     if (_disposed || busy || _phase == LocalPhase.installing) return;
     if (_server != null) return;
     if (!installed) {
@@ -351,8 +464,78 @@ final class LocalController extends ChangeNotifier {
     }
   }
 
+  /// Adopts a `dsh web` that outlived the previous Flutter engine.
+  ///
+  /// A controller remembers its server through [serverRecords]; background
+  /// running keeps that server alive after the engine is gone, so a fresh
+  /// launch has no handle for it. When the saved port still answers like a
+  /// tokenless `dsh web`, adopting it prevents [start] from launching a second
+  /// server on a new port and orphaning the first.
+  ///
+  /// A record that cannot be trusted is cleared and ignored: the environment is
+  /// gone, the port answers nothing (or another program), or an install, a
+  /// start or the user took over while the checks ran. Adoption never throws
+  /// and never reports an error — a stale record must not turn a launch into a
+  /// failed one; the caller simply starts a server.
+  Future<void> adoptSavedServer() async {
+    final records = _serverRecords;
+    if (records == null || !_canAdopt) return;
+    final record = await _readServerRecord(records);
+    if (record == null || !_canAdopt) return;
+    if (record.port < 1 || record.port > 65535) {
+      // A store is an external boundary: an impossible port is a damaged
+      // record, and building its URI would throw on the launch path.
+      await _clearServerRecord();
+      return;
+    }
+    if (!installed) {
+      // The environment may have been deleted between two launches; the saved
+      // port would then describe a server whose files are gone. One cheap
+      // marker read is enough to tell, without booting the guest.
+      final probe = await _probeForAdoption();
+      if (!_canAdopt) return;
+      if (probe == null || !probe.supported || !probe.rootfsReady) {
+        await _clearServerRecord();
+        return;
+      }
+    }
+    final answers = await _savedServerAnswers(record.port);
+    if (!answers) {
+      // A start that began during the check owns the record from now on: it
+      // writes its own port, or clears it when its start fails.
+      if (!_canAdopt) return;
+      await _clearServerRecord();
+      return;
+    }
+    // A start, an install or the user's own stop may have begun while the port
+    // was checked; their state is newer than the record this call read, so it
+    // wins.
+    if (!_canAdopt) return;
+    _server = LocalServer(port: record.port, uri: record.uri);
+    _phase = LocalPhase.running;
+    _errorCode = null;
+    _errorDetail = null;
+    _notify();
+  }
+
+  /// Whether [adoptSavedServer] may still take over the controller.
+  ///
+  /// Checked again after every await: an install, a start or a stop that began
+  /// while the saved port was being validated owns the state from then on.
+  bool get _canAdopt =>
+      !_disposed &&
+      !_busy &&
+      _startInFlight == null &&
+      _server == null &&
+      _phase != LocalPhase.installing &&
+      _phase != LocalPhase.starting;
+
   Future<LocalServer> _start() async {
     _phase = LocalPhase.starting;
+    // Before the runtime launches anything, the only honest copy is that the
+    // app is preparing. The runtime reports `booting` once the server exists.
+    _startStage = LocalStartStage.preparing;
+    _startDetail = null;
     _errorCode = null;
     _errorDetail = null;
     _notify();
@@ -361,20 +544,78 @@ final class LocalController extends ChangeNotifier {
         port: _config.port,
         environment: _config.environment,
         onLog: _onLog,
+        onStage: _onStartStage,
+        onServerExit: _onServerExit,
       );
+      // The URL line and the process exit can arrive before this future
+      // resolves; [onServerExit] remembers such an exit because the server was
+      // not handed over yet. Returning it as running would leave the screen
+      // pointing a WebView at a dead origin.
+      final earlyExit = _pendingServerExit;
+      _pendingServerExit = null;
+      if (earlyExit != null) {
+        _server = null;
+        throw LocalRuntimeException(
+          'dsh_exited',
+          'dsh web exited with code $earlyExit',
+        );
+      }
       _server = server;
       _phase = LocalPhase.running;
+      // Fire and forget: the record is only useful if this engine dies without
+      // stopping the server, and no caller waits for a disk write to connect.
+      unawaited(_rememberServer(server.port));
       _notify();
       return server;
     } on LocalRuntimeException catch (error) {
       _fail(error.code, error.detail);
+      await _clearServerRecord();
       rethrow;
     } on Object catch (error) {
       _fail('dsh_start_failed', error.toString());
+      await _clearServerRecord();
       throw LocalRuntimeException('dsh_start_failed', error.toString());
     } finally {
+      // The stage describes a start in flight only; once the phase is running
+      // or failed, the hero goes back to reading the phase itself. A pending
+      // exit is only meaningful inside one start, so a failed start never
+      // poisons the next one.
+      _startStage = null;
+      _startDetail = null;
+      _pendingServerExit = null;
       _notify();
     }
+  }
+
+  /// Moves the stage forward from the runtime's callback.
+  void _onStartStage(LocalStartStage stage) {
+    // A callback that arrives after the start settled (the phase already moved
+    // on) must not resurrect a stale stage on the running or failed screen.
+    if (_phase != LocalPhase.starting || _startStage == stage) return;
+    _startStage = stage;
+    _notify();
+  }
+
+  /// The server exited without the app asking it to.
+  ///
+  /// The runtime only reports this for a process that died on its own: [stop]
+  /// clears its handle before killing it. An exit during [LocalPhase.starting]
+  /// is remembered for [_start], because the runtime may have printed the URL
+  /// in the same turn it died; the start must not then claim a dead server is
+  /// running. Once running, the controller must stop claiming a live server, or
+  /// the home screen keeps offering a WebView whose origin is gone.
+  void _onServerExit(int exitCode) {
+    if (_phase == LocalPhase.starting) {
+      _pendingServerExit = exitCode;
+      return;
+    }
+    if (_phase != LocalPhase.running || _server == null) return;
+    _server = null;
+    // The server the saved record points at is gone; the next launch must not
+    // try to adopt it.
+    unawaited(_clearServerRecord());
+    _fail('dsh_exited', 'dsh web exited with code $exitCode');
+    _notify();
   }
 
   /// Stops `dsh web`, keeping the environment.
@@ -384,6 +625,7 @@ final class LocalController extends ChangeNotifier {
         _phase = LocalPhase.ready;
         _notify();
       }
+      await _clearServerRecord();
       return;
     }
     await _stopServer();
@@ -505,11 +747,84 @@ final class LocalController extends ChangeNotifier {
       // The process may already be gone; the UI still moves on.
     }
     _server = null;
+    // A server the user stopped must not be adopted after the next engine
+    // restart, even though its process is gone by now anyway.
+    await _clearServerRecord();
     if (_phase == LocalPhase.running || _phase == LocalPhase.starting) {
       _phase = _probe?.rootfsReady ?? true
           ? LocalPhase.ready
           : LocalPhase.notInstalled;
     }
+  }
+
+  /// Reads the store for [adoptSavedServer]; a broken read is "no record".
+  Future<LocalServerRecord?> _readServerRecord(
+    LocalServerRecordStore records,
+  ) async {
+    try {
+      return await records.read();
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Reads the readiness marker for [adoptSavedServer], or null when the
+  /// runtime cannot answer.
+  Future<LocalProbe?> _probeForAdoption() async {
+    try {
+      return await _runtime.probe();
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Runs the saved-port check for [adoptSavedServer]; a check that throws is a
+  /// check that did not see a Harness.
+  Future<bool> _savedServerAnswers(int port) async {
+    try {
+      return await _serverCheck(port);
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Saves [port] for the next engine, best effort.
+  ///
+  /// A failed write only costs one extra server start after the app process
+  /// dies, never a failed launch, so the error is deliberately invisible.
+  Future<void> _rememberServer(int port) {
+    final records = _serverRecords;
+    if (records == null) return Future<void>.value();
+    return _writeServerRecord(records, LocalServerRecord(port: port));
+  }
+
+  /// Clears the saved port, best effort; a stale record fails its own check on
+  /// the next launch.
+  Future<void> _clearServerRecord() {
+    final records = _serverRecords;
+    if (records == null) return Future<void>.value();
+    return _writeServerRecord(records, null);
+  }
+
+  /// Writes one record change after the previous one settled.
+  ///
+  /// A stop that clears the record must not lose a race with the slower write
+  /// of the start it interrupted: without the chain the earlier write could
+  /// land last and resurrect a server that was already stopped.
+  Future<void> _writeServerRecord(
+    LocalServerRecordStore records,
+    LocalServerRecord? record,
+  ) {
+    final operation = _recordWrites.then((_) async {
+      try {
+        await records.write(record);
+      } on Object {
+        // The next launch starts a server (or refuses the stale record)
+        // instead, which is the same outcome one launch later.
+      }
+    });
+    _recordWrites = operation;
+    return operation;
   }
 
   void _onDeployEvent(LocalDeployEvent event) {
@@ -538,6 +853,10 @@ final class LocalController extends ChangeNotifier {
     if (_logs.length > _logLimit) {
       _logs.removeRange(0, _logs.length - _logLimit);
     }
+    // While starting, the newest line is the detail under the stage word: it
+    // says what the runtime is doing instead of leaving the user with a static
+    // "Starting". Runtimes redact the launch token before calling this.
+    if (_phase == LocalPhase.starting) _startDetail = line;
     _notify();
   }
 

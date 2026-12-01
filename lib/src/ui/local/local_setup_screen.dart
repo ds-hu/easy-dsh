@@ -298,7 +298,9 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
             LocalStatusDot(live: controller.running),
             const SizedBox(width: DshSpace.xxs),
             Text(
-              phaseLabel(l10n, controller.phase),
+              starting
+                  ? localStartStageWord(l10n, controller.startStage)
+                  : phaseLabel(l10n, controller.phase),
               style: Theme.of(context).textTheme.titleMedium
                   ?.copyWith(color: phaseColor(colors, controller.phase)),
             ),

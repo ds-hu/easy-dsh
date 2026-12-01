@@ -142,7 +142,52 @@ The local assistant screen owns the whole lifecycle:
 - the environment variables passed to DSH;
 - runtime facts (rootfs, arch, Node, npm, port, disk), and the recent server
   log;
+- the optional background-running switch (mobile only, see below);
 - reinstall/reset and "remove this deployment" (deletes the rootfs).
+
+While a start is in flight the screen (and the detail screen's instrument)
+names the step the device is doing — preparing the environment, then booting
+the Linux environment — and shows the newest redacted `dsh web` output line,
+so a slow PRoot boot is visibly progressing rather than looking stuck. A
+`dsh web` that exits on its own while the app is running moves the screen to a
+failed state with "DSH stopped unexpectedly" instead of leaving it claiming a
+live server; starting again clears it.
+
+### Background running
+
+A local `dsh web` normally stops when the app leaves the foreground on mobile:
+the OS suspends or kills the app, and the server it hosts (an in-process PRoot
+or iSH guest, or a child process) goes with it. The management screen offers an
+opt-in switch that keeps the server alive in the background:
+
+- **Android** uses a foreground service with an ongoing notification and a
+  partial wake lock; the notification permission and a battery-optimisation
+  exemption are asked for at opt-in time (both optional hints, the exemption
+  with a button to the system page).
+- **iOS** uses the `audio` background mode with a looped silent buffer. The
+  screen says so, because there is no permission dialog for it; this build is
+  distributed outside the App Store, whose review guidelines reject background
+  audio played only to keep an app alive.
+
+Android destroys the activity's Flutter engine when the task is swiped away
+(the foreground service keeps the process and the Dart-spawned PRoot child
+alive), so reopening the app would otherwise start a second `dsh web` on a new
+port and orphan the first. The controller remembers the live server's port in
+`local_server.json`, and the next launch adopts that server only when its
+tokenless origin still answers exactly like a Harness (`401` with
+`dsh web authentication required`); a record that fails the check is dropped
+and the launch starts a fresh server.
+
+The switch is stored per device (`background_run.json`, the safe answer for a
+missing or damaged file is off). It follows the server's phase, not the app's
+foreground state: the keep-alive starts when the local server starts — including
+during the boot, because that is the part a backgrounded app cannot afford to
+lose — and stops when the server stops, the deployment is removed or the user
+turns it off. The OS may still kill the app (and the server) under memory
+pressure, on a manual task swipe or after a crash; the next launch starts the
+environment from its own state. Desktop builds have no such switch: a desktop
+app is not suspended the way a phone app is, and there is no OS mechanism to
+opt into. See [platforms.md](platforms.md) for the native details.
 
 ## Auto-open
 
@@ -158,12 +203,24 @@ account sign-in does) gets an in-app window layered over the Harness instead of
 having its first document replace the page; closing that window returns to the
 page exactly as it was, with any sign-in dialog still waiting.
 
+On a touch device the same WebView also answers swipes from anywhere on the
+page: a right swipe opens the Harness's left sidebar and a left swipe opens the
+right sidebar, by clicking the Harness's own controls through an injected user
+script. DSH is not modified; see
+[platforms.md](platforms.md#in-app-webview-gestures) for thresholds, the touches
+the page keeps for itself and the platform limits.
+
 Every assistant has one switch: **Open this DSH when the app starts**. Turning
 it on for one assistant turns it off everywhere else, because the app shows one
 Harness at a time. At launch the assistant is selected and opened: a remote
 assistant connects and the WebUI opens; a local one starts its environment and
 server first, and lands on the management screen with the install prompt when
-the environment is not ready yet.
+the environment is not ready yet. Whether the environment is ready is read
+before the first frame with a probe (no guest command), so an installed
+deployment is never mistaken for a missing one. A selected local assistant
+also warms its `dsh web` right after the first frame, and again whenever the
+app returns from the background, so opening it usually finds a server that is
+already booted (or booting) rather than starting a cold one.
 
 ## Module layout
 
@@ -182,7 +239,13 @@ lib/src/local/
   proot_runtime.dart  Android: PRoot + Ubuntu
   ish_runtime.dart    iOS: iSH + Alpine
   runtime_factory.dart  picks the runtime for this build
+  server_record.dart  remembers a live server's port across an engine restart
+lib/src/background/
+  background_run.dart           app-side opt-in state machine
+  background_run_platform.dart  the method-channel contract (Android/iOS)
+  background_run_store.dart     the remembered choice (background_run.json)
 lib/src/ui/local/     the deployment sheet, management screen, files, env, logs
+lib/src/ui/browser/browser_gestures.dart  the injected swipe user script
 ```
 
 Pure domain logic stays in `easy_dsh_core` so `dart test` covers it on every

@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		ED15A1D00000000000000001 /* ISHBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = ED15A1C00000000000000002 /* ISHBridge.m */; };
 		ED15A1D00000000000000002 /* ISHRuntime.m in Sources */ = {isa = PBXBuildFile; fileRef = ED15A1C00000000000000004 /* ISHRuntime.m */; };
+		ED15A1D00000000000000004 /* BackgroundKeepAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED15A1C00000000000000007 /* BackgroundKeepAlive.swift */; };
 		ED15A1D00000000000000003 /* resources in Resources */ = {isa = PBXBuildFile; fileRef = ED15A1C00000000000000005 /* resources */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -49,6 +50,7 @@
 		ED15A1C00000000000000001 /* ISHBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ISHBridge.h; sourceTree = "<group>"; };
 		ED15A1C00000000000000002 /* ISHBridge.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ISHBridge.m; sourceTree = "<group>"; };
 		ED15A1C00000000000000003 /* ISHRuntime.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ISHRuntime.h; sourceTree = "<group>"; };
+		ED15A1C00000000000000007 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackgroundKeepAlive.swift; sourceTree = "<group>"; };
 		ED15A1C00000000000000004 /* ISHRuntime.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ISHRuntime.m; sourceTree = "<group>"; };
 		ED15A1C00000000000000005 /* resources */ = {isa = PBXFileReference; lastKnownFileType = folder; name = resources; path = sandbox/resources; sourceTree = SOURCE_ROOT; };
 		ED15A1C00000000000000006 /* Sandbox.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Sandbox.xcconfig; path = Flutter/Sandbox.xcconfig; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
+				ED15A1C00000000000000007 /* BackgroundKeepAlive.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				ED15A1C00000000000000010 /* Ish */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -333,6 +336,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
+				ED15A1D00000000000000004 /* BackgroundKeepAlive.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				ED15A1D00000000000000001 /* ISHBridge.m in Sources */,

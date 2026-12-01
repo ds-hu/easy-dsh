@@ -17,6 +17,21 @@ what each build supports for those three, and the native details behind them.
   The reserved strip is the app's background, adapts to the device (three
   buttons, gesture bar, landscape side bar) and collapses while the keyboard,
   which covers the bar, is open.
+- **Edge-swipe sidebars in the in-app WebView.** One injected user script makes
+  a right swipe from the left edge open the Harness's left sidebar and a left
+  swipe from the right edge open its right sidebar; the same swipe closes an
+  open sidebar. The script clicks the Harness's own controls, so DSH is not
+  changed. Android's own back gesture owns swipes that start at the very edge
+  when gesture navigation is on, and Easy DSH does not opt out of the system
+  convention; see "In-app WebView gestures" below.
+- **Optional background running.** For a local deployment the user can keep
+  `dsh web` running after the app is backgrounded (off by default). The app
+  holds a foreground service with an ongoing notification and a partial wake
+  lock; the notification permission is asked when the user opts in, and the
+  battery-optimisation exemption is offered as a hint. The live server's port
+  is remembered on disk, so reopening the app after the task was swiped away
+  reattaches to the still-running server instead of starting a second one. See
+  "Optional background running" below.
 - Camera scanning uses `mobile_scanner`; the `CAMERA` permission is requested
   at scan time, and a denied permission is explained rather than crashing.
 - **Cleartext HTTP is permitted app-wide** by
@@ -180,14 +195,27 @@ what each build supports for those three, and the native details behind them.
   creates the nested `deepseek-harness/default-workspace` itself. The bundled
   image ships `xdg-user-dirs`, and an environment extracted from an older
   image installs it with one `apk add` on its first start, best effort.
-- iOS suspends a backgrounded app, so a local `dsh web` pauses while the app is
-  not in the foreground (iOS cannot keep it alive). Use a remote assistant for
-  an always-on Harness.
+- **Edge-swipe sidebars in the in-app WebView**, like Android: the injected
+  script clicks the Harness's own controls, so DSH itself is unchanged. WKWebView
+  delivers edge touches to the page, so both gestures work; a mouse in the
+  Simulator does not produce touches.
+- **Optional background running.** iOS suspends a backgrounded app, so a local
+  `dsh web` normally pauses when the app leaves the foreground. The opt-in in
+  the management screen keeps the app running with the `audio` background mode
+  and a looped silent buffer (see `ios/Runner/BackgroundKeepAlive.swift`); the
+  app then survives backgrounding, subject to the system terminating it under
+  memory pressure or the user swiping the app away. This is a sideloading
+  feature: App Store Review Guideline 2.5.4 rejects background audio played
+  only to keep an app alive. Use a remote assistant for a Harness that must be
+  always on regardless of the device.
 
 ## macOS
 
 - Deployment target 13.0.
 - In-app WebView, camera scanning, image import.
+- The in-app WebView's swipe sidebars need touch events; a trackpad does not
+  deliver them, so on a Mac the Harness is reached through its own controls
+  (and the injected script is present but stays dormant).
 - Entitlements (`DebugProfile.entitlements`, `Release.entitlements`): network
   client and server (the loopback forwarder), camera, user-selected files
   (read-only).
@@ -216,6 +244,8 @@ what each build supports for those three, and the native details behind them.
   WebView2 runtime, which ships with current Windows and with Edge.
 - No camera scanner: `mobile_scanner` has no Windows implementation. Pasting
   the address or importing a QR image both work.
+- The in-app WebView's swipe sidebars work on a touch screen; a mouse does not
+  produce page touch events.
 - CI builds unsigned; there is no installer, the zip is the portable app.
 
 ### Local deployment
@@ -271,4 +301,88 @@ what each build supports for those three, and the native details behind them.
 - Auto-open is exclusive: at most one assistant is opened when the app starts.
   A remote assistant connects and the UI opens; a local one starts its
   environment first, and lands on its management screen when the environment
-  is not installed yet.
+  is not installed yet. The app reads whether the environment exists before the
+  first frame (`LocalController.hydrate`, a probe with no guest command), so a
+  working deployment is never mistaken for a missing one.
+- A selected local assistant warms its `dsh web` after the first frame and
+  again when the app comes back to the foreground. The management screen then
+  shows the real start step ("Preparing the environment" / "Starting the Linux
+  environment") and the newest server output line instead of a bare spinner;
+  a `dsh web` that dies on its own moves the screen to a failed state with
+  "DSH stopped unexpectedly" instead of leaving it claiming to run.
+
+## In-app WebView gestures
+
+Where the Harness is drawn inside the app (Android, iOS, macOS, Windows) the
+app injects one user script after the page loads. It adds the swipes a touch
+user expects without changing DSH. The gesture is not an edge gesture: a
+qualifying horizontal swipe may start anywhere on the page.
+
+- a right swipe opens the left sidebar; when that sidebar is open in drawer
+  layout the same swipe closes it, and on a wide layout where it is docked open
+  the swipe is ignored rather than collapsing it;
+- a left swipe opens the right sidebar (or closes it when it is open).
+
+While the phone-width left sidebar is open it covers the page, so any
+qualifying horizontal swipe closes it instead of opening the other sidebar
+underneath.
+
+The script never prevents the page's own touch behaviour; it clicks the
+Harness's own sidebar controls (the `data-sidebar-*` elements of the installed
+DSH web client), so the action is exactly the one the UI button performs. A
+page without those controls (a sign-in window, a reloaded error page) ignores
+the swipe. Only the main Harness page receives the script; in-app windows
+opened by the page do not.
+
+Thresholds: the touch travels at least 56 px horizontally, is at least 1.4
+times more horizontal than vertical, ends within 700 ms, and is a single
+finger. The page keeps the touches it owns: a touch that starts in a text
+field, in a modal dialog or inside a region that scrolls horizontally (a code
+block, a wide table) never becomes a swipe; a swipe that selects text is
+dropped; and a swipe that starts on a link keeps the link's own tap while the
+sidebar it would open is closed. A tap or a mostly-vertical scroll is left
+alone.
+
+Platform limits: Android's back gesture still takes swipes that begin at the
+very edge when gesture navigation is selected, because Easy DSH does not
+exclude the system back gesture (Android caps such exclusion at 200 dp per edge
+and the system convention should keep working) — but the swipe no longer needs
+the edge, so starting the finger anywhere else in the page works. macOS
+trackpads and mice do not produce page touch events, and Windows needs a touch
+screen.
+
+## Optional background running
+
+Both mobile builds can keep a local `dsh web` alive after the app is
+backgrounded. It is off by default and the management screen owns the one
+switch:
+
+- Android holds a foreground service (`BackgroundRunService`) with an ongoing
+  low-importance notification and a partial wake lock. The notification
+  permission is asked when the user opts in; denying it keeps the option on but
+  hides the receipt, and the screen offers the permission again. A battery
+  optimisation exemption is a separate hint with a button to the system page —
+  without it the OS may still freeze the guest on some vendors' builds.
+- iOS runs a looped silent buffer through `AVAudioEngine` with the `audio`
+  background mode (`BackgroundKeepAlive.swift`), the only background mode a
+  non-navigation, non-VoIP app has. There is no permission to ask; the screen
+  explains what the audio is for.
+
+The keep-alive is tied to the server, not to the app UI: it starts when the
+local server starts (including while it is still booting, because the boot is
+the slow part) and stops when the server stops, the assistant is removed, or
+the user turns the switch off. When the OS kills the app the server dies with
+it; the next launch starts the environment again from its own state. Keeping
+the server up costs battery — the guest and `dsh web` are real CPU work — so the
+option is a deliberate user choice, not a default.
+
+Android replaces the activity's Flutter engine when the task is swiped away, so
+a launch after that has no in-memory server handle. The app therefore saves the
+live `dsh web` port in `local_server.json` in the app support directory and, on
+the next launch, adopts the server only when that port still refuses a tokenless
+request with `dsh web authentication required` — the same exact answer a
+Harness gives. A stale record (the process died, the environment was removed, or
+another program now holds the port) is dropped and the launch starts a fresh
+server, so a saved record can never point the UI at a stranger. The state
+survives because the Harness auth cookie has a Max-Age and the WebView's cookie
+store belongs to the still-alive app process.

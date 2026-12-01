@@ -7,8 +7,10 @@ import 'package:easy_dsh_core/easy_dsh_core.dart' hide formatBytes;
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../background/background_run.dart';
 import '../../local/local_controller.dart';
 import '../../local/runtime.dart';
+import '../../platform/capabilities.dart';
 import '../../state/app_model.dart';
 import '../../state/scope.dart';
 import '../../theme/tokens.dart';
@@ -37,7 +39,8 @@ final class LocalManagementScreen extends StatefulWidget {
   State<LocalManagementScreen> createState() => _LocalManagementScreenState();
 }
 
-final class _LocalManagementScreenState extends State<LocalManagementScreen> {
+final class _LocalManagementScreenState extends State<LocalManagementScreen>
+    with WidgetsBindingObserver {
   bool _checkingUpdate = false;
   bool _updating = false;
   bool _removing = false;
@@ -45,9 +48,25 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
   @override
   void initState() {
     super.initState();
+    // The battery-exemption and notification toggles live in system settings;
+    // coming back to the app is the only reliable moment to re-read them.
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_prime());
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    final background = AppScope.read(context).background;
+    if (background != null) unawaited(background.init());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   Future<void> _prime() async {
@@ -143,6 +162,30 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
     }
   }
 
+  Future<void> _enableBackground() async {
+    final controller = AppScope.read(context).background;
+    if (controller == null) return;
+    // The notification text is the UI's job: the controller owns no
+    // user-facing strings.
+    final l10n = AppLocalizations.of(context);
+    await controller.enable(
+      notificationTitle: l10n.backgroundNotificationTitle,
+      notificationBody: l10n.backgroundNotificationBody,
+    );
+  }
+
+  Future<void> _disableBackground() async {
+    await AppScope.read(context).background?.disable();
+  }
+
+  Future<void> _grantBackgroundPermission() async {
+    await AppScope.read(context).background?.grantMissingPermission();
+  }
+
+  Future<void> _openBackgroundBatterySettings() async {
+    await AppScope.read(context).background?.openBatterySettings();
+  }
+
   void _openSetup() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -197,6 +240,7 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
     final colors = DshColors.of(context);
     final current = model.book.byId(widget.assistant.id) ?? widget.assistant;
     final controller = model.local;
+    final background = model.background;
     final busy =
         controller != null &&
         (controller.busy ||
@@ -258,6 +302,7 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
               current,
               controller,
               busy,
+              background,
             ),
           ),
         ],
@@ -273,6 +318,7 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
     DshAssistant current,
     LocalController? controller,
     bool busy,
+    BackgroundRunController? background,
   ) {
     if (controller == null) {
       return EmptyState(
@@ -323,6 +369,15 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
           _updatesSection(context, l10n, colors, controller, busy),
           _sandboxSection(context, l10n, controller, current),
           _startupSection(context, l10n, model, current, busy),
+          if (background != null)
+            // The controller is its own ChangeNotifier; listen to it directly
+            // so the section repaints on a permission or service change even
+            // when the model itself did not change.
+            ListenableBuilder(
+              listenable: background,
+              builder: (context, _) =>
+                  _backgroundSection(context, l10n, background),
+            ),
           const SizedBox(height: DshSpace.xl),
           OutlinedButton(
             onPressed: busy ? null : () => unawaited(_remove()),
@@ -348,6 +403,11 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
     final installed = controller.installed;
     final running = controller.running;
     final uri = controller.serverUri;
+    final starting = controller.phase == LocalPhase.starting;
+    // While the server is starting, name the step instead of a generic
+    // "Starting": the PRoot boot is the long part, and the user can see it move
+    // on rather than wonder whether the button did anything.
+    final stageDetail = starting ? controller.startDetail : null;
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -358,7 +418,9 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
               const SizedBox(width: DshSpace.xs),
               Expanded(
                 child: Text(
-                  phaseLabel(l10n, controller.phase),
+                  starting
+                      ? localStartStageWord(l10n, controller.startStage)
+                      : phaseLabel(l10n, controller.phase),
                   style: Theme.of(context).textTheme.headlineSmall
                       ?.copyWith(color: phaseColor(colors, controller.phase)),
                 ),
@@ -375,7 +437,16 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
                 : Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: colors.inkMuted),
           ),
-          if (controller.phase == LocalPhase.starting) ...[
+          if (stageDetail != null && stageDetail.trim().isNotEmpty) ...[
+            const SizedBox(height: DshSpace.xxs),
+            Text(
+              stageDetail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DshType.mono(size: 11, color: colors.inkMuted),
+            ),
+          ],
+          if (starting) ...[
             const SizedBox(height: DshSpace.sm),
             ClipRRect(
               borderRadius: BorderRadius.circular(DshRadius.pill),
@@ -679,6 +750,137 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
             onChanged: busy
                 ? null
                 : (open) => unawaited(model.setAutoOpen(current, open: open)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The optional background-running opt-in.
+  ///
+  /// A plain state readout plus the one action that changes somebody else's
+  /// state (the user's OS permissions); everything goes through
+  /// [BackgroundRunController]. The section reads the controller directly and
+  /// is wrapped in a [ListenableBuilder] by the caller.
+  Widget _backgroundSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    BackgroundRunController controller,
+  ) {
+    final colors = DshColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final enabled = controller.enabled;
+    final active = controller.active;
+    final supported = controller.supported;
+    final busy = controller.busy;
+    final status = !enabled
+        ? l10n.backgroundInactive
+        : active
+        ? l10n.backgroundActive
+        : l10n.backgroundReady;
+    final caption = textTheme.bodySmall?.copyWith(color: colors.inkMuted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(l10n.sectionBackground),
+        Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.backgroundIntro, style: caption),
+              const SizedBox(height: DshSpace.sm),
+              Row(
+                children: [
+                  LocalStatusDot(live: active),
+                  const SizedBox(width: DshSpace.xs),
+                  Expanded(
+                    child: Text(
+                      status,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: active ? colors.accent : colors.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (!supported) ...[
+                const SizedBox(height: DshSpace.sm),
+                LocalNotice(message: l10n.backgroundUnsupported, danger: false),
+              ] else ...[
+                // The permission hints only matter once the user opted in;
+                // before that the allow note below says what Android asks for.
+                if (enabled && !controller.notificationsGranted) ...[
+                  const SizedBox(height: DshSpace.sm),
+                  LocalNotice(
+                    message: l10n.backgroundNotificationsDenied,
+                    danger: false,
+                    action: TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => unawaited(_grantBackgroundPermission()),
+                      child: Text(l10n.backgroundGrantPermission),
+                    ),
+                  ),
+                ],
+                if (enabled &&
+                    Capabilities.backgroundRunAndroid &&
+                    !controller.batteryUnrestricted) ...[
+                  const SizedBox(height: DshSpace.sm),
+                  LocalNotice(
+                    message: l10n.backgroundBatteryHint,
+                    danger: false,
+                    action: TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => unawaited(_openBackgroundBatterySettings()),
+                      child: Text(l10n.backgroundBatterySettings),
+                    ),
+                  ),
+                ],
+                if (Capabilities.backgroundRunIos) ...[
+                  const SizedBox(height: DshSpace.xs),
+                  Text(l10n.backgroundIosAudio, style: caption),
+                ],
+              ],
+              if (controller.errorCode != null) ...[
+                const SizedBox(height: DshSpace.sm),
+                LocalNotice(
+                  message: l10n.backgroundFailed,
+                  detail: controller.errorCode,
+                ),
+              ],
+              if (supported || enabled) ...[
+                const SizedBox(height: DshSpace.md),
+                LocalActionRow(
+                  children: [
+                    if (!enabled)
+                      FilledButton(
+                        onPressed: busy
+                            ? null
+                            : () => unawaited(_enableBackground()),
+                        child: Text(l10n.backgroundAllow),
+                      )
+                    else
+                      OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () => unawaited(_disableBackground()),
+                        child: Text(l10n.backgroundTurnOff),
+                      ),
+                  ],
+                ),
+              ],
+              if (!enabled &&
+                  supported &&
+                  Capabilities.backgroundRunAndroid) ...[
+                const SizedBox(height: DshSpace.xs),
+                Text(l10n.backgroundAllowNote, style: caption),
+              ],
+              if (busy) ...[
+                const SizedBox(height: DshSpace.xs),
+                Text(l10n.backgroundRequesting, style: caption),
+              ],
+            ],
           ),
         ),
       ],

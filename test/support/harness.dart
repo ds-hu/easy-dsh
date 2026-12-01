@@ -4,9 +4,11 @@
 import 'dart:convert';
 
 import 'package:easy_dsh/app.dart';
+import 'package:easy_dsh/src/background/background_run.dart';
 import 'package:easy_dsh/src/connect/direct_session.dart';
 import 'package:easy_dsh/src/local/network.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
+import 'package:easy_dsh/src/local/server_record.dart';
 import 'package:easy_dsh/src/state/app_model.dart';
 import 'package:easy_dsh/src/update/update_controller.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
@@ -83,6 +85,9 @@ final class Harness {
         'nodekey:ffffffffffffffffffffffffffffffffffffffffffffffff',
     DirectProbeCheck? directProbe,
     LocalEnvironmentRuntime? localRuntime,
+    LocalServerRecordStore? localServerRecords,
+    LocalServerCheck? localServerCheck,
+    BackgroundRunController? background,
     MemoryAppearanceStore? appearanceStore,
   }) async {
     final book = AssistantBook(
@@ -114,6 +119,9 @@ final class Harness {
         return (directProbe ?? _answerDirect)(address);
       },
       localRuntime: localRuntime == null ? null : () async => localRuntime,
+      localServerRecords: localServerRecords,
+      localServerCheck: localServerCheck,
+      background: background,
       appearanceStore: appearance,
       fetchText: (uri) async =>
           throw TextFetchException(uri, 'no network in tests'),

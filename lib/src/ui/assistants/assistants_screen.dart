@@ -32,7 +32,8 @@ final class AssistantsScreen extends StatefulWidget {
   State<AssistantsScreen> createState() => _AssistantsScreenState();
 }
 
-final class _AssistantsScreenState extends State<AssistantsScreen> {
+final class _AssistantsScreenState extends State<AssistantsScreen>
+    with WidgetsBindingObserver {
   static const double _wideBreakpoint = 920;
 
   bool _autoOpenHandled = false;
@@ -40,9 +41,71 @@ final class _AssistantsScreenState extends State<AssistantsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The notification text comes first: a start triggered below can activate
+      // the keep-alive before this callback returns, and an activation with
+      // empty text is a worse notification than a slightly later one.
+      _syncBackgroundTexts();
       unawaited(_consumeAutoOpen());
+      unawaited(_warmSelectedLocal());
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(_onResumed());
+  }
+
+  /// Hands the background controller the localized ongoing-notification text.
+  ///
+  /// The opt-in survives restarts, so on a later launch the keep-alive can be
+  /// started by a local server before the user ever opens the management
+  /// screen: without this, the native side would raise its notification with
+  /// empty text. Called once the first frame exists, when the locale is known.
+  void _syncBackgroundTexts() {
+    if (!mounted) return;
+    final background = AppScope.read(context).background;
+    if (background == null) return;
+    final l10n = AppLocalizations.of(context);
+    background.setNotificationTexts(
+      title: l10n.backgroundNotificationTitle,
+      body: l10n.backgroundNotificationBody,
+    );
+  }
+
+  /// Returning from the background is the one moment the local server's truth
+  /// can have changed without the app observing it: the process may have been
+  /// frozen and resumed, or killed. Re-read the phase and the background
+  /// permission first, then warm again when the environment is ready but its
+  /// server is not.
+  Future<void> _onResumed() async {
+    if (!mounted) return;
+    final model = AppScope.read(context);
+    unawaited(model.background?.init());
+    if (model.hasLocal) await model.refreshLocal();
+    if (!mounted) return;
+    await _warmSelectedLocal();
+  }
+
+  /// Boots the local Harness while its assistant is on screen, so the first
+  /// tap on it opens a warm server instead of a cold one. Doing it a frame
+  /// after launch rather than on the user's tap is the difference between a
+  /// start that hides behind the home screen and one the user waits for.
+  Future<void> _warmSelectedLocal() async {
+    if (!mounted) return;
+    final model = AppScope.read(context);
+    final selected = model.selectedAssistant;
+    if (selected == null || selected.kind != AssistantKind.local) return;
+    if (!(model.local?.installed ?? false)) return;
+    unawaited(model.prewarmLocal());
   }
 
   /// Opens the one assistant the user said should open at launch. A local

@@ -1,7 +1,7 @@
 name: easy_dsh
 description: "Easy DSH — open a DeepSeek Harness over a tailcat tunnel, a direct address, or a local deployment on this device."
 publish_to: 'none'
-version: 0.3.5+11
+version: 0.3.6+12
 
 environment:
   sdk: ^3.13.0

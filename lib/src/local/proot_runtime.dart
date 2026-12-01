@@ -468,6 +468,8 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     required int port,
     required Map<String, String> environment,
     required void Function(String line) onLog,
+    void Function(LocalStartStage stage)? onStage,
+    void Function(int exitCode)? onServerExit,
   }) async {
     // A second start must not leave a second dsh web holding the port.
     await stop();
@@ -524,6 +526,11 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     }
     _serverProcess = process;
     _serverExitCode = null;
+    // The PRoot process exists from here on; the remaining start time is
+    // `dsh web` booting inside the guest and printing its URL. Report it after
+    // the handle is stored so a fast exit is still observed against the active
+    // process.
+    onStage?.call(LocalStartStage.booting);
 
     final announcement = Completer<DshWebAnnouncement>();
     void handleLine(String line) {
@@ -536,7 +543,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     }
 
     _pipeLines(process, handleLine);
-    unawaited(_watchServerExit(process, onLog));
+    unawaited(_watchServerExit(process, onLog, onServerExit));
 
     // The printed URL is the readiness signal: `dsh web` prints it once it is
     // listening, so there is no extra HTTP round trip to wait for. Wait for
@@ -1810,11 +1817,16 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   Future<void> _watchServerExit(
     Process process,
     void Function(String line) onLog,
+    void Function(int exitCode)? onServerExit,
   ) async {
     final exitCode = await process.exitCode;
     if (!identical(_serverProcess, process)) return;
     _serverExitCode = exitCode;
     onLog('[dsh web exited with code $exitCode]');
+    // A stop() clears _serverProcess before killing the tree, so reaching this
+    // point means the server died on its own; the controller must retire the
+    // server it believes is running.
+    onServerExit?.call(exitCode);
   }
 
   void _pipeLines(Process process, void Function(String line) onLine) {
