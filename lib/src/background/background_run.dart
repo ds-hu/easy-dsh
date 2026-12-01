@@ -29,7 +29,10 @@ final class BackgroundRunController extends ChangeNotifier {
   BackgroundRunController({
     required BackgroundRunPlatform platform,
     required BackgroundRunStore store,
+    // The dependencies stay private; the controller's surface is its state.
+    // ignore: prefer_initializing_formals
   }) : _platform = platform,
+       // ignore: prefer_initializing_formals
        _store = store;
 
   final BackgroundRunPlatform _platform;

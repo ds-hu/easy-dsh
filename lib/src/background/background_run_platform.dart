@@ -103,7 +103,10 @@ final class ChannelBackgroundRunPlatform implements BackgroundRunPlatform {
   ///
   /// [mobile] overrides the platform test so unit tests can exercise the
   /// channel parsing on a desktop test host; production leaves it null.
-  const ChannelBackgroundRunPlatform({bool? mobile}) : _mobile = mobile;
+  const ChannelBackgroundRunPlatform({bool? mobile})
+    // The override stays private so production cannot set it.
+    // ignore: prefer_initializing_formals
+    : _mobile = mobile;
 
   /// The channel the native sides answer on.
   static const MethodChannel channel = MethodChannel('easy_dsh/background');

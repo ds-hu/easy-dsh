@@ -377,6 +377,35 @@ void main() {
       },
     );
 
+    test(
+      'waits for the launch version read instead of dropping the warm',
+      () async {
+        final runtime = _installedRuntime();
+        final gate = Completer<void>();
+        runtime.versionsGate = gate;
+        final controller = _controller(runtime);
+        addTearDown(controller.dispose);
+        await controller.hydrate();
+
+        // The launch path reads the versions in the background; the home
+        // screen's warm request arrives while that read is still running.
+        final refreshing = controller.refresh();
+        final warming = controller.prewarm();
+        await _settle();
+        expect(runtime.startCalls, 0);
+
+        gate.complete();
+        await refreshing;
+        await _settle();
+        expect(runtime.startCalls, 1);
+        expect(controller.phase, LocalPhase.starting);
+
+        runtime.finishStart();
+        await warming;
+        expect(controller.phase, LocalPhase.running);
+      },
+    );
+
     test('is a no-op once the server is running', () async {
       final runtime = _installedRuntime();
       final controller = _controller(runtime);

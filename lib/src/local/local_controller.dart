@@ -51,6 +51,7 @@ final class LocalController extends ChangeNotifier {
        // ignore: prefer_initializing_formals
        _fetchText = fetchText,
        _clock = clock ?? DateTime.now,
+       // ignore: prefer_initializing_formals
        _serverRecords = serverRecords,
        _serverCheck = serverCheck ?? localHarnessAnswers {
     _seedSteps();
@@ -439,6 +440,13 @@ final class LocalController extends ChangeNotifier {
   /// [phase]. A failure here leaves the phase failed, which is the same
   /// sentence the visible start would show.
   Future<void> prewarm() async {
+    if (_disposed) return;
+    // The launch path reads the versions in the background while the first
+    // frame asks to warm. That read owns no phase and is not an install, so
+    // wait it out: returning here would silently drop the warm exactly on the
+    // slow platforms the eager start is meant to help.
+    final refresh = _refreshInFlight;
+    if (refresh != null) await refresh;
     if (_disposed || busy || _phase == LocalPhase.installing) return;
     if (_server != null) return;
     if (!installed) {

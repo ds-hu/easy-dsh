@@ -4,11 +4,12 @@
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
 import 'package:easy_dsh/src/background/background_run.dart';
 import 'package:easy_dsh/src/local/local_controller.dart';
-import 'package:easy_dsh/src/local/server_record.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
+import 'package:easy_dsh/src/local/server_record.dart';
 import 'package:easy_dsh/src/ui/detail/assistant_detail_screen.dart';
 import 'package:easy_dsh/src/ui/local/local_management_screen.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/background.dart';

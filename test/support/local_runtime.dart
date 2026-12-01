@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:easy_dsh/src/local/runtime.dart';
-import 'package:easy_dsh_core/easy_dsh_core.dart';
 
 /// A runtime that behaves like the real ones where the controller and the
 /// app's wiring can observe it: a probe with a scripted answer, a start that
@@ -16,6 +15,9 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   /// What [probe] answers.
   LocalProbe probeResult = const LocalProbe(supported: false);
+
+  /// When set, [versions] waits for it before answering.
+  Completer<void>? versionsGate;
 
   Completer<void>? _startGate;
   void Function(String line)? _onLog;
@@ -135,6 +137,7 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   @override
   Future<LocalVersions> versions() async {
     versionsCalls++;
+    await versionsGate?.future;
     return const LocalVersions();
   }
 

@@ -6,7 +6,10 @@ import 'package:easy_dsh/src/local/server_record.dart';
 /// An in-memory [LocalServerRecordStore]: the saved port and its write history.
 final class MemoryLocalServerRecordStore implements LocalServerRecordStore {
   /// Creates a store, optionally already holding [record].
-  MemoryLocalServerRecordStore({LocalServerRecord? record}) : _record = record;
+  MemoryLocalServerRecordStore({LocalServerRecord? record})
+    // The record stays private; the canonical read is [read].
+    // ignore: prefer_initializing_formals
+    : _record = record;
 
   LocalServerRecord? _record;
 
