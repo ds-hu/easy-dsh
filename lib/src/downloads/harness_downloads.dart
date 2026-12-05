@@ -52,12 +52,15 @@ final class HarnessDownloadController {
   ///
   /// [temporaryDirectory] is injectable so tests can write under their own
   /// temp root instead of the platform's cache.
-  HarnessDownloadController({
+  factory HarnessDownloadController({
     required DownloadSink sink,
     Future<Directory> Function()? temporaryDirectory,
-  }) : // ignore: prefer_initializing_formals
-       _sink = sink,
-       _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory;
+  }) => HarnessDownloadController._(
+    sink,
+    temporaryDirectory ?? getTemporaryDirectory,
+  );
+
+  HarnessDownloadController._(this._sink, this._temporaryDirectory);
 
   final DownloadSink _sink;
   final Future<Directory> Function() _temporaryDirectory;
