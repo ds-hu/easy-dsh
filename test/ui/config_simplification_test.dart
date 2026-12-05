@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
+import 'package:easy_dsh/src/background/background_run.dart';
 import 'package:easy_dsh/src/local/runtime.dart';
 import 'package:easy_dsh/src/ui/about/about_screen.dart';
 import 'package:easy_dsh/src/ui/local/local_management_screen.dart';
@@ -10,6 +11,7 @@ import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/background.dart';
 import '../support/harness.dart';
 import '../support/local_runtime.dart';
 
@@ -119,9 +121,16 @@ void main() {
       label: 'On device',
       kind: AssistantKind.local,
     );
+    final background = BackgroundRunController(
+      platform: FakeBackgroundRunPlatform(),
+      store: MemoryBackgroundRunStore(),
+    );
+    addTearDown(background.dispose);
+    await background.init();
     final harness = await Harness.create(
       assistants: [local],
       localRuntime: installedRuntime(),
+      background: background,
     );
     addTearDown(harness.model.dispose);
 
@@ -148,6 +157,9 @@ void main() {
     expect(find.text(l10n.localEnv), findsOneWidget);
     expect(find.text(l10n.removeDeployment), findsOneWidget);
     expect(find.text(l10n.fieldArch), findsNothing);
+    // Background running is a device preference now, owned by Settings; one
+    // deployment's advanced group must not carry it again.
+    expect(find.text(l10n.sectionBackground), findsNothing);
 
     await open(tester, l10n.details);
     expect(find.text(l10n.fieldArch), findsOneWidget);

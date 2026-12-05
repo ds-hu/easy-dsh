@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import 'package:easy_dsh/src/app.dart';
+import 'package:easy_dsh/src/background/background_run.dart';
 import 'package:easy_dsh/src/ui/about/about_screen.dart';
 import 'package:easy_dsh/src/update/update_controller.dart';
 import 'package:easy_dsh/src/update/update_platform.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/background.dart';
 import '../support/harness.dart';
 import '../support/update.dart';
 
@@ -69,6 +71,56 @@ void main() {
 
     expect(find.text('App updates'), findsNothing);
     expect(find.text('Check for updates'), findsNothing);
+  });
+
+  testWidgets('Settings owns the background-running switch', (tester) async {
+    final platform = FakeBackgroundRunPlatform();
+    final store = MemoryBackgroundRunStore();
+    final background = BackgroundRunController(
+      platform: platform,
+      store: store,
+    );
+    addTearDown(background.dispose);
+    await background.init();
+    final harness = await Harness.create(background: background);
+    addTearDown(harness.model.dispose);
+    await harness.pump(tester, home: const AboutScreen());
+
+    expect(find.text('Background running'), findsOneWidget);
+    expect(find.text('Only while Easy DSH is open'), findsOneWidget);
+
+    await _tap(tester, find.text('Allow background running'));
+
+    expect(store.enabled, isTrue);
+    expect(background.enabled, isTrue);
+    expect(find.text('Keeps DSH running when you leave'), findsOneWidget);
+    expect(find.text('Turn off'), findsOneWidget);
+
+    await _tap(tester, find.text('Turn off'));
+
+    expect(store.writes, [true, false]);
+    expect(background.enabled, isFalse);
+    expect(find.text('Only while Easy DSH is open'), findsOneWidget);
+  });
+
+  testWidgets('a platform without background running shows no section', (
+    tester,
+  ) async {
+    final platform = FakeBackgroundRunPlatform(
+      statusValue: backgroundStatus(supported: false),
+    );
+    final background = BackgroundRunController(
+      platform: platform,
+      store: MemoryBackgroundRunStore(),
+    );
+    addTearDown(background.dispose);
+    await background.init();
+    final harness = await Harness.create(background: background);
+    addTearDown(harness.model.dispose);
+    await harness.pump(tester, home: const AboutScreen());
+
+    expect(find.text('Background running'), findsNothing);
+    expect(find.text('Allow background running'), findsNothing);
   });
 
   testWidgets('the update group checks and reports the current version', (

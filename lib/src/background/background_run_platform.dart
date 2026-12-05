@@ -96,7 +96,7 @@ abstract interface class BackgroundRunPlatform {
 /// The native side is `android/.../BackgroundRunChannel.kt` on Android and
 /// `ios/Runner/BackgroundKeepAlive.swift` on iOS. The channel only exists on
 /// those two platforms; everywhere else every query answers "unsupported"
-/// instead of failing, so the management screen can show the truth without a
+/// instead of failing, so the Settings page can show the truth without a
 /// platform switch of its own.
 final class ChannelBackgroundRunPlatform implements BackgroundRunPlatform {
   /// Creates the wrapper.

@@ -219,7 +219,7 @@ what each build supports for those three, and the native details behind them.
   does not produce touches.
 - **Optional background running.** iOS suspends a backgrounded app, so a local
   `dsh web` normally pauses when the app leaves the foreground. The opt-in in
-  the management screen keeps the app running with the `audio` background mode
+  **Settings** keeps the app running with the `audio` background mode
   and a looped silent buffer (see `ios/Runner/BackgroundKeepAlive.swift`); the
   app then survives backgrounding, subject to the system terminating it under
   memory pressure or the user swiping the app away. This is a sideloading
@@ -382,18 +382,18 @@ screen.
 ## Optional background running
 
 Both mobile builds can keep a local `dsh web` alive after the app is
-backgrounded. It is off by default and the management screen owns the one
-switch:
+backgrounded. It is off by default and the app-wide **Settings** page owns
+the one switch:
 
 - Android holds a foreground service (`BackgroundRunService`) with an ongoing
   low-importance notification and a partial wake lock. The notification
   permission is asked when the user opts in; denying it keeps the option on but
-  hides the receipt, and the screen offers the permission again. A battery
+  hides the receipt, and Settings offers the permission again. A battery
   optimisation exemption is a separate hint with a button to the system page —
   without it the OS may still freeze the guest on some vendors' builds.
 - iOS runs a looped silent buffer through `AVAudioEngine` with the `audio`
   background mode (`BackgroundKeepAlive.swift`), the only background mode a
-  non-navigation, non-VoIP app has. There is no permission to ask; the screen
+  non-navigation, non-VoIP app has. There is no permission to ask; Settings
   explains what the audio is for.
 
 The keep-alive is tied to the server, not to the app UI: it starts when the

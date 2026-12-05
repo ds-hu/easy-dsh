@@ -40,12 +40,12 @@ abstract final class Capabilities {
   static bool get backgroundRun => Platform.isAndroid || Platform.isIOS;
 
   /// Whether the background-run permission model is Android's (notification
-  /// permission and battery-optimisation exemption). The management screen
-  /// shows those controls only here; iOS has no equivalent dialogs.
+  /// permission and battery-optimisation exemption). The Settings page shows
+  /// those controls only here; iOS has no equivalent dialogs.
   static bool get backgroundRunAndroid => Platform.isAndroid;
 
   /// Whether the keep-alive technique is iOS's silent audio, so the
-  /// management screen can explain it instead of offering permission buttons.
+  /// Settings page can explain it instead of offering permission buttons.
   static bool get backgroundRunIos => Platform.isIOS;
 
   /// Whether the platform is a desktop one, for layout hints.

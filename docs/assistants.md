@@ -141,11 +141,12 @@ auto-open. Everything else is behind one of two disclosures, so a user who has
 never heard of Linux, PRoot, Node or npm is not asked to understand them:
 
 - **Advanced settings** — the choices that can be changed and are easy to get
-  wrong: the Ubuntu release, the environment variables passed to DSH, the
-  optional background-running opt-in (mobile only, see below), restart,
+  wrong: the Ubuntu release, the environment variables passed to DSH, restart,
   reinstall/reset and "remove this deployment" (deletes the rootfs and the
   assistant record). Changing the port or an environment variable restarts a
-  running server, because `dsh web` reads both only at launch.
+  running server, because `dsh web` reads both only at launch. The mobile-only
+  background-running opt-in is not here: it is a device preference and lives
+  in the app's **Settings** (see below).
 - **Details** — read-only facts: the server address (host:port), installed DSH
   / Node / npm versions against `latest`, the distribution and image, sandbox
   path, free disk and the recent server log.
@@ -170,8 +171,9 @@ live server; starting again clears it.
 
 A local `dsh web` normally stops when the app leaves the foreground on mobile:
 the OS suspends or kills the app, and the server it hosts (an in-process PRoot
-or iSH guest, or a child process) goes with it. The management screen offers an
-opt-in switch that keeps the server alive in the background:
+or iSH guest, or a child process) goes with it. The app-wide **Settings**
+screen offers an opt-in switch that keeps the server alive in the background;
+it is a device preference, not a setting of one assistant:
 
 - **Android** uses a foreground service with an ongoing notification and a
   partial wake lock; the notification permission and a battery-optimisation

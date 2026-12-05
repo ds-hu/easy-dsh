@@ -77,7 +77,7 @@ final class BackgroundRunController extends ChangeNotifier {
   ///
   /// Only a UI hint: Android 13+ runs the keep-alive with the notification
   /// hidden when the permission is denied, so background running still works
-  /// and the management screen offers the permission again.
+  /// and the Settings page offers the permission again.
   bool get notificationsGranted => _notificationsGranted;
 
   /// Whether the app is exempt from battery optimisation (Android).
@@ -88,7 +88,7 @@ final class BackgroundRunController extends ChangeNotifier {
 
   /// Reads the stored preference and the platform's support/permission state.
   ///
-  /// Safe to call again to refresh, which the management screen does when the
+  /// Safe to call again to refresh, which the app shell does when the
   /// app resumes from a system settings page; a read never marks the
   /// controller busy, so the opt-in buttons stay usable. Ends by re-applying
   /// the keep-alive state, which stops a service whose permission was revoked

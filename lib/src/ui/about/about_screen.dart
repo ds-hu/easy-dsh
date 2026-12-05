@@ -17,8 +17,10 @@ import '../widgets/disclosure.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
 import 'about_update_section.dart';
+import 'background_run_section.dart';
 
-/// Who made this, which tunnel library it stands on, and what it is not.
+/// The app's Settings: appearance, background running, app updates, and who
+/// made it, which tunnel library it stands on, and what it is not.
 final class AboutScreen extends StatelessWidget {
   /// Creates the page.
   const AboutScreen({super.key});
@@ -31,6 +33,7 @@ final class AboutScreen extends StatelessWidget {
     final diagnostics = _diagnostics();
     final model = AppScope.of(context);
     final update = UpdateScope.maybeOf(context);
+    final background = model.background;
     final themeMode = model.themeMode;
     return Scaffold(
       body: SafeArea(
@@ -73,6 +76,11 @@ final class AboutScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: DshSpace.xxl),
+                  // A device preference, not a per-deployment one: the one
+                  // switch that decides whether a local DSH may outlive the
+                  // app belongs with the app's own settings.
+                  if (background != null)
+                    BackgroundRunSection(controller: background),
                   if (update != null) AboutUpdateSection(controller: update),
                   const SizedBox(height: DshSpace.xxl),
                   SectionLabel(l10n.aboutTitle),
