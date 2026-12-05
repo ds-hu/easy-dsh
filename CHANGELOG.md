@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.1
+
+- **The tunnel library follows the cuplivo fork's 0.8.0.** Easy DSH now pins
+  `cuplivo/libtailcat` 0.8.0, which wraps Tailcat v0.8.0 (`b9491c13c639`) and
+  keeps the fixes from the fork's earlier 1.1.0 pin: zero-capacity UDP reads
+  now consume a datagram, the UDP idle-timeout overflow and the connection
+  addresses after a half close are fixed, a server stays up when a client
+  resets first, TIME_WAIT is shortened to 5 seconds, a DERP map with null
+  entries no longer crashes, and netcheck cleans up its sockets. The Dart API
+  is unchanged; Settings reports `libtailcat 0.8.0`. The prebuilt libraries
+  are downloaded and verified from that fork's releases, as before.
+- **Background running is an app setting now.** The Android and iOS opt-in
+  that keeps a local `dsh web` alive after the app leaves the foreground moved
+  from one deployment's **Advanced settings** to the app's **Settings** page.
+  It is the same device preference and the same foreground service or silent
+  audio keep-alive: the section still shows the live state, the notification
+  and battery hints, and the one switch, but it is reachable without opening
+  a local assistant. Desktop builds have no such switch and no longer show
+  the section at all.
+
 ## 0.4.0
 
 - **The local setup and management screens now speak to people who have never

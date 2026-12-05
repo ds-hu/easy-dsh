@@ -3,10 +3,10 @@
 
 /// The app version, mirroring `version:` in `pubspec.yaml`. Kept as a
 /// constant so the Settings page needs no plugin, and checked by CI.
-const String appVersion = '0.4.0';
+const String appVersion = '0.4.1';
 
 /// The public home of the project, linked from the Settings page.
 const String projectUrl = 'https://github.com/ds-hu/easy-dsh';
 
 /// Where the tunnel library comes from, quoted in the Settings page.
-const String tunnelLibraryNote = 'libtailcat 1.0.2';
+const String tunnelLibraryNote = 'libtailcat 0.8.0';
