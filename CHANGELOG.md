@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2
 
 - **Files the Harness page downloads now land in Downloads.** Long-pressing a
   file name and choosing **Download**, or exporting a Session, used to end at
