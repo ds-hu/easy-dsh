@@ -10,7 +10,8 @@
   resets first, TIME_WAIT is shortened to 5 seconds, a DERP map with null
   entries no longer crashes, and netcheck cleans up its sockets. The Dart API
   is unchanged; Settings reports `libtailcat 0.8.0`. The prebuilt libraries
-  are downloaded and verified from that fork's releases, as before.
+  still come through the build hook's download-and-verify path, now from that
+  fork's releases.
 - **Background running is an app setting now.** The Android and iOS opt-in
   that keeps a local `dsh web` alive after the app leaves the foreground moved
   from one deployment's **Advanced settings** to the app's **Settings** page.
