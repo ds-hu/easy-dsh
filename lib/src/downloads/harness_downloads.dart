@@ -1,6 +1,7 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -54,7 +55,8 @@ final class HarnessDownloadController {
   HarnessDownloadController({
     required DownloadSink sink,
     Future<Directory> Function()? temporaryDirectory,
-  }) : _sink = sink,
+  }) : // ignore: prefer_initializing_formals
+       _sink = sink,
        _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory;
 
   final DownloadSink _sink;
