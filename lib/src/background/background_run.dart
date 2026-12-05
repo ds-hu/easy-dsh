@@ -333,14 +333,19 @@ final class BackgroundRunController extends ChangeNotifier {
   /// not silently end background running.
   Future<void> _activateService() async {
     final wasActive = _active;
+    // The hint the platform is actually given. The local server can start or
+    // stop while the call is in flight, and a later sync compares against this
+    // value to decide whether the service needs another update; recording the
+    // newest hint instead would make that comparison skip the update.
+    final holdCpu = _localServerRunning;
     try {
       await _platform.activate(
         title: _notificationTitle ?? '',
         body: _notificationBody ?? '',
-        holdCpu: _localServerRunning,
+        holdCpu: holdCpu,
       );
       _active = true;
-      _serviceHoldsCpu = _localServerRunning;
+      _serviceHoldsCpu = holdCpu;
       _errorCode = null;
     } on Object {
       if (!wasActive) _active = false;

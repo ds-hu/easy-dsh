@@ -1,6 +1,8 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import 'dart:async';
+
 import 'package:easy_dsh/src/background/background_run.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -274,6 +276,30 @@ void main() {
 
       expect(controller.active, isFalse);
       expect(platform.calls, isEmpty);
+    });
+
+    test('a server starting during an activation is not lost', () async {
+      final platform = FakeBackgroundRunPlatform();
+      final store = MemoryBackgroundRunStore(enabled: true);
+      final controller = testController(platform, store);
+      await controller.init();
+      final gate = platform.activateGate = Completer<void>();
+
+      controller.setNotificationTexts(title: 'Test', body: 'Test app');
+      await pumpEventQueue();
+      expect(platform.activations.single.holdCpu, isFalse);
+
+      // The local server starts while the first activation is still in
+      // flight. Its hint must reach the platform once that call returns, and
+      // the controller must not mistake the in-flight call for an update.
+      final sync = controller.syncLocalServer(running: true);
+      gate.complete();
+      await sync;
+      await pumpEventQueue();
+
+      expect(platform.activations.map((call) => call.holdCpu), [false, true]);
+      expect(controller.active, isTrue);
+      expect(controller.errorCode, isNull);
     });
 
     test('a refused CPU hint stays active and records the error', () async {

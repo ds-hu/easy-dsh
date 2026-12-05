@@ -1,6 +1,8 @@
 // Copyright (c) 2026 the Easy DSH authors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import 'dart:async';
+
 import 'package:easy_dsh/src/background/background_run_platform.dart';
 import 'package:easy_dsh/src/background/background_run_store.dart';
 
@@ -60,6 +62,10 @@ final class FakeBackgroundRunPlatform implements BackgroundRunPlatform {
   /// When set, [activate] throws it.
   Object? activateError;
 
+  /// When set, [activate] records the call and then waits for this to complete;
+  /// a test can hold one activation in flight while it changes the state.
+  Completer<void>? activateGate;
+
   /// When set, [requestNotifications] and [requestBatteryExemption] throw it.
   Object? requestError;
 
@@ -106,6 +112,8 @@ final class FakeBackgroundRunPlatform implements BackgroundRunPlatform {
     final error = activateError;
     if (error != null) throw error;
     activations.add((title: title, body: body, holdCpu: holdCpu));
+    final gate = activateGate;
+    if (gate != null) await gate.future;
   }
 
   @override
