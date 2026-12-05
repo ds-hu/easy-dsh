@@ -66,12 +66,13 @@ const int browserGestureMaxDurationMs = 700;
 /// wide table); the walk is bounded because it runs on every touch start.
 const int _scrollAncestorLimit = 6;
 
-/// The one user script the main Harness WebView receives.
+/// The swipe script the main Harness WebView receives.
 ///
-/// One entry, not one per feature: a second copy of the same source would
-/// install the same listeners twice. The in-app window a page opens is left
-/// alone — it shows sign-in or an external page, not the Harness UI whose
-/// sidebars the gesture drives.
+/// One entry for this feature; `browser_scripts.dart` combines it with the
+/// download script into the one list BrowserScreen injects, so the page gets
+/// each script once. The in-app window a page opens is left alone — it shows
+/// sign-in or an external page, not the Harness UI whose sidebars the gesture
+/// drives.
 final UnmodifiableListView<UserScript> browserGestureUserScripts =
     UnmodifiableListView([
       UserScript(

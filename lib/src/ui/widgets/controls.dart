@@ -118,16 +118,18 @@ final class CopyIconButton extends StatelessWidget {
 }
 
 /// The app's toast: one line, floating above the page, gone quickly.
-void showToast(BuildContext context, String message) {
+///
+/// [duration] is for the few messages that ask the user to remember something,
+/// such as where a downloaded file was saved.
+void showToast(
+  BuildContext context,
+  String message, {
+  Duration duration = const Duration(milliseconds: 1800),
+}) {
   final messenger = ScaffoldMessenger.of(context);
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(milliseconds: 1800),
-      ),
-    );
+    ..showSnackBar(SnackBar(content: Text(message), duration: duration));
 }
 
 /// The three-dot menu used in the detail and browser bars.

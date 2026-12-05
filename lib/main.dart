@@ -11,6 +11,9 @@ import 'src/background/background_run.dart';
 import 'src/background/background_run_platform.dart';
 import 'src/background/background_run_store.dart';
 import 'src/connect/io_probe.dart';
+import 'src/downloads/download_scope.dart';
+import 'src/downloads/harness_downloads.dart';
+import 'src/downloads/platform_download_sink.dart';
 import 'src/local/runtime_factory.dart';
 import 'src/local/server_record.dart';
 import 'src/platform/link_opener.dart';
@@ -51,7 +54,17 @@ Future<void> main() async {
     openLink: openInSystemBrowser,
     skipStore: await FileUpdateSkipStore.open(),
   );
-  runApp(EasyDshApp(model: model, update: update));
+  // The Harness page saves its downloads itself: the page's blob URLs and
+  // anchors never reach a browser download manager inside a WebView. One
+  // controller lives as long as the app because the page it serves outlives
+  // visits to the Harness screen.
+  final downloads = HarnessDownloadController(sink: platformDownloadSink());
+  runApp(
+    DownloadScope(
+      controller: downloads,
+      child: EasyDshApp(model: model, update: update),
+    ),
+  );
   // The one network call the app makes on its own: a version check, after the
   // first frame is scheduled. A newer release opens the update prompt; a
   // failure stays inside the Settings page's update group until it is opened.

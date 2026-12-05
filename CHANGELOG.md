@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Files the Harness page downloads now land in Downloads.** Long-pressing a
+  file name and choosing **Download**, or exporting a Session, used to end at
+  DSH's "download started" message: the page creates a Blob URL and clicks an
+  `<a download>`, and a WebView has no browser download manager to take it
+  from there. A second injected script now takes over both shapes of that
+  click — the Blob anchor and a same-origin link, including DSH's detached
+  Session-export anchor — reads the bytes with the page's own credentials, and
+  streams them to the app in chunks. The app writes a temporary file and only
+  hands a finished file to the platform: the shared Downloads folder on
+  Android 10+, the app's own `Download/` folder on Android 9 and older (where
+  the shared folder would need a storage permission this app does not ask
+  for), the Files app's **Easy DSH** folder on iOS, and the user's Downloads
+  folder on macOS and Windows. A toast names the file and where it went; a
+  failed transfer says so instead of leaving the user with a file that does not
+  exist.
+
 ## 0.4.1
 
 - **The tunnel library follows the cuplivo fork's 0.8.0.** Easy DSH now pins

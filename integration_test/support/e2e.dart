@@ -2,12 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:easy_dsh/src/connect/io_probe.dart';
+import 'package:easy_dsh/src/downloads/download_sink.dart';
+import 'package:easy_dsh/src/downloads/harness_downloads.dart';
+import 'package:easy_dsh/src/downloads/platform_download_sink.dart';
 import 'package:easy_dsh/src/state/app_model.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:easy_dsh_core/testing.dart';
 import 'package:libtailcat/libtailcat.dart';
+import 'package:path/path.dart' as p;
 
 /// A book store that keeps everything in memory, so an integration run never
 /// reads or writes the user's real assistant file.
@@ -51,6 +56,8 @@ final class E2eWorld {
     required this.door,
     required this.model,
     required this.opened,
+    required this.downloads,
+    required this.downloadRoot,
   });
 
   /// Starts the relay, the server and the door, and builds the app model over
@@ -61,13 +68,21 @@ final class E2eWorld {
   ///
   /// [gestures] serves FakeDoor's swipe-gesture fixture instead of the plain
   /// page, for the e2e that drives the injected swipe script.
+  ///
+  /// [downloads] serves the download fixture instead; either way the world
+  /// carries a download controller that writes under its own temporary root,
+  /// never into the runner's real Downloads folder.
   static Future<E2eWorld?> start({
     bool openWindow = false,
     bool gestures = false,
+    bool downloads = false,
   }) async {
     final relayPath = testRelayPath;
     if (relayPath == null) return null;
     final relay = await LocalRelay.start(relayPath);
+    final downloadRoot = await Directory.systemTemp.createTemp(
+      'easy_dsh_e2e_downloads',
+    );
     try {
       final server = await TailcatServer.start(
         TailcatServerConfig(region: relay.region),
@@ -76,16 +91,28 @@ final class E2eWorld {
         server,
         openWindow: openWindow,
         gestures: gestures,
+        downloads: downloads,
       );
       final built = await buildModel();
+      final controller = HarnessDownloadController(
+        sink: FileDownloadSink(
+          place: DownloadPlace.downloads,
+          directory: Directory(p.join(downloadRoot.path, 'downloads')),
+        ),
+        temporaryDirectory: () async =>
+            Directory(p.join(downloadRoot.path, 'staging')),
+      );
       return E2eWorld._(
         relay: relay,
         server: server,
         door: door,
         model: built.model,
         opened: built.opened,
+        downloads: controller,
+        downloadRoot: downloadRoot,
       );
     } on Object {
+      await downloadRoot.delete(recursive: true);
       await relay.stop();
       rethrow;
     }
@@ -119,6 +146,16 @@ final class E2eWorld {
   /// The links the app asked to open.
   final List<Uri> opened;
 
+  /// The download controller the app runs on, writing under [downloadRoot].
+  final HarnessDownloadController downloads;
+
+  /// The temporary root this world's downloads (and their staging files) use.
+  final Directory downloadRoot;
+
+  /// The folder finished downloads land in.
+  Directory get downloadDirectory =>
+      Directory(p.join(downloadRoot.path, 'downloads'));
+
   /// The address the panel would show, which the test pastes.
   String get address => server.address.reveal();
 
@@ -128,6 +165,10 @@ final class E2eWorld {
     await door.close();
     await server.close(drain: false);
     await relay.stop();
+    await downloads.dispose();
+    if (await downloadRoot.exists()) {
+      await downloadRoot.delete(recursive: true);
+    }
   }
 }
 

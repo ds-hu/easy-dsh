@@ -21,5 +21,10 @@
 	<!-- Importing a QR image from disk. -->
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>
+	<!-- Saving a file the Harness page downloaded into the user's Downloads
+	     folder. The WebView has no download manager of its own, so the app
+	     writes the file itself. -->
+	<key>com.apple.security.files.downloads.read-write</key>
+	<true/>
 </dict>
 </plist>

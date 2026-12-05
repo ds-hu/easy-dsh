@@ -5,12 +5,14 @@ import 'dart:io';
 
 import 'package:easy_dsh/app.dart';
 import 'package:easy_dsh/l10n/generated/app_localizations.dart';
+import 'package:easy_dsh/src/downloads/download_scope.dart';
 import 'package:easy_dsh/src/ui/widgets/top_bar.dart';
 import 'package:easy_dsh_core/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:path/path.dart' as p;
 
 import 'support/e2e.dart';
 
@@ -83,6 +85,44 @@ void main() {
     expect(find.text(l10n.browserWindow), findsNothing);
   }, skip: !supported);
 
+  // The page's own downloads have no browser behind them: the injected script
+  // reads the blob (or same-origin URL) and the app writes a real file. The
+  // fixture drives the three shapes that matter — a blob anchor from the file
+  // menu, a detached anchor from the Session export, and a page link clicked
+  // with a real bubbling event — and this test looks in the folder the
+  // world's sink was given.
+  testWidgets('the Harness page downloads land in the Downloads folder', (
+    tester,
+  ) async {
+    final world = (await E2eWorld.start(downloads: true))!;
+    addTearDown(world.dispose);
+
+    await _openHarness(tester, world, l10n);
+
+    final blob = File(
+      p.join(world.downloadDirectory.path, 'easy-dsh-blob.txt'),
+    );
+    final exported = File(
+      p.join(world.downloadDirectory.path, 'easy-dsh-export.txt'),
+    );
+    final linked = File(
+      p.join(world.downloadDirectory.path, 'easy-dsh-link.txt'),
+    );
+    await pumpUntil(
+      (duration) => tester.pump(duration),
+      () => blob.existsSync() && exported.existsSync() && linked.existsSync(),
+      timeout: const Duration(minutes: 1),
+      reason:
+          'the page downloads never reached the Downloads folder; check that '
+          'BrowserScreen installs harnessDownloadUserScripts, registers '
+          'harnessDownloadHandlerName, and that the world provides a '
+          'DownloadScope',
+    );
+    expect(await blob.readAsString(), 'easy dsh blob download\n');
+    expect(await exported.readAsString(), 'easy dsh export download\n');
+    expect(await linked.readAsString(), 'easy dsh link download\n');
+  }, skip: !supported);
+
   // The gesture script lives inside the page, so the page's fixture drives the
   // injected hook the way a touch swipe would (a Flutter test cannot synthesise
   // WebView touch events) and reports every step through the door; see
@@ -136,7 +176,12 @@ Future<void> _openHarness(
   E2eWorld world,
   AppLocalizations l10n,
 ) async {
-  await tester.pumpWidget(EasyDshApp(model: world.model));
+  await tester.pumpWidget(
+    DownloadScope(
+      controller: world.downloads,
+      child: EasyDshApp(model: world.model),
+    ),
+  );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 350));
 

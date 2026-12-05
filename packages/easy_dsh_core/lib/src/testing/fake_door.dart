@@ -19,12 +19,21 @@ import 'package:libtailcat/libtailcat.dart';
 ///   when the test asks for one;
 /// * `GET /` with [gestures] answers a page that mimics just enough of the DSH
 ///   web client's sidebar DOM (the data attributes the app's injected swipe
-///   script clicks) and reports every script-driven step to [gestureReports].
+///   script clicks) and reports every script-driven step to [gestureReports];
+/// * `GET /` with [downloads] answers a page that waits for the app's
+///   injected download script and then triggers a blob anchor, a detached
+///   same-origin anchor and a clicked link; `/download/export.txt` and
+///   `/download/link.txt` are the bodies the last two save.
 ///
 /// The real door forwards bytes to the Harness web listener; here the handler
 /// answers directly, which is the same contract from the client's side.
 final class FakeDoor {
-  FakeDoor._(this._http, {required this.openWindow, required this.gestures});
+  FakeDoor._(
+    this._http, {
+    required this.openWindow,
+    required this.gestures,
+    required this.downloads,
+  });
 
   /// Starts a door on [server]'s virtual port 13080.
   ///
@@ -36,14 +45,23 @@ final class FakeDoor {
   /// With [gestures], the authenticated root page is the swipe-gesture
   /// fixture described in [gestureReports]; existing tests keep the plain
   /// page.
+  ///
+  /// With [downloads], the authenticated root page drives the app's injected
+  /// download script as soon as it is installed.
   static Future<FakeDoor> start(
     TailcatServer server, {
     bool openWindow = false,
     bool gestures = false,
+    bool downloads = false,
   }) async {
     final listener = await server.listen(port: 13080);
     final http = HttpServer.listenOn(listener);
-    final door = FakeDoor._(http, openWindow: openWindow, gestures: gestures);
+    final door = FakeDoor._(
+      http,
+      openWindow: openWindow,
+      gestures: gestures,
+      downloads: downloads,
+    );
     http.listen(door._handle);
     return door;
   }
@@ -68,6 +86,9 @@ final class FakeDoor {
   /// Whether the root page is the swipe-gesture fixture.
   final bool gestures;
 
+  /// Whether the root page is the download fixture.
+  final bool downloads;
+
   /// The steps the gesture fixture's driver reported, in page order.
   ///
   /// The driver waits for the app's injected `window.__easyDshSwipe` hook,
@@ -82,6 +103,14 @@ final class FakeDoor {
 
   /// Requests handled since the door started.
   int requests = 0;
+
+  /// The blob download's contents, for the e2e's assertion.
+  static const String _downloadBlobName = 'easy-dsh-blob.txt';
+  static const String _downloadExportName = 'easy-dsh-export.txt';
+  static const String _downloadLinkName = 'easy-dsh-link.txt';
+  static const String _downloadBlobBody = 'easy dsh blob download\n';
+  static const String _downloadExportBody = 'easy dsh export download\n';
+  static const String _downloadLinkBody = 'easy dsh link download\n';
 
   Future<void> _handle(HttpRequest request) async {
     requests++;
@@ -105,7 +134,26 @@ final class FakeDoor {
           return;
         }
         request.response.headers.contentType = ContentType.html;
-        request.response.write(gestures ? _gesturePage() : _harnessPage());
+        request.response.write(
+          downloads
+              ? _downloadPage()
+              : gestures
+              ? _gesturePage()
+              : _harnessPage(),
+        );
+        await request.response.close();
+      case '/download/export.txt':
+        // The body the download fixture's detached anchor saves; the app's
+        // script fetches it with the page's cookies, like the DSH Session
+        // export route.
+        request.response.headers.contentType = ContentType.text;
+        request.response.write(_downloadExportBody);
+        await request.response.close();
+      case '/download/link.txt':
+        // The body the fixture's dispatched click saves, the way a link the
+        // user taps would.
+        request.response.headers.contentType = ContentType.text;
+        request.response.write(_downloadLinkBody);
         await request.response.close();
       case '/popup':
         request.response.headers.contentType = ContentType.html;
@@ -144,6 +192,56 @@ final class FakeDoor {
     return '<!doctype html><html><head><title>$pageTitle</title></head>'
         '<body><h1>$pageTitle</h1>$windowScript</body></html>';
   }
+
+  /// The download fixture.
+  ///
+  /// The body waits for the app's injected download script, then triggers
+  /// the three downloads the app has to handle: an attached blob anchor with
+  /// a `download` name clicked from script (the file menu), a detached
+  /// same-origin anchor clicked from script (the Session export), and a
+  /// same-origin link dispatched as a real bubbling click (a page link). The
+  /// three saved files are what the e2e looks for.
+  String _downloadPage() =>
+      '''
+<!doctype html><html><head><title>$pageTitle</title></head><body>
+<h1>$pageTitle</h1>
+<script>
+(function () {
+  var waited = 0;
+  function go() {
+    if (window.__easyDshDownloadReady !== true) {
+      waited += 50;
+      if (waited < 15000) {
+        setTimeout(go, 50);
+      }
+      return;
+    }
+    var blob = new Blob([${jsonEncode(_downloadBlobBody)}], {type: 'text/plain'});
+    var attached = document.createElement('a');
+    attached.href = URL.createObjectURL(blob);
+    attached.download = '$_downloadBlobName';
+    document.body.append(attached);
+    attached.click();
+    attached.remove();
+    setTimeout(function () {
+      var detached = document.createElement('a');
+      detached.href = '/download/export.txt';
+      detached.download = '$_downloadExportName';
+      detached.click();
+    }, 250);
+    setTimeout(function () {
+      var link = document.createElement('a');
+      link.href = '/download/link.txt';
+      link.download = '$_downloadLinkName';
+      document.body.append(link);
+      link.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
+      link.remove();
+    }, 500);
+  }
+  go();
+})();
+</script></body></html>
+''';
 
   /// The swipe-gesture fixture.
   ///

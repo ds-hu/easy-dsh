@@ -8,15 +8,18 @@ Read [README.md](README.md) for the product view and
 ## Layout
 
 - `lib/` — the app: `src/state` (the one model), `src/ui` (screens and
-  widgets; `src/ui/local` is the local-deployment surface and
+  widgets; `src/ui/local` is the local-deployment surface,
   `src/ui/browser/browser_gestures.dart` is the injected WebView gesture
-  script), `src/theme` (tokens and themes), `src/platform` (capability
-  switches and the link opener), `src/storage` (the book and appearance
-  files), `src/connect` (the direct session and its HTTP probe), `src/local`
-  (the local environment contract, the controller, downloads, and one runtime
-  per platform), `src/background` (the opt-in keep-alive for a local server,
-  with its method-channel contract and stored preference), and `src/update`
-  (the GitHub release check, the APK download and the installer hand-off).
+  script and `src/ui/browser/harness_download_script.dart` the injected
+  download script), `src/theme` (tokens and themes), `src/platform`
+  (capability switches and the link opener), `src/storage` (the book and
+  appearance files), `src/connect` (the direct session and its HTTP probe),
+  `src/downloads` (saving a file the Harness page downloads, with the
+  platform sinks and the one app-wide controller), `src/local` (the local
+  environment contract, the controller, downloads, and one runtime per
+  platform), `src/background` (the opt-in keep-alive for a local server, with
+  its method-channel contract and stored preference), and `src/update` (the
+  GitHub release check, the APK download and the installer hand-off).
 - `packages/easy_dsh_core/` — pure Dart, no Flutter: the assistant book,
   direct-address parsing and probe rules, release/update selection, the local
   deployment config and sandbox paths, the tunnel session, the loopback

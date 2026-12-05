@@ -123,6 +123,38 @@
   "externalTitle": "Open the harness in your browser",
   "externalBody": "Android, iOS, macOS and Windows show the harness inside the app. On Linux the tunnel runs here and the harness opens in your default browser.",
   "browserDisconnected": "The tunnel is off. Connect again to open the harness.",
+  "browserDownloadSaved": "Saved {name} to your Downloads folder.",
+  "@browserDownloadSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "browserDownloadSavedFiles": "Saved {name} to the Files app, under On My iPhone (or On My iPad) → Easy DSH.",
+  "@browserDownloadSavedFiles": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "browserDownloadSavedAppStorage": "Saved {name} to the app's own Download folder; uninstalling Easy DSH deletes it.",
+  "@browserDownloadSavedAppStorage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "browserDownloadFailed": "Could not download {name}. Try again.",
+  "@browserDownloadFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "deleteTitle": "Delete this server?",
   "deleteBody": "Its saved key is deleted too. The harness itself keeps running.",
   "deleteConfirm": "Delete",

@@ -20,7 +20,10 @@ non-hermetic check of the Android local deployment.
   drawer, a swipe that closes a fullscreen right panel instead of opening the
   left sidebar, and a docked right panel that closes only for a swipe starting
   on it (the fixture reports each step through the door, so the test sees the
-  result without reaching into the WebView).
+  result without reaching into the WebView); and the injected download
+  script saves a blob anchor (the file menu's shape), a detached anchor (the
+  Session export's shape) and a really clicked link into the world's temporary
+  Downloads folder, which the test reads as files.
 - `integration_test/app_test.dart`: the app launches with the real native
   library and refuses a malformed address without crashing.
 

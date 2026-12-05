@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../downloads/download_scope.dart';
+import '../../downloads/harness_downloads.dart';
 import '../../platform/capabilities.dart';
 import '../../state/app_model.dart';
 import '../../state/scope.dart';
@@ -22,10 +24,12 @@ import '../widgets/controls.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/surface.dart';
 import '../widgets/top_bar.dart';
-import 'browser_gestures.dart';
 import 'browser_keep_alive.dart';
 import 'browser_page_guard.dart';
 import 'browser_safe_area.dart';
+import 'browser_scripts.dart';
+import 'download_texts.dart';
+import 'harness_download_script.dart';
 
 /// Settings shared by the Harness page and every window it opens.
 ///
@@ -77,6 +81,59 @@ final class _BrowserScreenState extends State<BrowserScreen> {
 
   /// One automatic recovery from a foreign top-level document (`about:blank`).
   bool _recoveredForeignPage = false;
+
+  /// The app's download controller, when the tree provides one; the page's
+  /// download bridge is installed only then.
+  HarnessDownloadController? _downloads;
+
+  /// The subscription that turns finished transfers into toasts.
+  StreamSubscription<DownloadOutcome>? _downloadReports;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final downloads = DownloadScope.maybeOf(context);
+    if (identical(downloads, _downloads)) return;
+    unawaited(_downloadReports?.cancel());
+    _downloads = downloads;
+    _downloadReports = downloads?.outcomes.listen(_reportDownload);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_downloadReports?.cancel());
+    super.dispose();
+  }
+
+  /// Registers the page's download handler, when the app provided a
+  /// controller.
+  ///
+  /// The injected script posts base64 chunks to this handler; the bytes are
+  /// written under the app's cache and only a finished file is handed to the
+  /// platform's Downloads folder, so a cancelled transfer never leaves a half
+  /// file behind.
+  void _installDownloadBridge(InAppWebViewController controller) {
+    final downloads = _downloads;
+    if (downloads == null) return;
+    controller.addJavaScriptHandler(
+      handlerName: harnessDownloadHandlerName,
+      callback: downloads.handle,
+    );
+  }
+
+  /// Tells the user where a downloaded file went, or that it failed.
+  ///
+  /// The message stays up longer than the usual toast: it names the file and
+  /// the folder the user has to open.
+  void _reportDownload(DownloadOutcome outcome) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    final message = switch (outcome) {
+      DownloadSaved(:final saved) => downloadSavedText(l10n, saved),
+      DownloadFailed(:final name) => downloadFailedText(l10n, name),
+    };
+    showToast(context, message, duration: const Duration(seconds: 4));
+  }
 
   void _reload() {
     final controller = _webView;
@@ -407,10 +464,14 @@ final class _BrowserScreenState extends State<BrowserScreen> {
           keepAlive: keepAlive,
           initialUrlRequest: URLRequest(url: WebUri(launchUri.toString())),
           initialSettings: _webViewSettings(),
-          // Swipes open the sidebars DSH itself draws; the script clicks the
-          // client's own controls, so no DSH change is involved.
-          initialUserScripts: browserGestureUserScripts,
-          onWebViewCreated: (controller) => _webView = controller,
+          // Swipes open the sidebars DSH itself draws and downloads are
+          // taken from the page's own download anchors; both scripts click or
+          // read the client's own controls, so no DSH change is involved.
+          initialUserScripts: browserUserScripts,
+          onWebViewCreated: (controller) {
+            _webView = controller;
+            _installDownloadBridge(controller);
+          },
           onCreateWindow: _onCreateWindow,
           onCloseWindow: (controller) => _closePopup(),
           onLoadStart: (controller, url) {

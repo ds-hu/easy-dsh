@@ -123,6 +123,38 @@
   "externalTitle": "在浏览器中打开界面",
   "externalBody": "Android、iOS、macOS 与 Windows 会把界面显示在应用内。Linux 上隧道在应用内运行，界面在系统浏览器中打开。",
   "browserDisconnected": "通道已断开，请重新连接后再打开界面。",
+  "browserDownloadSaved": "已保存「{name}」到系统「下载」文件夹。",
+  "@browserDownloadSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "browserDownloadSavedFiles": "已保存「{name}」到「文件」App 的「我的 iPhone / 我的 iPad」→「Easy DSH」。",
+  "@browserDownloadSavedFiles": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "browserDownloadSavedAppStorage": "已保存「{name}」到应用专属存储；卸载 Easy DSH 会删除它。",
+  "@browserDownloadSavedAppStorage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "browserDownloadFailed": "无法下载「{name}」，请重试。",
+  "@browserDownloadFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "deleteTitle": "删除这个服务器？",
   "deleteBody": "保存的公钥也会一起删除，服务器本身不受影响。",
   "deleteConfirm": "删除",

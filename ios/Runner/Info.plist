@@ -61,6 +61,15 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- Files the Harness page downloads are written into the app's Documents
+	     folder (lib/src/downloads/platform_download_sink.dart). File sharing
+	     exposes that folder to the Files app as "Easy DSH", so the download is
+	     where the app's toast says it is; without these keys the folder is
+	     invisible outside the app. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<!-- The `audio` mode keeps the app rendering a looping, silent buffer so

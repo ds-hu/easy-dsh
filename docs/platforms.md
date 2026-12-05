@@ -16,7 +16,9 @@ what each build supports for those three, and the native details behind them.
   otherwise cover the Harness's bottom row — the chat composer on a phone.
   The reserved strip is the app's background, adapts to the device (three
   buttons, gesture bar, landscape side bar) and collapses while the keyboard,
-  which covers the bar, is open.
+  which covers the bar, is open. A file downloaded from the page lands in the
+  shared Downloads folder on Android 10+; see "Files downloaded from the
+  Harness page".
 - **Swipe sidebars in the in-app WebView.** One injected user script makes a
   right swipe anywhere on the page open the Harness's left sidebar and a left
   swipe open its right sidebar; the same swipe closes an open one, and a
@@ -167,6 +169,9 @@ what each build supports for those three, and the native details behind them.
 - In-app WebView, camera scanning. As on Android, the WKWebView is inset
   from the system UI drawn over it (`BrowserSafeArea`), so the home
   indicator does not cover the Harness's bottom row.
+- Downloads from the page are saved into the app's Documents folder,
+  exposed to the Files app as **Easy DSH**; see "Files downloaded from the
+  Harness page".
 - `NSLocalNetworkUsageDescription` is set: tailcat tries direct paths on the
   local network before falling back to a relay, and direct mode can reach a
   LAN Harness.
@@ -236,7 +241,8 @@ what each build supports for those three, and the native details behind them.
   (and the injected script is present but stays dormant).
 - Entitlements (`DebugProfile.entitlements`, `Release.entitlements`): network
   client and server (the loopback forwarder), camera, user-selected files
-  (read-only).
+  (read-only), and the user's Downloads folder (read-write, for the files the
+  Harness page downloads).
 - Unsigned by CI; Gatekeeper will want a right-click → Open the first time.
 
 ### Local deployment
@@ -265,6 +271,8 @@ what each build supports for those three, and the native details behind them.
 - The in-app WebView's swipe sidebars work on a touch screen; a mouse does not
   produce page touch events.
 - CI builds unsigned; there is no installer, the zip is the portable app.
+- Downloads from the page are saved into the user's Downloads folder; see
+  "Files downloaded from the Harness page".
 
 ### Local deployment
 
@@ -378,6 +386,41 @@ and the system convention should keep working) — but the swipe no longer needs
 the edge, so starting the finger anywhere else in the page works. macOS
 trackpads and mice do not produce page touch events, and Windows needs a touch
 screen.
+
+## Files downloaded from the Harness page
+
+The DSH web client saves a file by pointing an `<a download>` at a Blob (the
+file tree's **Download** menu) or at a same-origin URL (the Session export),
+then clicking it. A browser's download manager would take it from there; a
+WebView has none, and DSH's own "download started" message would be the last
+thing the user sees. Easy DSH closes that gap with a second injected script:
+it takes both shapes of that click, reads the bytes with the page's own
+credentials, and posts them to the app in base64 chunks. The app writes them
+to a temporary file under its cache and hands only a finished file to the
+platform, so a failed transfer never leaves a half file in Downloads. A toast
+names the file and where it went; DSH is not modified.
+
+- **Android 10+** saves into the shared Downloads folder through MediaStore,
+  so the system Downloads app and any file manager list it, and no storage
+  permission is involved. On Android 9 and older that folder would need
+  `WRITE_EXTERNAL_STORAGE`, which this app does not ask for; the file goes into
+  the app's own external `Download/` folder instead, and the toast says that
+  uninstalling the app deletes it.
+- **iOS** saves into the app's Documents folder. `UIFileSharingEnabled` and
+  `LSSupportsOpeningDocumentsInPlace` expose that folder to the Files app as
+  **Easy DSH**, which is the place the toast names.
+- **macOS** saves into the user's Downloads folder; the sandboxed Release build
+  gets there through `com.apple.security.files.downloads.read-write` in
+  `Release.entitlements` (and the debug profile's copy). **Windows** saves into
+  the user's Downloads folder too.
+- **Linux** has no in-app WebView, so its Harness is a tab in the system
+  browser and that browser's own download manager does the work.
+
+Only the main Harness page receives the script; the in-app window DSH opens
+for sign-in does not. Blob, `data:` and same-origin URLs are handled. An
+`<a download>` pointing at another origin cannot be read with the page's
+credentials and is left to the platform — in a WebView, that means it is not
+saved; the app does not silently claim otherwise.
 
 ## Optional background running
 

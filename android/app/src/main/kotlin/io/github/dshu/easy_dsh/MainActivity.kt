@@ -12,8 +12,9 @@ import io.flutter.plugin.common.MethodChannel
  * The local deployment asks where its PRoot runtime lives and which ABI this
  * APK is; the PRoot process itself is started by Dart (see
  * `lib/src/local/proot_runtime.dart`), so no plugin and no additional JNI are
- * involved. The About page's update flow is wired in [UpdateChannel], and the
- * optional background-running foreground service in [BackgroundRunChannel].
+ * involved. The About page's update flow is wired in [UpdateChannel], the
+ * optional background-running foreground service in [BackgroundRunChannel],
+ * and saving a file the Harness page downloaded in [DownloadChannel].
  */
 class MainActivity : FlutterActivity() {
     /** The background-running channel, kept to forward permission callbacks. */
@@ -40,6 +41,9 @@ class MainActivity : FlutterActivity() {
         // because the two permission asks open system dialogs and their answers
         // have to come back to the waiting Dart call.
         backgroundRun = BackgroundRunChannel(this).also { it.register(flutterEngine) }
+        // Saving a downloaded file: MediaStore into the shared Downloads
+        // folder on Android 10+, the app's own external Download folder below.
+        DownloadChannel(this).register(flutterEngine)
     }
 
     override fun onRequestPermissionsResult(
