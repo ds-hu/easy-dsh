@@ -137,7 +137,7 @@ void main() {
   });
 
   group('keep-alive', () {
-    test('activate passes the notification texts', () async {
+    test('activate passes the notification texts and the CPU hint', () async {
       MethodCall? seen;
       messenger.setMockMethodCallHandler(channel, (call) async {
         seen = call;
@@ -145,14 +145,16 @@ void main() {
       });
 
       await mobile.activate(
-        title: 'Local DSH is running',
+        title: 'Easy DSH is running in the background',
         body: 'Tap to return to Easy DSH.',
+        holdCpu: true,
       );
 
       expect(seen?.method, 'activate');
       expect(seen?.arguments, <String, Object?>{
-        'title': 'Local DSH is running',
+        'title': 'Easy DSH is running in the background',
         'body': 'Tap to return to Easy DSH.',
+        'holdCpu': true,
       });
     });
 
@@ -162,14 +164,18 @@ void main() {
       });
 
       await expectLater(
-        mobile.activate(title: 't', body: 'b'),
+        mobile.activate(title: 't', body: 'b', holdCpu: false),
         throwsA(isA<PlatformException>()),
       );
     });
 
     test('activate is refused on a desktop platform', () async {
       await expectLater(
-        const ChannelBackgroundRunPlatform().activate(title: 't', body: 'b'),
+        const ChannelBackgroundRunPlatform().activate(
+          title: 't',
+          body: 'b',
+          holdCpu: false,
+        ),
         throwsA(isA<PlatformException>()),
       );
     });

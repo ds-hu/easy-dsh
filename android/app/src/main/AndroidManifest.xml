@@ -9,13 +9,14 @@
          installer; Android 8+ requires this permission for that hand-off and
          asks the user once to allow installing unknown apps. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <!-- Optional background running: while the local DSH server runs, the user
-         may keep it alive after the app is backgrounded. A foreground service
-         (with an ongoing notification) plus a partial wake lock is the only
-         supported way to do that; the notification permission is asked at the
-         moment the user opts in, and the battery-optimisation exemption is
-         requested from the management screen (both are optional hints, not
-         requirements for the service itself). -->
+    <!-- Optional background running: the user may keep the whole app alive
+         after it is backgrounded (a remote connection, the Harness WebView, and
+         a local DSH if one is running). A foreground service with an ongoing
+         notification is the supported way to do that; a partial wake lock is
+         held only while a local `dsh web` server needs the CPU. The
+         notification permission is asked when the user opts in, and the
+         battery-optimisation exemption is requested from the Settings page
+         (both are optional hints, not requirements for the service itself). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
@@ -63,11 +64,12 @@
             </intent-filter>
         </activity>
         <!-- Optional background running: the foreground service that keeps the
-             local PRoot `dsh web` process alive after the app is backgrounded.
-             The user starts it from the local management screen; it is
-             `stopWithTask="false"` so swiping the task away does not kill the
-             server the user asked to keep running. Android 14+ requires an
-             explicit specialUse type and its subtype string for review. -->
+             app process (and any local DSH in it) alive after the app is
+             backgrounded. The user turns it on in Settings; it starts no server
+             by itself. It is `stopWithTask="false"` so swiping the task away
+             does not end the background running the user asked for. Android 14+
+             requires an explicit specialUse type and its subtype string for
+             review. -->
         <service
             android:name=".BackgroundRunService"
             android:exported="false"
@@ -75,7 +77,7 @@
             android:stopWithTask="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="local DSH web server"/>
+                android:value="keeps Easy DSH running in the background"/>
         </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

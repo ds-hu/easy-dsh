@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Background running is an app-wide permission, not a local-DSH feature.**
+  Turning it on in **Settings** already asked Android for the battery
+  exemption, but the switch read as if it started a local DSH and the keep-alive
+  only ran while one was up. It now holds the whole app: a remote connection,
+  the Harness page and a local DSH all keep running, the switch starts no DSH,
+  and the ongoing notification and copy say Easy DSH rather than a local server.
+  The partial wake lock is still taken only while a local `dsh web` needs the
+  CPU, so an idle remote session does not keep the device awake.
+- **The Android battery button opens the page with the actual switch.** The
+  "battery settings" hint now opens the app's own exemption page — on vivo the
+  "后台耗电" screen — instead of the list of optimised apps, and the hint says
+  that vivo and some other phones call the option "允许后台耗电" / "Allow
+  background power". Android still requires the user to pick it; the app keeps
+  the hint until the system reports the exemption, and never claims a vendor
+  setting it cannot read.
+
 ## 0.4.2
 
 - **Files the Harness page downloads now land in Downloads.** Long-pressing a

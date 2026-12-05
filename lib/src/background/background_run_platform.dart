@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 ///
 /// A plain value object: the controller keeps the latest one and the UI reads
 /// it to decide which permission hints to show. Every field is false on a
-/// platform that cannot run the local server in the background at all.
+/// platform that cannot keep the app in the background at all.
 final class BackgroundRunStatus {
   /// Creates a status snapshot.
   const BackgroundRunStatus({
@@ -19,8 +19,8 @@ final class BackgroundRunStatus {
     required this.batteryUnrestricted,
   });
 
-  /// Whether this platform can keep the local server running in the
-  /// background (Android's foreground service, iOS's silent-audio keep-alive).
+  /// Whether this platform can keep the app running in the background
+  /// (Android's foreground service, iOS's silent-audio keep-alive).
   final bool supported;
 
   /// Whether the platform can start the keep-alive at all: its service
@@ -80,10 +80,19 @@ abstract interface class BackgroundRunPlatform {
   /// Starts the background keep-alive with the given ongoing-notification
   /// text.
   ///
+  /// [holdCpu] asks the platform to keep the CPU awake as well; the controller
+  /// sets it only while a local `dsh web` server runs, because the Linux guest
+  /// needs the CPU and a remote connection does not. Platforms without a
+  /// wake lock ignore it.
+  ///
   /// Throws [PlatformException] when the platform refuses (for example
   /// Android 12+ refusing a foreground service that was not started while the
   /// app was visible); the controller turns that into its error code.
-  Future<void> activate({required String title, required String body});
+  Future<void> activate({
+    required String title,
+    required String body,
+    required bool holdCpu,
+  });
 
   /// Stops the background keep-alive. A keep-alive that is already gone is not
   /// an error.
@@ -183,11 +192,15 @@ final class ChannelBackgroundRunPlatform implements BackgroundRunPlatform {
   }
 
   @override
-  Future<void> activate({required String title, required String body}) async {
+  Future<void> activate({
+    required String title,
+    required String body,
+    required bool holdCpu,
+  }) async {
     if (!_isMobile) {
       // The controller only activates supported platforms; reaching this on a
       // desktop build means the wiring is wrong, so report instead of silently
-      // pretending something is keeping the server alive.
+      // pretending something is keeping the app alive.
       throw PlatformException(
         code: 'unsupported',
         message: 'background running has no native side on this platform',
@@ -196,6 +209,7 @@ final class ChannelBackgroundRunPlatform implements BackgroundRunPlatform {
     await channel.invokeMethod<void>('activate', <String, Object?>{
       'title': title,
       'body': body,
+      'holdCpu': holdCpu,
     });
   }
 

@@ -17,6 +17,11 @@ import io.flutter.plugin.common.MethodChannel
  * The native side of optional background running: the foreground-service
  * hand-off and the two Android permissions the keep-alive needs.
  *
+ * The permission belongs to the whole app, not to a DSH: enabling it holds the
+ * app process and starts no server. The service also holds a CPU wake lock
+ * only while a local `dsh web` server runs, which Dart asks for through
+ * `holdCpu` on `activate`.
+ *
  * The Dart side is `ChannelBackgroundRunPlatform` in
  * `lib/src/background/background_run_platform.dart`; it treats a missing
  * channel as unsupported, so a desktop build never reaches this class.
@@ -202,14 +207,18 @@ internal class BackgroundRunChannel(private val activity: Activity) {
     }
 
     /**
-     * Opens the system page that lists battery-optimised apps.
+     * Opens the per-app page where battery use is unrestricted.
      *
-     * Falls back to the app's own details page, where the same switch lives on
+     * The direct exemption page comes first: on vivo (and some other OEM
+     * builds) it is the "后台耗电" screen with the "允许后台耗电" choice, which
+     * is the switch the user actually needs. The list of optimised apps and
+     * the app's details page are fallbacks, where the same choice lives on
      * every Android generation, so the button never does nothing.
      */
     private fun openBatterySettingsPage(): Boolean {
         val packageUri = Uri.parse("package:${activity.packageName}")
         val candidates = listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri),
             Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
         )
@@ -242,19 +251,22 @@ internal class BackgroundRunChannel(private val activity: Activity) {
     }
 
     /**
-     * Starts the foreground service.
+     * Starts (or updates) the foreground service.
      *
-     * The call returns once the service was asked to start; the service's own
-     * `startForeground` happens asynchronously in `onStartCommand`, so a
-     * refusal there cannot reach Dart. That is acceptable: the next `status`
-     * or server lifecycle event retries, and the notification is only a receipt
-     * for a service the system accepted.
+     * `holdCpu` asks the service to keep a wake lock for a running local `dsh
+     * web` server; no server is started here, and the app-wide keep-alive does
+     * not need one. The call returns once the service was asked to start; the
+     * service's own `startForeground` happens asynchronously in
+     * `onStartCommand`, so a refusal there cannot reach Dart. That is
+     * acceptable: the next `status` or lifecycle event retries, and the
+     * notification is only a receipt for a service the system accepted.
      */
     private fun activate(call: MethodCall, result: MethodChannel.Result) {
         val title = call.argument<String>("title").orEmpty()
         val body = call.argument<String>("body").orEmpty()
+        val holdCpu = call.argument<Boolean>("holdCpu") == true
         try {
-            BackgroundRunService.start(activity, title, body)
+            BackgroundRunService.start(activity, title, body, holdCpu)
             result.success(null)
         } catch (error: RuntimeException) {
             // ForegroundServiceStartNotAllowedException (Android 12+) and a

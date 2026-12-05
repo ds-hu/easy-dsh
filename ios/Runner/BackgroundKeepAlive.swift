@@ -4,19 +4,23 @@
 // BackgroundKeepAlive.swift
 // Easy DSH
 //
-// The Flutter method channel that keeps the local DSH running while the app is
+// The Flutter method channel that keeps the Easy DSH app running while it is
 // in the background. Channel name: `easy_dsh/background`; the Dart side of the
 // contract is lib/src/background/background_run_platform.dart.
 //
-// Why silent audio: the local DSH runs inside this process (the iSH kernel is a
-// static library, see ios/Runner/Ish), so keeping the server alive means
-// keeping the process alive. iOS suspends an app that holds no active
-// background mode, and an app that is neither a VoIP nor a navigation client
-// has only the `audio` mode left. A buffer of zeros scheduled on an
-// AVAudioEngine keeps the audio unit rendering, which is what iOS accepts as
-// "audio is running". The stream is inaudible and mixes with anything the user
-// is already playing (`.mixWithOthers`), and it starts only after an explicit
-// opt-in on the local-deployment screen; `deactivate` stops it immediately.
+// The opt-in belongs to the whole app, not to one connection or one local DSH,
+// and it starts no server. Its job is to keep this process, and with it the
+// tunnel, the Harness WebView and any local DSH, alive.
+//
+// Why silent audio: whatever Easy DSH is doing runs inside this process (a
+// local DSH runs on the iSH kernel, a static library, see ios/Runner/Ish), so
+// keeping it alive means keeping the process alive. iOS suspends an app that
+// holds no active background mode, and an app that is neither a VoIP nor a
+// navigation client has only the `audio` mode left. A buffer of zeros scheduled
+// on an AVAudioEngine keeps the audio unit rendering, which is what iOS accepts
+// as "audio is running". The stream is inaudible and mixes with anything the
+// user is already playing (`.mixWithOthers`), and it starts only after the
+// explicit opt-in in Settings; `deactivate` stops it immediately.
 //
 // Review limits: App Store Review Guideline 2.5.4 rejects silent audio played
 // only to keep an app alive. This app is distributed outside the App Store (see
@@ -25,9 +29,9 @@
 // it without an `activate` call.
 //
 // What does not survive: when iOS terminates the app (memory pressure, the user
-// swiping it away, a crash) the keep-alive dies with the process and the local
-// `dsh web` stops. There is deliberately no state restoration; the next launch
-// starts the server from the environment's own state as usual.
+// swiping it away, a crash) the keep-alive dies with the process and anything
+// it was holding stops. There is deliberately no state restoration; the next
+// launch picks up the app's own state as usual.
 //
 // Threading: Flutter delivers method calls on the platform (main) thread, audio
 // session notifications are observed on `.main`, and the background task's
@@ -153,9 +157,9 @@ final class BackgroundKeepAlive {
   /// Starts the silent keep-alive and mirrors the opt-in to UserDefaults.
   ///
   /// A failure is reported as `FlutterError("background_failed", …)` and leaves
-  /// no audio session behind, so the local server simply keeps running while the
-  /// app is in the foreground. The Dart side treats that code as a real failure
-  /// and keeps the option off.
+  /// no audio session behind, so the app simply keeps running while it is in the
+  /// foreground. The Dart side treats that code as a real failure and keeps the
+  /// option off.
   private func activate(result: @escaping FlutterResult) {
     audioInterrupted = false
     do {
@@ -339,7 +343,7 @@ final class BackgroundKeepAlive {
 
   /// Asks for the short extra runtime iOS gives every app on the way to the
   /// background. This is not the keep-alive (the audio loop is); it is the
-  /// cushion that lets the local server survive a few seconds on devices where
+  /// cushion that lets the app survive a few seconds on devices where
   /// the audio session is refused, instead of being frozen immediately.
   ///
   /// One assertion at a time, and `endBackgroundTask()` is idempotent, so

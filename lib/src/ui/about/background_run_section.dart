@@ -14,8 +14,9 @@ import '../widgets/surface.dart';
 
 /// The background-running opt-in on the Settings page.
 ///
-/// This is a device preference that belongs to the app, not to one local
-/// deployment: it decides whether a local `dsh web` survives leaving the app.
+/// This is a device preference that belongs to the app, not to one connection
+/// or one local deployment: it decides whether Easy DSH keeps running after it
+/// leaves the foreground. It starts no DSH.
 /// The section reads the one [BackgroundRunController] directly and sends the
 /// user's intents back to it, so the state machine stays the only owner of the
 /// permissions, the service and the stored choice.

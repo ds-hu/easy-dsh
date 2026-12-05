@@ -193,7 +193,9 @@ void main() {
   });
 
   group('background keep-alive', () {
-    testWidgets('follows the local server through its phases', (tester) async {
+    testWidgets('adds the CPU hint while the local server runs', (
+      tester,
+    ) async {
       final runtime = _installedRuntime();
       final platform = FakeBackgroundRunPlatform();
       // The opt-in survives a restart: this run must keep holding without the
@@ -219,10 +221,10 @@ void main() {
       addTearDown(harness.model.dispose);
       await harness.pump(tester);
 
-      // The prewarm is a start in progress: the boot is the slow part, so a
-      // user who backgrounds the app halfway through must still be protected.
+      // The opt-in is app-wide: the first localized text starts the keep-alive
+      // without waiting for the local server (or any other DSH).
       expect(runtime.startCalls, 1);
-      expect(platform.activations, hasLength(1));
+      expect(platform.activations, isNotEmpty);
       expect(background.active, isTrue);
       // The shell supplies the localized notification text on the first frame;
       // the controller owns no user-facing strings.
@@ -230,22 +232,25 @@ void main() {
         tester.element(find.byType(Scaffold).first),
       );
       expect(
-        platform.activations.single.title,
+        platform.activations.first.title,
         l10n.backgroundNotificationTitle,
       );
-      expect(platform.activations.single.body, l10n.backgroundNotificationBody);
+      expect(platform.activations.first.body, l10n.backgroundNotificationBody);
 
       runtime.finishStart();
       await settle(tester);
       expect(harness.model.local?.phase, LocalPhase.running);
-      // Already active: reaching "running" must not restart the service.
-      expect(platform.activations, hasLength(1));
+      // A running local server asks for the CPU wake lock; the app-wide
+      // keep-alive itself is never restarted or stopped by the server.
+      expect(platform.activations.map((call) => call.holdCpu), contains(true));
+      expect(platform.deactivations, 0);
 
       await harness.model.local?.stop();
       await settle(tester);
       expect(harness.model.local?.phase, LocalPhase.ready);
-      expect(background.active, isFalse);
-      expect(platform.deactivations, 1);
+      expect(background.active, isTrue);
+      expect(platform.activations.last.holdCpu, isFalse);
+      expect(platform.deactivations, 0);
     });
 
     testWidgets('does nothing without the opt-in', (tester) async {

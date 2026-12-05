@@ -755,11 +755,11 @@ final class AppModel extends ChangeNotifier {
     _syncBackground();
   }
 
-  /// Tells the background service whether the local server needs to be held.
+  /// Tells the background keep-alive whether a local server needs the CPU.
   ///
-  /// It is active while `dsh web` is starting too, not only once it listens:
-  /// the slow part is the boot, and a user who backgrounds the app halfway
-  /// through it must not have the start killed by the OS. The controller
+  /// The keep-alive itself is app-wide and does not follow the server; this
+  /// answer only adds the partial wake lock while `dsh web` is starting or
+  /// running, because the boot and the guest are real CPU work. The controller
   /// notifies for every log line and probe too, so only a change of answer is
   /// forwarded (the controller's own call is idempotent either way).
   void _syncBackground() {

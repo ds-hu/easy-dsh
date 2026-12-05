@@ -36,8 +36,8 @@ final class FakeBackgroundRunPlatform implements BackgroundRunPlatform {
   /// What [openBatterySettings] answers.
   bool settingsAnswer = true;
 
-  /// The notification texts passed to every [activate], in order.
-  final List<({String title, String body})> activations = [];
+  /// The notification texts and CPU hint passed to every [activate], in order.
+  final List<({String title, String body, bool holdCpu})> activations = [];
 
   /// Every method the controller called, in order.
   final List<String> calls = [];
@@ -97,11 +97,15 @@ final class FakeBackgroundRunPlatform implements BackgroundRunPlatform {
   }
 
   @override
-  Future<void> activate({required String title, required String body}) async {
+  Future<void> activate({
+    required String title,
+    required String body,
+    required bool holdCpu,
+  }) async {
     calls.add('activate');
     final error = activateError;
     if (error != null) throw error;
-    activations.add((title: title, body: body));
+    activations.add((title: title, body: body, holdCpu: holdCpu));
   }
 
   @override

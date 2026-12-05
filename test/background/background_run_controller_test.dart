@@ -20,39 +20,47 @@ void main() {
     return controller;
   }
 
-  /// The same, already initialized: the normal state before the UI exists.
+  /// The same, initialized as the app shell does it: [init], then the first
+  /// localized notification text. The text is what lets a saved opt-in start
+  /// the app-wide keep-alive, so the queue is drained before returning.
   Future<BackgroundRunController> initialized(
     FakeBackgroundRunPlatform platform,
     MemoryBackgroundRunStore store,
   ) async {
     final controller = testController(platform, store);
     await controller.init();
-    // The app shell supplies this from the first frame; tests do the same so
-    // a persisted opt-in can start its keep-alive.
-    controller.setNotificationTexts(title: 'Test', body: 'Test server');
+    controller.setNotificationTexts(title: 'Test', body: 'Test app');
+    await pumpEventQueue();
     return controller;
   }
 
   group('init', () {
-    test('reads the stored opt-in and the platform status', () async {
-      final platform = FakeBackgroundRunPlatform(
-        statusValue: backgroundStatus(
-          notificationsGranted: false,
-          batteryUnrestricted: false,
-        ),
-      );
-      final store = MemoryBackgroundRunStore(enabled: true);
-      final controller = await initialized(platform, store);
+    test(
+      'reads the stored opt-in and starts the app-wide keep-alive',
+      () async {
+        final platform = FakeBackgroundRunPlatform(
+          statusValue: backgroundStatus(
+            notificationsGranted: false,
+            batteryUnrestricted: false,
+          ),
+        );
+        final store = MemoryBackgroundRunStore(enabled: true);
+        final controller = await initialized(platform, store);
 
-      expect(controller.supported, isTrue);
-      expect(controller.enabled, isTrue);
-      expect(controller.active, isFalse);
-      expect(controller.busy, isFalse);
-      expect(controller.notificationsGranted, isFalse);
-      expect(controller.batteryUnrestricted, isFalse);
-      expect(controller.errorCode, isNull);
-      expect(platform.calls, ['status']);
-    });
+        expect(controller.supported, isTrue);
+        expect(controller.enabled, isTrue);
+        // The opt-in belongs to the app: no local server was told to run, and
+        // none is needed for the keep-alive.
+        expect(controller.active, isTrue);
+        expect(controller.busy, isFalse);
+        expect(controller.notificationsGranted, isFalse);
+        expect(controller.batteryUnrestricted, isFalse);
+        expect(controller.errorCode, isNull);
+        expect(platform.activations.single.title, 'Test');
+        expect(platform.activations.single.body, 'Test app');
+        expect(platform.activations.single.holdCpu, isFalse);
+      },
+    );
 
     test('a damaged preference is off, not an error', () async {
       final platform = FakeBackgroundRunPlatform();
@@ -60,14 +68,15 @@ void main() {
       final controller = await initialized(platform, store);
 
       expect(controller.enabled, isFalse);
+      expect(controller.active, isFalse);
       expect(controller.errorCode, isNull);
+      expect(platform.activations, isEmpty);
     });
 
     test('a changing permission stops a running keep-alive', () async {
       final platform = FakeBackgroundRunPlatform();
       final store = MemoryBackgroundRunStore(enabled: true);
       final controller = await initialized(platform, store);
-      await controller.syncLocalServer(running: true);
       expect(controller.active, isTrue);
 
       // The user revoked the required permission in system settings.
@@ -80,22 +89,22 @@ void main() {
   });
 
   group('notification text', () {
-    test('waits for the first localized text before activating', () async {
+    test('a saved opt-in waits for the first localized text', () async {
       final platform = FakeBackgroundRunPlatform();
       final store = MemoryBackgroundRunStore(enabled: true);
       final controller = testController(platform, store);
       await controller.init();
-      await controller.syncLocalServer(running: true);
 
-      // Adopting a saved server runs before the first frame, when the locale
-      // (and its notification text) is not available yet.
+      // Adopting a saved opt-in runs before the first frame, when the locale
+      // (and therefore the notification text) is not available yet. No local
+      // server is involved either way.
       expect(controller.active, isFalse);
 
       controller.setNotificationTexts(
         title: 'Travel DSH',
         body: 'Tap to return.',
       );
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
 
       expect(controller.active, isTrue);
       expect(platform.activations.single.title, 'Travel DSH');
@@ -104,40 +113,30 @@ void main() {
   });
 
   group('enable', () {
-    test('persists and activates when the server is running', () async {
-      final platform = FakeBackgroundRunPlatform();
-      final store = MemoryBackgroundRunStore();
-      final controller = await initialized(platform, store);
-      await controller.syncLocalServer(running: true);
-      expect(platform.activations, isEmpty);
-
-      await controller.enable(
-        notificationTitle: 'Travel DSH',
-        notificationBody: 'Tap to return.',
-      );
-
-      expect(store.enabled, isTrue);
-      expect(store.writes, [true]);
-      expect(controller.enabled, isTrue);
-      expect(controller.active, isTrue);
-      expect(controller.errorCode, isNull);
-      expect(platform.activations.single.title, 'Travel DSH');
-      expect(platform.activations.single.body, 'Tap to return.');
-    });
-
     test(
-      'persists without activating when the server is not running',
+      'persists and activates the whole app, with no server running',
       () async {
         final platform = FakeBackgroundRunPlatform();
         final store = MemoryBackgroundRunStore();
         final controller = await initialized(platform, store);
+        expect(platform.activations, isEmpty);
 
-        await controller.enable(notificationTitle: 't', notificationBody: 'b');
+        await controller.enable(
+          notificationTitle: 'Easy DSH is running in the background',
+          notificationBody: 'Tap to return to Easy DSH.',
+        );
 
         expect(store.enabled, isTrue);
+        expect(store.writes, [true]);
         expect(controller.enabled, isTrue);
-        expect(controller.active, isFalse);
-        expect(platform.activations, isEmpty);
+        expect(controller.active, isTrue);
+        expect(controller.errorCode, isNull);
+        expect(
+          platform.activations.single.title,
+          'Easy DSH is running in the background',
+        );
+        expect(platform.activations.single.body, 'Tap to return to Easy DSH.');
+        expect(platform.activations.single.holdCpu, isFalse);
       },
     );
 
@@ -161,7 +160,6 @@ void main() {
       platform.notificationsAnswer = false;
       final store = MemoryBackgroundRunStore();
       final controller = await initialized(platform, store);
-      await controller.syncLocalServer(running: true);
 
       await controller.enable(notificationTitle: 't', notificationBody: 'b');
 
@@ -183,7 +181,6 @@ void main() {
       );
       final store = MemoryBackgroundRunStore();
       final controller = await initialized(platform, store);
-      await controller.syncLocalServer(running: true);
       platform.calls.clear();
 
       await controller.enable(notificationTitle: 't', notificationBody: 'b');
@@ -213,7 +210,6 @@ void main() {
         platform.activateError = StateError('foreground service refused');
         final store = MemoryBackgroundRunStore();
         final controller = await initialized(platform, store);
-        await controller.syncLocalServer(running: true);
 
         await controller.enable(notificationTitle: 't', notificationBody: 'b');
 
@@ -243,27 +239,28 @@ void main() {
 
   group('syncLocalServer', () {
     test(
-      'activates while the server runs and stops once when it stops',
+      'only changes the CPU hint; it never starts or stops the keep-alive',
       () async {
         final platform = FakeBackgroundRunPlatform();
         final store = MemoryBackgroundRunStore(enabled: true);
         final controller = await initialized(platform, store);
-
-        await controller.syncLocalServer(running: true);
         expect(controller.active, isTrue);
-        await controller.syncLocalServer(running: true);
         expect(platform.activations, hasLength(1));
+        platform.calls.clear();
 
-        await controller.syncLocalServer(running: false);
-        expect(controller.active, isFalse);
-        expect(platform.deactivations, 1);
-        await controller.syncLocalServer(running: false);
-        expect(platform.deactivations, 1);
-
-        // A restart brings the keep-alive back with the same notification.
         await controller.syncLocalServer(running: true);
         expect(controller.active, isTrue);
         expect(platform.activations, hasLength(2));
+        expect(platform.activations.last.holdCpu, isTrue);
+
+        await controller.syncLocalServer(running: true);
+        expect(platform.activations, hasLength(2));
+
+        await controller.syncLocalServer(running: false);
+        expect(controller.active, isTrue);
+        expect(platform.activations, hasLength(3));
+        expect(platform.activations.last.holdCpu, isFalse);
+        expect(platform.deactivations, 0);
       },
     );
 
@@ -279,31 +276,23 @@ void main() {
       expect(platform.calls, isEmpty);
     });
 
-    test('never throws when the platform refuses to start', () async {
+    test('a refused CPU hint stays active and records the error', () async {
       final platform = FakeBackgroundRunPlatform();
-      platform.activateError = StateError('foreground service refused');
       final store = MemoryBackgroundRunStore(enabled: true);
       final controller = await initialized(platform, store);
+      platform.activateError = StateError('foreground service refused');
 
       await controller.syncLocalServer(running: true);
 
-      expect(controller.active, isFalse);
+      expect(controller.active, isTrue);
       expect(controller.errorCode, 'background_failed');
-    });
-
-    test('retries the next time the server starts', () async {
-      final platform = FakeBackgroundRunPlatform();
-      platform.activateError = StateError('foreground service refused');
-      final store = MemoryBackgroundRunStore(enabled: true);
-      final controller = await initialized(platform, store);
-      await controller.syncLocalServer(running: true);
-      expect(controller.active, isFalse);
+      expect(platform.deactivations, 0);
 
       platform.activateError = null;
       await controller.syncLocalServer(running: true);
 
-      expect(controller.active, isTrue);
       expect(controller.errorCode, isNull);
+      expect(platform.activations.last.holdCpu, isTrue);
     });
   });
 
@@ -317,7 +306,6 @@ void main() {
       );
       final store = MemoryBackgroundRunStore(enabled: true);
       final controller = await initialized(platform, store);
-      await controller.syncLocalServer(running: true);
       expect(platform.notificationRequests, 0);
 
       await controller.grantMissingPermission();
@@ -326,6 +314,7 @@ void main() {
       expect(platform.batteryRequests, 1);
       expect(controller.notificationsGranted, isTrue);
       expect(controller.batteryUnrestricted, isTrue);
+      expect(controller.active, isTrue);
       expect(controller.errorCode, isNull);
     });
 
@@ -347,18 +336,17 @@ void main() {
   });
 
   group('setNotificationTexts', () {
-    test('is used by an activation that happens later', () async {
+    test('the first text starts the app-wide keep-alive', () async {
       final platform = FakeBackgroundRunPlatform();
       final store = MemoryBackgroundRunStore(enabled: true);
-      final controller = await initialized(platform, store);
-
+      final controller = testController(platform, store);
+      await controller.init();
       controller.setNotificationTexts(title: 'First', body: 'One');
-      expect(platform.activations, isEmpty);
-
-      await controller.syncLocalServer(running: true);
+      await pumpEventQueue();
 
       expect(platform.activations.single.title, 'First');
       expect(platform.activations.single.body, 'One');
+      expect(controller.active, isTrue);
     });
 
     test('refreshes a running keep-alive with the new texts', () async {
@@ -366,13 +354,13 @@ void main() {
       final store = MemoryBackgroundRunStore(enabled: true);
       final controller = await initialized(platform, store);
       controller.setNotificationTexts(title: 'First', body: 'One');
-      await controller.syncLocalServer(running: true);
-      expect(platform.activations, hasLength(1));
+      await pumpEventQueue();
+      expect(platform.activations, hasLength(2));
 
       controller.setNotificationTexts(title: 'Second', body: 'Two');
       await pumpEventQueue();
 
-      expect(platform.activations, hasLength(2));
+      expect(platform.activations, hasLength(3));
       expect(platform.activations.last.title, 'Second');
       expect(platform.activations.last.body, 'Two');
       expect(controller.errorCode, isNull);
@@ -382,37 +370,35 @@ void main() {
       final platform = FakeBackgroundRunPlatform();
       final store = MemoryBackgroundRunStore(enabled: true);
       final controller = await initialized(platform, store);
-      controller.setNotificationTexts(title: 'First', body: 'One');
-      await controller.syncLocalServer(running: true);
       expect(platform.activations, hasLength(1));
 
-      controller.setNotificationTexts(title: 'First', body: 'One');
+      controller.setNotificationTexts(title: 'Test', body: 'Test app');
       await pumpEventQueue();
 
       expect(platform.activations, hasLength(1));
     });
 
-    test('a failed refresh is recorded like any platform failure', () async {
+    test('a failed refresh is recorded and leaves the keep-alive on', () async {
       final platform = FakeBackgroundRunPlatform();
       final store = MemoryBackgroundRunStore(enabled: true);
       final controller = await initialized(platform, store);
-      await controller.syncLocalServer(running: true);
 
       platform.activateError = StateError('service refused');
       controller.setNotificationTexts(title: 'Second', body: 'Two');
       await pumpEventQueue();
 
       expect(controller.errorCode, 'background_failed');
+      expect(controller.active, isTrue);
     });
   });
 
   group('disable', () {
-    test('stops the keep-alive and persists the off choice', () async {
+    test('stops the app-wide keep-alive and persists the off choice', () async {
       final platform = FakeBackgroundRunPlatform();
       final store = MemoryBackgroundRunStore(enabled: true);
       final controller = await initialized(platform, store);
-      await controller.syncLocalServer(running: true);
       expect(controller.active, isTrue);
+      expect(platform.activations, hasLength(1));
 
       await controller.disable();
 

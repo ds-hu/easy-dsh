@@ -13,22 +13,26 @@ import android.os.IBinder
 import android.os.PowerManager
 
 /**
- * The foreground service that keeps the app process, and with it the local
- * PRoot `dsh web` process, alive while Easy DSH is backgrounded.
+ * The foreground service that keeps the Easy DSH app process alive while it is
+ * backgrounded: the tunnel and WebView of a remote connection, and a local
+ * PRoot `dsh web` guest when one is running.
  *
  * A foreground service is the only supported way for Android to keep an app
  * process alive indefinitely; the ongoing notification is the user's receipt
- * for that and the reason the opt-in asks for the notification permission. A
- * partial wake lock keeps the CPU from sleeping while the Linux guest works.
+ * for that and the reason the opt-in asks for the notification permission. The
+ * opt-in belongs to the whole app, so no DSH has to be running for the service
+ * to start. A partial wake lock is held only while a local `dsh web` server is
+ * running (`holdCpu`), because the Linux guest needs the CPU; a remote
+ * connection does not, and the service must not drain the battery for nothing.
  *
  * The service is deliberately not tied to the Flutter engine: the user asked
- * for DSH to keep running after the app UI goes away, so the service must
+ * for Easy DSH to keep running after the app UI goes away, so the service must
  * outlive the activity (and `android:stopWithTask="false"` in the manifest
  * keeps it when the task is swiped away). It is stopped through
  * [BackgroundRunChannel.deactivate], which the Dart controller calls when the
- * local server stops or the user turns the opt-in off. `START_NOT_STICKY` is
- * intentional: if the system kills the process the server is gone too, and a
- * revived service would show a notification for nothing.
+ * user turns the opt-in off. `START_NOT_STICKY` is intentional: if the system
+ * kills the process the app is gone too, and a revived service would show a
+ * notification for nothing.
  */
 class BackgroundRunService : Service() {
     companion object {
@@ -47,21 +51,25 @@ class BackgroundRunService : Service() {
         /** Intent extras carrying the notification text from Dart. */
         const val EXTRA_BODY = "io.github.dshu.easy_dsh.background.BODY"
 
+        /** Whether a local `dsh web` server needs the CPU held awake. */
+        const val EXTRA_HOLD_CPU = "io.github.dshu.easy_dsh.background.HOLD_CPU"
+
         /**
          * Starts (or refreshes) the service with [title] and [body] on its
          * notification.
          *
-         * Called from [BackgroundRunChannel] while the activity is visible: the
-         * local server is always started from the foreground, so Android 12+'s
-         * background-start restriction never applies to this call. A refusal
-         * (for example a device policy denying foreground services) surfaces to
-         * Dart as a platform error from the channel's `activate`.
+         * The first start comes from a screen (the opt-in is a visible
+         * action); later calls only update the running service, so Android
+         * 12+'s background-start restriction does not block them. A refusal
+         * (for example a device policy denying foreground services) surfaces
+         * to Dart as a platform error from the channel's `activate`.
          */
         @JvmStatic
-        fun start(context: Context, title: String, body: String) {
+        fun start(context: Context, title: String, body: String, holdCpu: Boolean) {
             val intent = Intent(context, BackgroundRunService::class.java).apply {
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_BODY, body)
+                putExtra(EXTRA_HOLD_CPU, holdCpu)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -85,14 +93,16 @@ class BackgroundRunService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
-        acquireWakeLock()
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.getStringExtra(EXTRA_TITLE)?.let { title = it }
         intent?.getStringExtra(EXTRA_BODY)?.let { body = it }
+        if (intent?.getBooleanExtra(EXTRA_HOLD_CPU, false) == true) {
+            acquireWakeLock()
+        } else {
+            // A remote connection does not need the CPU; releasing here also
+            // covers a local server that stopped while the service kept going.
+            releaseWakeLock()
+        }
         try {
             startForegroundCompat(buildNotification())
         } catch (error: RuntimeException) {
@@ -148,7 +158,7 @@ class BackgroundRunService : Service() {
             0,
             Intent(this, MainActivity::class.java).apply {
                 // Bring the existing task back instead of stacking a second
-                // copy of the app on top of the local server.
+                // copy of the app on top of the running one.
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -197,8 +207,9 @@ class BackgroundRunService : Service() {
 
     /**
      * Takes a partial wake lock so the CPU keeps running the PRoot guest while
-     * the screen is off. No timeout: the keep-alive ends when the user turns it
-     * off or the local server stops, not on a clock.
+     * the screen is off and a local server needs it. No timeout: the lock is
+     * released when the local server stops or the user turns the opt-in off,
+     * not on a clock.
      */
     @android.annotation.SuppressLint("WakelockTimeout")
     private fun acquireWakeLock() {

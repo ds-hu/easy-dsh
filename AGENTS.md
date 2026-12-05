@@ -17,8 +17,8 @@ Read [README.md](README.md) for the product view and
   `src/downloads` (saving a file the Harness page downloads, with the
   platform sinks and the one app-wide controller), `src/local` (the local
   environment contract, the controller, downloads, and one runtime per
-  platform), `src/background` (the opt-in keep-alive for a local server, with
-  its method-channel contract and stored preference), and `src/update` (the
+  platform), `src/background` (the app-wide opt-in keep-alive, with its
+  method-channel contract and stored preference), and `src/update` (the
   GitHub release check, the APK download and the installer hand-off).
 - `packages/easy_dsh_core/` — pure Dart, no Flutter: the assistant book,
   direct-address parsing and probe rules, release/update selection, the local

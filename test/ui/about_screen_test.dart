@@ -93,7 +93,9 @@ void main() {
 
     expect(store.enabled, isTrue);
     expect(background.enabled, isTrue);
-    expect(find.text('Keeps DSH running when you leave'), findsOneWidget);
+    // The switch belongs to the app and starts the keep-alive immediately;
+    // no local DSH has to be running (or is started) for that.
+    expect(find.text('Easy DSH is running in the background'), findsOneWidget);
     expect(find.text('Turn off'), findsOneWidget);
 
     await _tap(tester, find.text('Turn off'));

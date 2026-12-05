@@ -28,14 +28,16 @@ what each build supports for those three, and the native details behind them.
   owns swipes that start at the very edge when gesture navigation is on, and
   Easy DSH does not opt out of the system convention; see "In-app WebView
   gestures" below.
-- **Optional background running.** For a local deployment the user can keep
-  `dsh web` running after the app is backgrounded (off by default). The app
-  holds a foreground service with an ongoing notification and a partial wake
-  lock; the notification permission is asked when the user opts in, and the
-  battery-optimisation exemption is offered as a hint. The live server's port
-  is remembered on disk, so reopening the app after the task was swiped away
-  reattaches to the still-running server instead of starting a second one. See
-  "Optional background running" below.
+- **Optional background running.** The user can keep the whole app running
+  after it is backgrounded (off by default): a remote connection and its
+  Harness page, and a local `dsh web` if one is running. The app holds a
+  foreground service with an ongoing notification and, only while a local
+  server runs, a partial wake lock; the notification permission is asked when
+  the user opts in, and the battery-optimisation exemption is offered as a
+  hint. The switch starts no DSH. The live local server's port is remembered
+  on disk, so reopening the app after the task was swiped away reattaches to
+  the still-running server instead of starting a second one. See "Optional
+  background running" below.
 - Camera scanning uses `mobile_scanner`; the `CAMERA` permission is requested
   at scan time, and a denied permission is explained rather than crashing.
 - **Cleartext HTTP is permitted app-wide** by
@@ -223,13 +225,14 @@ what each build supports for those three, and the native details behind them.
   delivers touches to the page, so both gestures work; a mouse in the Simulator
   does not produce touches.
 - **Optional background running.** iOS suspends a backgrounded app, so a local
-  `dsh web` normally pauses when the app leaves the foreground. The opt-in in
-  **Settings** keeps the app running with the `audio` background mode
-  and a looped silent buffer (see `ios/Runner/BackgroundKeepAlive.swift`); the
-  app then survives backgrounding, subject to the system terminating it under
-  memory pressure or the user swiping the app away. This is a sideloading
-  feature: App Store Review Guideline 2.5.4 rejects background audio played
-  only to keep an app alive. Use a remote assistant for a Harness that must be
+  `dsh web` (or a remote Harness page) normally pauses when the app leaves the
+  foreground. The opt-in in **Settings** keeps the whole app running with the
+  `audio` background mode and a looped silent buffer (see
+  `ios/Runner/BackgroundKeepAlive.swift`); it starts no DSH. The app then
+  survives backgrounding, subject to the system terminating it under memory
+  pressure or the user swiping the app away. This is a sideloading feature:
+  App Store Review Guideline 2.5.4 rejects background audio played only to
+  keep an app alive. Use a remote assistant for a Harness that must be
   always on regardless of the device.
 
 ## macOS
@@ -424,28 +427,36 @@ saved; the app does not silently claim otherwise.
 
 ## Optional background running
 
-Both mobile builds can keep a local `dsh web` alive after the app is
-backgrounded. It is off by default and the app-wide **Settings** page owns
-the one switch:
+Both mobile builds can keep the whole Easy DSH app alive after it is
+backgrounded: the tunnel and Harness page of a remote connection, and a local
+`dsh web` if one is running. It is off by default and the app-wide **Settings**
+page owns the one switch. Turning it on starts no DSH and is not tied to one;
+it is an app-level keep-alive and permission, not a per-server feature.
 
 - Android holds a foreground service (`BackgroundRunService`) with an ongoing
-  low-importance notification and a partial wake lock. The notification
-  permission is asked when the user opts in; denying it keeps the option on but
-  hides the receipt, and Settings offers the permission again. A battery
-  optimisation exemption is a separate hint with a button to the system page —
-  without it the OS may still freeze the guest on some vendors' builds.
+  low-importance notification. The service also takes a partial wake lock only
+  while a local server is running: the PRoot guest needs the CPU, a remote
+  connection does not. The notification permission is asked when the user opts
+  in; denying it keeps the option on but hides the receipt, and Settings offers
+  the permission again. A battery optimisation exemption is a separate hint
+  with a button to the per-app system page — without it the OS may still freeze
+  the app on some vendors' builds. On vivo (and some other OEM builds) the
+  vendor's own "后台耗电" page is the one that matters; the button opens the
+  per-app exemption page and the hint names its wording ("允许后台耗电" /
+  "允许后台高耗电"). The app cannot flip an OEM setting itself.
 - iOS runs a looped silent buffer through `AVAudioEngine` with the `audio`
   background mode (`BackgroundKeepAlive.swift`), the only background mode a
   non-navigation, non-VoIP app has. There is no permission to ask; Settings
   explains what the audio is for.
 
-The keep-alive is tied to the server, not to the app UI: it starts when the
-local server starts (including while it is still booting, because the boot is
-the slow part) and stops when the server stops, the assistant is removed, or
-the user turns the switch off. When the OS kills the app the server dies with
-it; the next launch starts the environment again from its own state. Keeping
-the server up costs battery — the guest and `dsh web` are real CPU work — so the
-option is a deliberate user choice, not a default.
+The keep-alive is app-wide: it starts when the user turns the switch on and
+stops when they turn it off. A local server starting or stopping never starts
+or stops it — the only thing that follows the server is the wake lock — and the
+switch never starts a server. When the OS kills the app everything inside it
+dies; the next launch starts the environment again from its own state. Keeping
+the app up costs battery — a local guest is real CPU work, and even an idle
+foreground service keeps the process resident — so the option is a deliberate
+user choice, not a default.
 
 Android replaces the activity's Flutter engine when the task is swiped away, so
 a launch after that has no in-memory server handle. The app therefore saves the

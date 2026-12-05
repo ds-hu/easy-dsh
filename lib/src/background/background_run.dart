@@ -13,14 +13,16 @@ import 'background_run_store.dart';
 /// kept because the platform is free to change it.
 const String _failureCode = 'background_failed';
 
-/// The app-side opt-in state machine for keeping the local DSH server running
-/// after Easy DSH is backgrounded.
+/// The app-side opt-in state machine for keeping Easy DSH running after it is
+/// backgrounded.
 ///
 /// It owns the user's preference ([BackgroundRunStore]) and the platform
-/// keep-alive ([BackgroundRunPlatform]); the local server's lifecycle is pushed
-/// in with [syncLocalServer] by the model that owns the server. The keep-alive
-/// never outlives the server it protects and never starts before the user opted
-/// in and the platform's required consent is in place.
+/// keep-alive ([BackgroundRunPlatform]). The opt-in belongs to the whole app,
+/// not to one connection or one local DSH: turning it on holds this process
+/// (Android's foreground service, iOS's silent audio) and starts no server and
+/// no DSH. The local server's lifecycle is pushed in with [syncLocalServer]
+/// only so a running `dsh web` can also hold the CPU; a remote connection does
+/// not need that.
 final class BackgroundRunController extends ChangeNotifier {
   /// Creates a controller over [platform] and [store].
   ///
@@ -47,7 +49,8 @@ final class BackgroundRunController extends ChangeNotifier {
   bool _statusKnown = false;
   bool _notificationsGranted = false;
   bool _batteryUnrestricted = false;
-  bool _serverRunning = false;
+  bool _localServerRunning = false;
+  bool _serviceHoldsCpu = false;
   String? _errorCode;
 
   /// The ongoing notification's text, remembered from the last [enable] so a
@@ -60,14 +63,14 @@ final class BackgroundRunController extends ChangeNotifier {
   /// flight cannot leave the service running.
   Future<void>? _reconcileInFlight;
 
-  /// Whether this platform can keep the local server running in the background
+  /// Whether this platform can keep the app running in the background
   /// (Android's foreground service, iOS's silent-audio keep-alive).
   bool get supported => _supported;
 
   /// Whether the user opted in. The preference survives app restarts.
   bool get enabled => _enabled;
 
-  /// Whether the platform keep-alive is currently running.
+  /// Whether the app-wide platform keep-alive is currently running.
   bool get active => _active;
 
   /// Whether an opt-in, opt-out or permission request is in flight.
@@ -110,10 +113,10 @@ final class BackgroundRunController extends ChangeNotifier {
       _errorCode = _failureCode;
     }
     _notify();
-    // Re-apply the current truth: a service permission revoked in settings,
-    // or a server that stopped while the app was away, must not leave a
-    // keep-alive running.
-    await syncLocalServer(running: _serverRunning);
+    // Re-apply the current truth: a service permission revoked in settings
+    // must not leave a keep-alive running, and an opt-in turned on in an
+    // earlier run starts once the notification text is known.
+    await _reconcileService();
   }
 
   /// Turns optional background running on and asks for the consent the
@@ -121,10 +124,10 @@ final class BackgroundRunController extends ChangeNotifier {
   ///
   /// [notificationTitle] and [notificationBody] are the ongoing notification's
   /// text, supplied by the UI so this class needs no user-facing strings. The
-  /// keep-alive starts immediately when the local server is already running;
-  /// otherwise the next [syncLocalServer] starts it. A denied notification
-  /// permission does not fail the opt-in nor hold the keep-alive back (Android
-  /// runs the service with a hidden notification); it only reports
+  /// keep-alive starts as soon as the consents are answered; no local server
+  /// has to be running, and none is started. A denied notification permission
+  /// does not fail the opt-in nor hold the keep-alive back (Android runs the
+  /// service with a hidden notification); it only reports
   /// [notificationsGranted] as false so the UI can offer the permission
   /// again.
   Future<void> enable({
@@ -214,13 +217,16 @@ final class BackgroundRunController extends ChangeNotifier {
     _notify();
   }
 
-  /// Tells the controller whether the local `dsh web` server is running.
+  /// Tells the controller whether a local `dsh web` server is running.
   ///
-  /// The model calls this on every local phase change. It is idempotent,
-  /// serialized with any opt-in/opt-out in flight, and never throws: a
-  /// platform refusal only shows up in [errorCode].
+  /// The keep-alive is app-wide and does not depend on this; the answer only
+  /// decides whether the running keep-alive also holds a CPU wake lock, which
+  /// a local Linux guest needs and a remote connection does not. The model
+  /// calls this on every local phase change. It never starts the server, is
+  /// idempotent, is serialized with any opt-in/opt-out in flight, and never
+  /// throws: a platform refusal only shows up in [errorCode].
   Future<void> syncLocalServer({required bool running}) {
-    _serverRunning = running;
+    _localServerRunning = running;
     return _enqueue(_reconcileService);
   }
 
@@ -235,23 +241,22 @@ final class BackgroundRunController extends ChangeNotifier {
     final changed = title != _notificationTitle || body != _notificationBody;
     _notificationTitle = title;
     _notificationBody = body;
-    if (!changed || !_serverRunning) return;
+    if (!changed) return;
     if (_active) {
       unawaited(_enqueue(_refreshNotification));
     } else if (_enabled && _supported) {
-      // Adoption can make the server running before the first frame, when the
-      // locale (and therefore the notification text) is not known yet. The
-      // first localized text is what starts the keep-alive then.
+      // A persisted opt-in is adopted before the first frame, when the locale
+      // (and therefore the notification text) is not known yet. The first
+      // localized text is what starts the keep-alive then.
       unawaited(_enqueue(_reconcileService));
     }
   }
 
   /// Releases the listeners.
   ///
-  /// The keep-alive is deliberately left alone: it belongs to the local server,
-  /// not to the widget tree, and [syncLocalServer] or [disable] is what stops
-  /// it. Stopping it here would end background running exactly when the app is
-  /// going away.
+  /// The keep-alive is deliberately left alone: it belongs to the app, not to
+  /// the widget tree, and [disable] is what stops it. Stopping it here would
+  /// end background running exactly when the app is going away.
   @override
   void dispose() {
     _disposed = true;
@@ -288,50 +293,60 @@ final class BackgroundRunController extends ChangeNotifier {
 
   /// Refreshes a running keep-alive's notification with the latest texts.
   Future<void> _refreshNotification() async {
-    if (!_active || !_serverRunning) return;
+    if (!_active) return;
+    await _activateService();
+  }
+
+  /// Starts, updates or stops the platform keep-alive to match the opt-in.
+  ///
+  /// The keep-alive belongs to the app, so a local server is not required:
+  /// the opt-in alone holds the process. [syncLocalServer] only changes the
+  /// wake-lock hint, which is why a running keep-alive is re-activated when
+  /// that hint changes. Never throws: a refusal is recorded in [errorCode]
+  /// and the preference is kept, so the next permission grant or lifecycle
+  /// event retries.
+  Future<void> _reconcileService() async {
+    if (_disposed) return;
+    // `authorized` is the platform's service permission, not the notification
+    // permission: a hidden notification must not stop the app from being
+    // held. Notification state is a UI hint only (see [notificationsGranted]).
+    final shouldRun = _enabled && _supported && _authorized;
+    if (!shouldRun) {
+      if (_active) await _stopService();
+      return;
+    }
+    if (_active) {
+      if (_serviceHoldsCpu == _localServerRunning) return;
+      await _activateService();
+      return;
+    }
+    // A foreground service with an empty notification is worse than a short
+    // delay: wait for the first localized text (set from the first frame).
+    if (_notificationTitle == null || _notificationBody == null) return;
+    await _activateService();
+  }
+
+  /// Starts the keep-alive, or updates a running one's text and CPU hint.
+  ///
+  /// A failed first start leaves nothing running; a failed update leaves the
+  /// previous service and notification in place, so a transient refusal does
+  /// not silently end background running.
+  Future<void> _activateService() async {
+    final wasActive = _active;
     try {
       await _platform.activate(
         title: _notificationTitle ?? '',
         body: _notificationBody ?? '',
+        holdCpu: _localServerRunning,
       );
+      _active = true;
+      _serviceHoldsCpu = _localServerRunning;
       _errorCode = null;
     } on Object {
+      if (!wasActive) _active = false;
       _errorCode = _failureCode;
     }
     _notify();
-  }
-
-  /// Starts or stops the platform keep-alive to match the recorded state.
-  ///
-  /// Never throws: a refusal is recorded in [errorCode] and the preference is
-  /// kept, so the next server start or permission grant retries.
-  Future<void> _reconcileService() async {
-    if (_disposed) return;
-    // `authorized` is the platform's service permission, not the notification
-    // permission: a hidden notification must not stop the server from being
-    // held. Notification state is a UI hint only (see [notificationsGranted]).
-    final shouldRun = _enabled && _supported && _authorized && _serverRunning;
-    if (shouldRun) {
-      if (_active) return;
-      // A foreground service with an empty notification is worse than a short
-      // delay: wait for the first localized text (set from the first frame).
-      if (_notificationTitle == null || _notificationBody == null) return;
-      try {
-        await _platform.activate(
-          title: _notificationTitle ?? '',
-          body: _notificationBody ?? '',
-        );
-        _active = true;
-        _errorCode = null;
-      } on Object {
-        _active = false;
-        _errorCode = _failureCode;
-      }
-      _notify();
-      return;
-    }
-    if (!_active) return;
-    await _stopService();
   }
 
   Future<void> _stopService() async {
@@ -342,6 +357,7 @@ final class BackgroundRunController extends ChangeNotifier {
       // and the system reclaims the notification with the process.
     }
     _active = false;
+    _serviceHoldsCpu = false;
     _errorCode = null;
     _notify();
   }
