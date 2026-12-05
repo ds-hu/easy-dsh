@@ -414,11 +414,12 @@ packages:
   libtailcat:
     dependency: "direct main"
     description:
-      name: libtailcat
-      sha256: "779345e3d37d9ab2feab256bb64c2b64f42edde1a1f7b694ccf4de667be84d6c"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.2"
+      path: "."
+      ref: a078fdcbde1a21bd9a0ad84a879e1f884b58a245
+      resolved-ref: a078fdcbde1a21bd9a0ad84a879e1f884b58a245
+      url: "https://github.com/cuplivo/libtailcat.git"
+    source: git
+    version: "0.8.0"
   lints:
     dependency: transitive
     description:

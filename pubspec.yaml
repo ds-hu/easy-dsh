@@ -1,7 +1,7 @@
 name: easy_dsh
 description: "Easy DSH — open a DeepSeek Harness over a tailcat tunnel, a direct address, or a local deployment on this device."
 publish_to: 'none'
-version: 0.4.0+14
+version: 0.4.1+15
 
 environment:
   sdk: ^3.13.0
@@ -20,7 +20,12 @@ dependencies:
   flutter_markdown_plus: ^1.0.12
   flutter_svg: ^2.2.3
   image: ^4.13.1
-  libtailcat: ^1.0.2
+  # The cuplivo fork's 0.8.0 tracks Tailcat v0.8.0 and publishes its own
+  # verified prebuilt libraries; it is not on pub.dev, so pin the commit.
+  libtailcat:
+    git:
+      url: https://github.com/cuplivo/libtailcat.git
+      ref: a078fdcbde1a21bd9a0ad84a879e1f884b58a245
   mobile_scanner: ^7.5.0
   path: ^1.9.1
   path_provider: ^2.1.6
