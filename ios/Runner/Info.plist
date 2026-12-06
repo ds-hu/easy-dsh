@@ -36,6 +36,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Easy DSH uses the camera to scan a server's QR code.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Easy DSH uses the microphone when a Harness page or plugin asks for audio, such as voice input.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Easy DSH connects directly to your DeepSeek Harness over the local network when it can.</string>
 	<key>UIApplicationSceneManifest</key>

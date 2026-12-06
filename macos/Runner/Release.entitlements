@@ -12,6 +12,9 @@
 	<!-- Scanning a QR code with the camera. -->
 	<key>com.apple.security.device.camera</key>
 	<true/>
+	<!-- A Harness page or plugin can ask for the microphone (voice input). -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 	<!-- Importing a QR image from disk. -->
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>

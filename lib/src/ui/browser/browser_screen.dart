@@ -30,6 +30,7 @@ import 'browser_safe_area.dart';
 import 'browser_scripts.dart';
 import 'download_texts.dart';
 import 'harness_download_script.dart';
+import 'microphone.dart';
 
 /// Settings shared by the Harness page and every window it opens.
 ///
@@ -88,6 +89,9 @@ final class _BrowserScreenState extends State<BrowserScreen> {
 
   /// The subscription that turns finished transfers into toasts.
   StreamSubscription<DownloadOutcome>? _downloadReports;
+
+  /// The microphone policy the WebView asks before granting page capture.
+  final BrowserMicrophone _microphone = BrowserMicrophone.platformDefault();
 
   @override
   void didChangeDependencies() {
@@ -250,6 +254,25 @@ final class _BrowserScreenState extends State<BrowserScreen> {
       _popupLoading = true;
     });
     return true;
+  }
+
+  /// Answers a permission request for the page's own origin.
+  ///
+  /// The page URL is read at request time rather than remembered from the
+  /// build, so a redirect or a page that is still loading is compared by the
+  /// document that actually asked. A WebView that cannot answer has no page
+  /// and is denied by [BrowserMicrophone].
+  Future<PermissionResponse?> _onPermissionRequest(
+    InAppWebViewController controller,
+    PermissionRequest request,
+  ) async {
+    Uri? page;
+    try {
+      page = await controller.getUrl();
+    } on Object {
+      page = null;
+    }
+    return _microphone.handle(request, pageUrl: page);
   }
 
   void _setPopupLoading(int windowId, bool loading) {
@@ -473,6 +496,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
             _installDownloadBridge(controller);
           },
           onCreateWindow: _onCreateWindow,
+          onPermissionRequest: _onPermissionRequest,
           onCloseWindow: (controller) => _closePopup(),
           onLoadStart: (controller, url) {
             if (mounted) setState(() => _loading = true);
@@ -560,6 +584,7 @@ final class _BrowserScreenState extends State<BrowserScreen> {
                 windowId: windowId,
                 initialSettings: _webViewSettings(),
                 onCreateWindow: _onCreateWindow,
+                onPermissionRequest: _onPermissionRequest,
                 onCloseWindow: (controller) => _closePopupWindow(windowId),
                 onLoadStart: (controller, url) {
                   _setPopupLoading(windowId, true);

@@ -425,6 +425,37 @@ for sign-in does not. Blob, `data:` and same-origin URLs are handled. An
 credentials and is left to the platform — in a WebView, that means it is not
 saved; the app does not silently claim otherwise.
 
+## Page permissions in the WebView
+
+The in-app Harness can use the microphone when a Harness page or one of its
+plugins calls `getUserMedia` for voice input. The app answers the WebView's
+permission request for exactly one thing: the microphone, requested by the
+page's own origin. A third-party frame, a popup on another origin, a camera
+request, or a camera-and-microphone request is denied; the app does not pass
+camera capture to a page.
+
+- **Android** declares `RECORD_AUDIO` and asks for it at that moment
+  (`MicrophoneChannel`), then grants the WebView request only after the system
+  dialog allows it. A refusal denies the page request; the page can ask again.
+- **iOS and macOS** use the WebView's own capture prompt; the app bundle
+  carries `NSMicrophoneUsageDescription`, and the macOS builds add the
+  `com.apple.security.device.audio-input` entitlement for the sandbox.
+- **Windows** lets WebView2 show its default permission prompt; Windows'
+  microphone privacy setting still has the final say.
+- **Linux** opens the Harness in the system browser, so the browser owns the
+  permission.
+
+The page URL and the request origin are compared as origins (scheme, host and
+effective port), never by string prefix, so `https://host` and
+`https://host:443` match while another port does not. The camera scanner's own
+permission is separate and unchanged.
+
+The WebView only exposes audio capture on a secure origin — https (the tunnel)
+or localhost (the local deployment and the in-app forwarder) — so a direct
+connection to a plain-http LAN address cannot ask for the microphone. That is
+the web platform's rule, not the app's; the same page over https or localhost
+can.
+
 ## Optional background running
 
 Both mobile builds can keep the whole Easy DSH app alive after it is

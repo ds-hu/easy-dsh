@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **The in-app Harness can use the microphone.** A page or plugin that calls
+  `getUserMedia` now receives audio when the request comes from the Harness's
+  own origin and asks only for the microphone. Android asks for `RECORD_AUDIO`
+  at that moment and grants the page after the system dialog; iOS and macOS
+  use WebKit's prompt with the bundle's usage description, macOS adds the
+  audio-input sandbox entitlement, and Windows lets WebView2 prompt. Camera
+  requests (including camera-and-microphone) stay denied, and a third-party
+  frame's request is denied too.
+
 ## 0.4.3
 
 - **Background running is an app-wide permission, not a local-DSH feature.**

@@ -10,8 +10,9 @@ Read [README.md](README.md) for the product view and
 - `lib/` — the app: `src/state` (the one model), `src/ui` (screens and
   widgets; `src/ui/local` is the local-deployment surface,
   `src/ui/browser/browser_gestures.dart` is the injected WebView gesture
-  script and `src/ui/browser/harness_download_script.dart` the injected
-  download script), `src/theme` (tokens and themes), `src/platform`
+  script, `src/ui/browser/harness_download_script.dart` the injected download
+  script, and `src/ui/browser/microphone.dart` the WebView microphone policy),
+  `src/theme` (tokens and themes), `src/platform`
   (capability switches and the link opener), `src/storage` (the book and
   appearance files), `src/connect` (the direct session and its HTTP probe),
   `src/downloads` (saving a file the Harness page downloads, with the

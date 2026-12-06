@@ -14,11 +14,15 @@ import io.flutter.plugin.common.MethodChannel
  * `lib/src/local/proot_runtime.dart`), so no plugin and no additional JNI are
  * involved. The About page's update flow is wired in [UpdateChannel], the
  * optional background-running foreground service in [BackgroundRunChannel],
- * and saving a file the Harness page downloaded in [DownloadChannel].
+ * saving a file the Harness page downloaded in [DownloadChannel], and the
+ * WebView's microphone permission in [MicrophoneChannel].
  */
 class MainActivity : FlutterActivity() {
     /** The background-running channel, kept to forward permission callbacks. */
     private var backgroundRun: BackgroundRunChannel? = null
+
+    /** The WebView microphone channel, kept to forward the permission answer. */
+    private var microphone: MicrophoneChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -44,6 +48,9 @@ class MainActivity : FlutterActivity() {
         // Saving a downloaded file: MediaStore into the shared Downloads
         // folder on Android 10+, the app's own external Download folder below.
         DownloadChannel(this).register(flutterEngine)
+        // The microphone a Harness page asks its WebView for. The channel
+        // suspends the Dart call until the system dialog answers.
+        microphone = MicrophoneChannel(this).also { it.register(flutterEngine) }
     }
 
     override fun onRequestPermissionsResult(
@@ -55,6 +62,7 @@ class MainActivity : FlutterActivity() {
         // completes its own suspended notification request.
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         backgroundRun?.onRequestPermissionsResult(requestCode)
+        microphone?.onRequestPermissionsResult(requestCode)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -68,5 +76,6 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         backgroundRun?.onResume()
+        microphone?.onResume()
     }
 }
