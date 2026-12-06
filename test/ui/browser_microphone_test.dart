@@ -22,10 +22,11 @@ final class _FakePermission implements MicrophonePermission {
 
 PermissionRequest _request({
   String origin = 'https://harness.example',
-  List<PermissionResourceType> resources = const [
-    PermissionResourceType.MICROPHONE,
-  ],
-}) => PermissionRequest(origin: WebUri(origin), resources: resources);
+  List<PermissionResourceType>? resources,
+}) => PermissionRequest(
+  origin: WebUri(origin),
+  resources: resources ?? [PermissionResourceType.MICROPHONE],
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -111,7 +112,7 @@ void main() {
       final microphone = BrowserMicrophone(permission: gate);
 
       final response = await microphone.handle(
-        _request(resources: const [PermissionResourceType.CAMERA]),
+        _request(resources: [PermissionResourceType.CAMERA]),
         pageUrl: Uri.parse('https://harness.example/'),
       );
 
@@ -124,9 +125,7 @@ void main() {
       final microphone = BrowserMicrophone(permission: gate);
 
       final response = await microphone.handle(
-        _request(
-          resources: const [PermissionResourceType.CAMERA_AND_MICROPHONE],
-        ),
+        _request(resources: [PermissionResourceType.CAMERA_AND_MICROPHONE]),
         pageUrl: Uri.parse('https://harness.example/'),
       );
 

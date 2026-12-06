@@ -69,7 +69,7 @@ final class BrowserMicrophone {
       // WebKit (iOS, macOS) and WebView2 (Windows) have their own prompt.
       return PermissionResponse(
         action: PermissionResponseAction.PROMPT,
-        resources: const [PermissionResourceType.MICROPHONE],
+        resources: [PermissionResourceType.MICROPHONE],
       );
     }
     return await gate.ensure() ? _grant() : _deny();
@@ -94,11 +94,10 @@ final class BrowserMicrophone {
 
   static PermissionResponse _grant() => PermissionResponse(
     action: PermissionResponseAction.GRANT,
-    resources: const [PermissionResourceType.MICROPHONE],
+    resources: [PermissionResourceType.MICROPHONE],
   );
 
-  static PermissionResponse _deny() =>
-      PermissionResponse(action: PermissionResponseAction.DENY);
+  static PermissionResponse _deny() => PermissionResponse();
 }
 
 /// The Android side of [MicrophonePermission]: requests `RECORD_AUDIO` once
