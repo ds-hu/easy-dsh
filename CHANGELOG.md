@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.5
 
 - **Android WebView microphone capture now actually starts.** The app declared
   and requested `RECORD_AUDIO`, but Android's WebView audio manager also needs
