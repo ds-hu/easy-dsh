@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3
 
 - **Background running is an app-wide permission, not a local-DSH feature.**
   Turning it on in **Settings** already asked Android for the battery
