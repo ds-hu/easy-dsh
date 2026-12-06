@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.4
 
 - **The in-app Harness can use the microphone.** A page or plugin that calls
   `getUserMedia` now receives audio when the request comes from the Harness's
