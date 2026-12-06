@@ -23,9 +23,14 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <!-- A Harness page or plugin can ask its WebView for the microphone (voice
-         input). The runtime permission is requested by MicrophoneChannel at
-         that moment, and only the page's own origin is granted. -->
+         input). RECORD_AUDIO is requested by MicrophoneChannel at that moment,
+         and only the page's own origin is granted. MODIFY_AUDIO_SETTINGS is a
+         normal, install-time permission that WebView's audio manager needs
+         before it opens a capture device; without it getUserMedia fails with
+         NotReadableError: Could not start audio source even after RECORD_AUDIO
+         is allowed. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
     <application
         android:label="Easy DSH"

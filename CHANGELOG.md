@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Android WebView microphone capture now actually starts.** The app declared
+  and requested `RECORD_AUDIO`, but Android's WebView audio manager also needs
+  the normal, install-time `MODIFY_AUDIO_SETTINGS` before it opens a capture
+  device. Without it, the official voice-input plugin's `getUserMedia` failed
+  with `NotReadableError: Could not start audio source` even after the
+  recording permission was allowed, which read as "no microphone permission".
+  The manifest now declares both; the runtime request and the page's
+  own-origin check are unchanged.
+
 ## 0.4.4
 
 - **The in-app Harness can use the microphone.** A page or plugin that calls

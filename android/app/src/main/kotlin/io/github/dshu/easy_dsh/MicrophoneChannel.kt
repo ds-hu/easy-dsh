@@ -16,6 +16,12 @@ import io.flutter.plugin.common.MethodChannel
  * [Manifest.permission.RECORD_AUDIO]; a denial is a normal `false`, not an
  * error, so the WebView request is denied rather than left hanging.
  *
+ * The manifest also declares `MODIFY_AUDIO_SETTINGS`, a normal install-time
+ * permission: WebView's audio manager refuses to open a capture device
+ * without it, and the failure surfaces as `NotReadableError: Could not start
+ * audio source` before any `AudioRecord` exists. `RECORD_AUDIO` alone is not
+ * enough even after the user allows it.
+ *
  * [MainActivity] forwards `onRequestPermissionsResult` and `onResume` here.
  * `onResume` is the last-resort completion for builds that dismiss the dialog
  * without delivering a result.

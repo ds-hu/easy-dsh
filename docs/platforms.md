@@ -434,9 +434,14 @@ page's own origin. A third-party frame, a popup on another origin, a camera
 request, or a camera-and-microphone request is denied; the app does not pass
 camera capture to a page.
 
-- **Android** declares `RECORD_AUDIO` and asks for it at that moment
-  (`MicrophoneChannel`), then grants the WebView request only after the system
-  dialog allows it. A refusal denies the page request; the page can ask again.
+- **Android** declares `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`, asks for
+  `RECORD_AUDIO` at that moment (`MicrophoneChannel`), and grants the WebView
+  request only after the system dialog allows it. WebView's audio manager needs
+  both permissions before it opens a capture device; with only `RECORD_AUDIO`,
+  `getUserMedia` fails with `NotReadableError: Could not start audio source`
+  even after the user allows recording. `MODIFY_AUDIO_SETTINGS` is a normal
+  install-time permission and adds no prompt. A refusal denies the page
+  request; the page can ask again.
 - **iOS and macOS** use the WebView's own capture prompt; the app bundle
   carries `NSMicrophoneUsageDescription`, and the macOS builds add the
   `com.apple.security.device.audio-input` entitlement for the sandbox.
