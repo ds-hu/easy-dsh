@@ -605,6 +605,12 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
     );
   }
 
+  /// The optional document preview engine: what a local deployment needs to
+  /// show Word and PowerPoint files in the Harness sidebar.
+  ///
+  /// The action is full width and the state is a sentence, so the card reads
+  /// the same in both languages and at any text size; a row of label and
+  /// button would wrap badly on a narrow phone.
   Widget _officeSection(
     BuildContext context,
     AppLocalizations l10n,
@@ -612,7 +618,7 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
     LocalController controller,
     bool busy,
   ) {
-    final officeInstalled = controller.versions.officeInstalled;
+    final installed = controller.versions.officeInstalled;
     final caption = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: colors.inkMuted);
     final actionDisabled = busy || controller.busy || _installingOffice;
@@ -622,40 +628,34 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
         SectionLabel(l10n.localDocTools),
         Panel(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      officeInstalled
-                          ? l10n.localDocToolsInstalled
-                          : l10n.localDocToolsMissing,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-                  if (!officeInstalled) ...[
-                    const SizedBox(width: DshSpace.xs),
-                    OutlinedButton(
-                      onPressed: actionDisabled
-                          ? null
-                          : () => unawaited(_installOffice()),
-                      child: Text(
-                        _installingOffice
-                            ? l10n.localDocToolsInstalling
-                            : l10n.localDocToolsInstall,
-                      ),
-                    ),
-                  ],
-                ],
+              Text(
+                installed
+                    ? l10n.localDocToolsInstalled
+                    : l10n.localDocToolsMissing,
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: DshSpace.xxs),
-              Text(l10n.localDocToolsHelp, style: caption),
+              Text(
+                _installingOffice
+                    ? l10n.localDocToolsInstalling
+                    : l10n.localDocToolsHelp,
+                style: caption,
+              ),
               if (_installingOffice) ...[
                 const SizedBox(height: DshSpace.sm),
                 LocalStepList(
                   steps: controller.steps,
                   progress: controller.progress,
+                ),
+              ] else if (!installed) ...[
+                const SizedBox(height: DshSpace.sm),
+                OutlinedButton(
+                  onPressed: actionDisabled
+                      ? null
+                      : () => unawaited(_installOffice()),
+                  child: Text(l10n.localDocToolsInstall),
                 ),
               ],
             ],
