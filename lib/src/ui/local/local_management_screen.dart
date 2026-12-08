@@ -341,10 +341,11 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
           ],
           if (installed) ...[
             _updatesSection(context, l10n, colors, controller, busy),
-            _officeSection(context, l10n, colors, controller, busy),
             _filesSection(context, l10n, current),
           ],
           _startupSection(context, l10n, model, current, busy),
+          if (installed)
+            _officeSection(context, l10n, colors, controller, busy),
           if (hasFacts)
             Disclosure(
               key: const ValueKey('local-manage-advanced'),

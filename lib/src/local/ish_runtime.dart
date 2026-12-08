@@ -10,6 +10,7 @@ import 'package:archive/archive_io.dart';
 import 'package:easy_dsh_core/easy_dsh_core.dart';
 import 'package:path/path.dart' as p;
 
+import 'doc_tools.dart';
 import 'host_process.dart'
     show
         DshWebAnnouncement,
@@ -17,7 +18,6 @@ import 'host_process.dart'
         parseDshWebAnnouncement,
         redactDshWebLaunchToken,
         summarizeHostFailure;
-import 'doc_tools.dart';
 import 'ish_lines.dart';
 import 'ish_native.dart';
 import 'runtime.dart';

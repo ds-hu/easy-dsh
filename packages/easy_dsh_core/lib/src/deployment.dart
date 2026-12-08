@@ -161,7 +161,6 @@ final class LocalEnvironmentConfig {
     runtime: LocalRuntimeKind.host,
     distroId: 'host',
     port: 0,
-    withOffice: false,
   );
 
   /// Decodes a stored configuration.
