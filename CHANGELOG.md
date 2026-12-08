@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.6
+
+- **Word and PowerPoint files preview in a local DSH.** DSH renders `.doc`,
+  `.docx`, `.ppt` and `.pptx` in its sidebar by converting them through
+  `@deepseek-ai/libreoffice-kit-wasm`, a package that is not a dependency of
+  DSH itself, so a local deployment never had it and the page answered a
+  preview with "文档预览不可用". The deploy form now offers it as a switch —
+  **文档处理工具**, captioned 处理word pdf ppt 等等的用户可以勾选 — off by
+  default because the engine is about 146 MB of WebAssembly that nothing else
+  in the app uses.
+- **An existing deployment can add it without being deployed again.** The
+  local assistant screen says whether the document tools are installed and
+  installs them into a running deployment, with the same step list and the
+  same log as a deployment. Updating DSH leaves them alone; on Android, where
+  the npm tree is a project that npm rebuilds from its manifest, an update
+  puts back the package it pruned.
+
 ## 0.4.5
 
 - **Android WebView microphone capture now actually starts.** The app declared
