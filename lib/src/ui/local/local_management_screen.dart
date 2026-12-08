@@ -41,6 +41,7 @@ final class LocalManagementScreen extends StatefulWidget {
 final class _LocalManagementScreenState extends State<LocalManagementScreen> {
   bool _checkingUpdate = false;
   bool _updating = false;
+  bool _installingOffice = false;
   bool _removing = false;
 
   @override
@@ -84,6 +85,14 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
     setState(() => _updating = true);
     await controller.updateDsh();
     if (mounted) setState(() => _updating = false);
+  }
+
+  Future<void> _installOffice() async {
+    final controller = AppScope.read(context).local;
+    if (controller == null || _installingOffice) return;
+    setState(() => _installingOffice = true);
+    await controller.installOffice();
+    if (mounted) setState(() => _installingOffice = false);
   }
 
   Future<void> _retry(LocalController controller) async {
@@ -332,6 +341,7 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
           ],
           if (installed) ...[
             _updatesSection(context, l10n, colors, controller, busy),
+            _officeSection(context, l10n, colors, controller, busy),
             _filesSection(context, l10n, current),
           ],
           _startupSection(context, l10n, model, current, busy),
@@ -581,6 +591,66 @@ final class _LocalManagementScreenState extends State<LocalManagementScreen> {
                 Text(l10n.localUpToDate, style: caption),
               ],
               if (_updating) ...[
+                const SizedBox(height: DshSpace.sm),
+                LocalStepList(
+                  steps: controller.steps,
+                  progress: controller.progress,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _officeSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    DshColors colors,
+    LocalController controller,
+    bool busy,
+  ) {
+    final officeInstalled = controller.versions.officeInstalled;
+    final caption = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: colors.inkMuted);
+    final actionDisabled = busy || controller.busy || _installingOffice;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(l10n.localDocTools),
+        Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      officeInstalled
+                          ? l10n.localDocToolsInstalled
+                          : l10n.localDocToolsMissing,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  if (!officeInstalled) ...[
+                    const SizedBox(width: DshSpace.xs),
+                    OutlinedButton(
+                      onPressed: actionDisabled
+                          ? null
+                          : () => unawaited(_installOffice()),
+                      child: Text(
+                        _installingOffice
+                            ? l10n.localDocToolsInstalling
+                            : l10n.localDocToolsInstall,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: DshSpace.xxs),
+              Text(l10n.localDocToolsHelp, style: caption),
+              if (_installingOffice) ...[
                 const SizedBox(height: DshSpace.sm),
                 LocalStepList(
                   steps: controller.steps,

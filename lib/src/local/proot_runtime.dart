@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 
 import 'android_native.dart';
 import 'directory_files.dart';
+import 'doc_tools.dart';
 import 'download.dart';
 import 'environment_patch.dart';
 import 'guest_libraries.dart';
@@ -229,6 +230,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   @override
   Future<void> install({
     required String distroId,
+    bool withOffice = false,
     required void Function(LocalDeployEvent event) onEvent,
   }) async {
     var step = LocalStep.runtime;
@@ -371,6 +373,37 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         );
       }
 
+      step = LocalStep.office;
+      if (!withOffice) {
+        _emitStep(
+          onEvent,
+          LocalStep.office,
+          LocalStepState.skipped,
+          detail: 'not selected',
+        );
+      } else if (!freshRootfs && await _hasOfficeInstalled()) {
+        _emitStep(
+          onEvent,
+          LocalStep.office,
+          LocalStepState.skipped,
+          detail: 'already installed',
+        );
+      } else {
+        _emitStep(
+          onEvent,
+          LocalStep.office,
+          LocalStepState.running,
+          detail: docToolsSpec,
+        );
+        await _provisionOffice(native, onEvent);
+        _emitStep(
+          onEvent,
+          LocalStep.office,
+          LocalStepState.done,
+          detail: docToolsPackage,
+        );
+      }
+
       step = LocalStep.check;
       _emitStep(onEvent, LocalStep.check, LocalStepState.running);
       final version = await _installedDshVersion(native);
@@ -415,6 +448,51 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
   }
 
   @override
+  Future<void> installOffice({
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    final native = await _requireNative();
+    if (!await _rootfsReady()) {
+      throw const LocalRuntimeException(
+        'rootfs_missing',
+        'install the local deployment first',
+      );
+    }
+    _emitStep(
+      onEvent,
+      LocalStep.office,
+      LocalStepState.running,
+      detail: docToolsSpec,
+    );
+    try {
+      await _provisionOffice(native, onEvent);
+      _emitStep(
+        onEvent,
+        LocalStep.office,
+        LocalStepState.done,
+        detail: docToolsPackage,
+      );
+    } on LocalRuntimeException catch (error) {
+      _emitStep(
+        onEvent,
+        LocalStep.office,
+        LocalStepState.failed,
+        detail: error.detail ?? error.code,
+      );
+      rethrow;
+    } catch (error) {
+      final mapped = _asRuntimeError(error, 'npm_failed');
+      _emitStep(
+        onEvent,
+        LocalStep.office,
+        LocalStepState.failed,
+        detail: mapped.detail ?? mapped.code,
+      );
+      throw mapped;
+    }
+  }
+
+  @override
   Future<void> updateDsh({
     required void Function(LocalDeployEvent event) onEvent,
   }) async {
@@ -438,6 +516,11 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         detail: 'already installed',
       );
     }
+    // A project install rebuilds the tree from the manifest, so npm prunes any
+    // package the install did not ask for; whether the document tools were
+    // there has to be read before DSH is reinstalled.
+    final officeWasInstalled = await _hasOfficeInstalled();
+    var step = LocalStep.dsh;
     _emitStep(
       onEvent,
       LocalStep.dsh,
@@ -466,6 +549,31 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         LocalStepState.done,
         detail: '@deepseek-ai/dsh $version',
       );
+      // Restore the document tools the same update just pruned. They are the
+      // user's choice, not part of DSH, so the step says why it runs.
+      step = LocalStep.office;
+      if (officeWasInstalled) {
+        _emitStep(
+          onEvent,
+          LocalStep.office,
+          LocalStepState.running,
+          detail: docToolsSpec,
+        );
+        await _provisionOffice(native, onEvent);
+        _emitStep(
+          onEvent,
+          LocalStep.office,
+          LocalStepState.done,
+          detail: docToolsPackage,
+        );
+      } else {
+        _emitStep(
+          onEvent,
+          LocalStep.office,
+          LocalStepState.skipped,
+          detail: 'not installed',
+        );
+      }
       _emitStep(onEvent, LocalStep.check, LocalStepState.running);
       _emitStep(
         onEvent,
@@ -476,7 +584,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     } on LocalRuntimeException catch (error) {
       _emitStep(
         onEvent,
-        LocalStep.dsh,
+        step,
         LocalStepState.failed,
         detail: error.detail ?? error.code,
       );
@@ -485,7 +593,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       final mapped = _asRuntimeError(error, 'npm_failed');
       _emitStep(
         onEvent,
-        LocalStep.dsh,
+        step,
         LocalStepState.failed,
         detail: mapped.detail ?? mapped.code,
       );
@@ -721,6 +829,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     final npm = _stringField(marker, 'npm');
     final dsh = _stringField(marker, 'dsh');
     final rootfs = _stringField(marker, 'label');
+    final officeInstalled = await _hasOfficeInstalled();
     if (node != null && npm != null && dsh != null) {
       return LocalVersions(
         node: node,
@@ -728,6 +837,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         dsh: dsh,
         rootfs: rootfs,
         arch: arch?.label,
+        officeInstalled: officeInstalled,
       );
     }
     // A deployment installed by an older version has no versions in its
@@ -739,6 +849,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
       dsh: dsh ?? probed.dsh,
       rootfs: rootfs,
       arch: arch?.label,
+      officeInstalled: officeInstalled,
     );
     await _writeMarkerVersions(
       node: merged.node,
@@ -1874,6 +1985,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     required List<Uri?> registries,
     required List<String> packages,
     required Duration timeout,
+    LocalStep step = LocalStep.dsh,
     bool bestEffort = false,
     bool preferOffline = false,
   }) async {
@@ -1892,7 +2004,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
           command: command.toString(),
           failureCode: 'npm_failed',
           timeout: timeout,
-          onLine: (line) => _emitLog(onEvent, LocalStep.dsh, line),
+          onLine: (line) => _emitLog(onEvent, step, line),
         );
         if (result.exitCode == 0) return result;
         problems.add(
@@ -1910,11 +2022,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
         ? 'npm install failed'
         : problems.join('; ');
     if (bestEffort) {
-      _emitLog(
-        onEvent,
-        LocalStep.dsh,
-        '[dsh tree] extra npm pass skipped: $detail]',
-      );
+      _emitLog(onEvent, step, '[dsh tree] extra npm pass skipped: $detail]');
       return null;
     }
     throw LocalRuntimeException('npm_failed', detail);
@@ -2106,6 +2214,25 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     } on FileSystemException {
       return null;
     }
+  }
+
+  Future<bool> _hasOfficeInstalled() => hasDocTools(
+    Directory(p.join(_rootfs.path, 'opt', 'dsh', 'lib', 'node_modules')),
+  );
+
+  Future<void> _provisionOffice(
+    AndroidNativeInfo native,
+    void Function(LocalDeployEvent event) onEvent,
+  ) async {
+    final registries = await _npmRegistries();
+    await _npmInstall(
+      native,
+      onEvent,
+      registries: registries,
+      packages: const <String>[docToolsSpec],
+      timeout: const Duration(minutes: 15),
+      step: LocalStep.office,
+    );
   }
 
   Future<String?> _installedDshVersion(AndroidNativeInfo native) async {
@@ -2355,6 +2482,7 @@ final class ProotRuntime implements LocalEnvironmentRuntime {
     LocalStep.base => 'apt_failed',
     LocalStep.node => 'node_download_failed',
     LocalStep.dsh => 'npm_failed',
+    LocalStep.office => 'npm_failed',
     LocalStep.check => 'npm_failed',
   };
 

@@ -346,7 +346,7 @@ final class LocalController extends ChangeNotifier {
   ///
   /// The book already owns this local assistant; a failed install is left in
   /// place so the user can retry, and never deletes a working rootfs.
-  Future<void> install({String? distroId}) async {
+  Future<void> install({String? distroId, bool? withOffice}) async {
     if (_busy) return;
     // A prewarm may be booting the old environment. Installing over it would
     // race two runtimes on one rootfs; finish the boot, then replace it.
@@ -370,12 +370,18 @@ final class LocalController extends ChangeNotifier {
     _notify();
     try {
       final chosen = _chooseDistro(distroId);
-      if (chosen != null && chosen != _config.distroId) {
-        _config = _config.copyWith(distroId: chosen);
+      final chosenOffice = withOffice ?? _config.withOffice;
+      if ((chosen != null && chosen != _config.distroId) ||
+          chosenOffice != _config.withOffice) {
+        _config = _config.copyWith(
+          distroId: chosen ?? _config.distroId,
+          withOffice: chosenOffice,
+        );
         await _persist(_config);
       }
       await _runtime.install(
         distroId: _config.distroId,
+        withOffice: _config.withOffice,
         onEvent: _onDeployEvent,
       );
       _probe = await _runtime.probe();
@@ -386,6 +392,44 @@ final class LocalController extends ChangeNotifier {
       _fail(error.code, error.detail);
     } on Object catch (error) {
       _fail('install_failed', error.toString());
+    } finally {
+      _busy = false;
+      _notify();
+    }
+  }
+
+  /// Installs optional document tools into an already deployed environment.
+  Future<void> installOffice() async {
+    if (_busy || !installed) return;
+    final booting = _startInFlight;
+    if (booting != null) {
+      try {
+        await booting;
+      } on Object {
+        // The install still proceeds; the boot's failure is stale.
+      }
+    }
+    if (_busy) return;
+    _busy = true;
+    _errorCode = null;
+    _errorDetail = null;
+    _steps.clear();
+    _seedSteps();
+    final wasRunning = running;
+    _notify();
+    try {
+      if (wasRunning) await _stopServer();
+      await _runtime.installOffice(onEvent: _onDeployEvent);
+      _versions = await _readVersions();
+      if (!_config.withOffice) {
+        _config = _config.copyWith(withOffice: true);
+        await _persist(_config);
+      }
+      if (wasRunning) await start();
+    } on LocalRuntimeException catch (error) {
+      _fail(error.code, error.detail);
+    } on Object catch (error) {
+      _fail('office_install_failed', error.toString());
     } finally {
       _busy = false;
       _notify();
@@ -874,6 +918,7 @@ final class LocalController extends ChangeNotifier {
     LocalRuntimeKind.host => const [
       LocalStep.node,
       LocalStep.dsh,
+      LocalStep.office,
       LocalStep.check,
     ],
     LocalRuntimeKind.proot || LocalRuntimeKind.ish => LocalStep.values,

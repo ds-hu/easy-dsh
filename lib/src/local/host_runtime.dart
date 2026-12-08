@@ -9,6 +9,7 @@ import 'package:easy_dsh_core/easy_dsh_core.dart' as core;
 import 'package:path/path.dart' as p;
 
 import 'directory_files.dart';
+import 'doc_tools.dart';
 import 'download.dart';
 import 'host_layout.dart';
 import 'host_process.dart';
@@ -193,6 +194,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
   @override
   Future<void> install({
     required String distroId,
+    bool withOffice = false,
     required void Function(LocalDeployEvent event) onEvent,
   }) async {
     if (!_supported) {
@@ -252,6 +254,18 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       step = LocalStep.dsh;
       await _installDsh(node, onEvent);
 
+      step = LocalStep.office;
+      if (withOffice) {
+        await _installOfficePackage(node, onEvent);
+      } else {
+        _emit(
+          onEvent,
+          LocalStep.office,
+          LocalStepState.skipped,
+          detail: 'not selected',
+        );
+      }
+
       step = LocalStep.check;
       _emit(onEvent, LocalStep.check, LocalStepState.running);
       final version = await _dshVersion(node);
@@ -273,6 +287,38 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       _emit(
         onEvent,
         step,
+        LocalStepState.failed,
+        detail: mapped.detail ?? mapped.code,
+      );
+      throw mapped;
+    }
+  }
+
+  @override
+  Future<void> installOffice({
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    if (!_supported) {
+      throw LocalRuntimeException(
+        'unsupported_platform',
+        'the desktop runtime needs Linux, macOS or Windows',
+      );
+    }
+    try {
+      final node = await _locateNode();
+      if (node == null) {
+        throw const LocalRuntimeException(
+          'dsh_install_failed',
+          'no Node.js runtime is installed',
+        );
+      }
+      await _installOfficePackage(node, onEvent);
+      _invalidateFacts();
+    } on Object catch (error) {
+      final mapped = _asRuntimeError(LocalStep.office, error);
+      _emit(
+        onEvent,
+        LocalStep.office,
         LocalStepState.failed,
         detail: mapped.detail ?? mapped.code,
       );
@@ -307,6 +353,15 @@ final class HostRuntime implements LocalEnvironmentRuntime {
         );
       }
       await _installDsh(node, onEvent);
+
+      // An update replaces DSH only: the document tools the user chose are
+      // left exactly as they are.
+      _emit(
+        onEvent,
+        LocalStep.office,
+        LocalStepState.skipped,
+        detail: 'left as installed',
+      );
 
       step = LocalStep.check;
       _emit(onEvent, LocalStep.check, LocalStepState.running);
@@ -555,8 +610,22 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       dsh: await _dshVersion(node),
       rootfs: platformLabel,
       arch: arch,
+      officeInstalled: await _officeInstalled(),
     );
   }
+
+  /// Whether the document preview engine sits in the app's npm prefix.
+  ///
+  /// A global prefix nests packages under `lib/node_modules` on POSIX and
+  /// directly under `node_modules` on Windows.
+  Future<bool> _officeInstalled() => hasDocTools(
+    Directory(
+      p.join(
+        _layout.npmGlobal.path,
+        _windows ? 'node_modules' : p.join('lib', 'node_modules'),
+      ),
+    ),
+  );
 
   @override
   Future<LocalFileSystem> files() async {
@@ -923,6 +992,61 @@ final class HostRuntime implements LocalEnvironmentRuntime {
       detail: version == null
           ? '@deepseek-ai/dsh@latest'
           : '@deepseek-ai/dsh $version',
+    );
+  }
+
+  /// `npm install -g @deepseek-ai/libreoffice-kit-wasm` into the app's npm
+  /// prefix, with the output streamed to the deployment log.
+  Future<void> _installOfficePackage(
+    _NodeRuntime node,
+    void Function(LocalDeployEvent event) onEvent,
+  ) async {
+    await _layout.support.create(recursive: true);
+    await _layout.npmGlobal.create(recursive: true);
+    final prefix = _layout.npmGlobal.path;
+    final prefixArgument = _windows ? p.windows.basename(prefix) : prefix;
+    final command = npmInstallCommand(
+      npm: node.npmExecutable,
+      prefix: prefixArgument,
+      package: docToolsSpec,
+    );
+    _emit(
+      onEvent,
+      LocalStep.office,
+      LocalStepState.running,
+      detail: 'npm install -g $docToolsSpec',
+    );
+    final childEnvironment = buildChildEnvironment(
+      base: _environment,
+      pathPrefixes: _pathPrefixes(node),
+      home: _layout.home.path,
+      dshHome: _layout.dshHome.path,
+      extra: <String, String>{'npm_config_prefix': prefix},
+      windows: _windows,
+    );
+    final result = await _runStreaming(
+      command,
+      environment: childEnvironment,
+      workingDirectory: _layout.support.path,
+      timeout: _installTimeout,
+      failureCode: 'dsh_install_failed',
+      onLine: (line) => _emitLog(onEvent, LocalStep.office, line),
+    );
+    if (result.exitCode != 0) {
+      throw LocalRuntimeException(
+        'dsh_install_failed',
+        summarizeHostFailure(
+          exitCode: result.exitCode,
+          stderr: result.stderr,
+          stdout: result.stdout,
+        ),
+      );
+    }
+    _emit(
+      onEvent,
+      LocalStep.office,
+      LocalStepState.done,
+      detail: docToolsPackage,
     );
   }
 
@@ -1322,7 +1446,7 @@ final class HostRuntime implements LocalEnvironmentRuntime {
 
   String _fallbackCode(LocalStep step) => switch (step) {
     LocalStep.node => 'node_download_failed',
-    LocalStep.dsh => 'dsh_install_failed',
+    LocalStep.dsh || LocalStep.office => 'dsh_install_failed',
     LocalStep.check => 'dsh_version_failed',
     LocalStep.runtime ||
     LocalStep.rootfs ||

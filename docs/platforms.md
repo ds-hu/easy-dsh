@@ -153,8 +153,24 @@ what each build supports for those three, and the native details behind them.
   endpoint first. The server prefers loopback port 3080 and falls back to a
   free port only when 3080 is taken, so the WebView origin (and DSH's cookies
   and local storage) survive app restarts.
+- **The Office preview engine is optional and installed on request.** DSH
+  renders `.doc`, `.docx`, `.ppt` and `.pptx` in its sidebar by converting them
+  through `@deepseek-ai/libreoffice-kit-wasm`; when that package is missing the
+  page answers "文档预览不可用" instead. It is LibreOffice compiled to
+  WebAssembly (~146 MB unpacked) and nothing else uses it, so the deploy form
+  offers it as a switch ("文档处理工具") and leaves it off by default. Choosing
+  it installs the package in the DSH step's own npm project
+  (`/opt/dsh/lib`, or the app's npm prefix on desktop), and the local
+  management screen reports whether it is present and can install it later
+  without touching the rest of the environment. The package is
+  architecture-independent — it is WebAssembly, not a native build — so the
+  same choice works on every local runtime.
 - Updating DSH reinstalls the npm package, reruns the tree diet, and leaves
-  sandbox data alone.
+  sandbox data alone. The document tools survive an update: a project install
+  rebuilds the tree from the manifest and prunes anything it did not ask for,
+  so the runtime reads whether they were there before reinstalling DSH and
+  puts them back when they were (on desktop and iSH the global install is
+  additive and nothing is pruned).
   Removing the deployment deletes the rootfs, sandbox files, downloads and the
   assistant record in one confirmed action. Choosing another Ubuntu series
   re-provisions the rootfs; the previous one is swapped out atomically.

@@ -375,13 +375,13 @@ final class AppModel extends ChangeNotifier {
   }
 
   /// Installs (or retries installing) the local environment.
-  Future<void> installLocal({String? distroId}) async {
+  Future<void> installLocal({String? distroId, bool? withOffice}) async {
     final controller = await ensureLocal();
     if (controller == null) return;
     if (controller.distros.isEmpty && !controller.distrosLoaded) {
       await controller.loadDistros();
     }
-    await controller.install(distroId: distroId);
+    await controller.install(distroId: distroId, withOffice: withOffice);
     _notify();
   }
 

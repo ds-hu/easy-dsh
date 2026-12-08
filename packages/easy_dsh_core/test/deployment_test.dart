@@ -39,6 +39,7 @@ void main() {
           EnvVar(name: 'FOO', value: 'bar'),
           EnvVar(name: 'OPENAI_API_KEY', value: 'sk-test'),
         ],
+        withOffice: true,
       );
       final decoded = LocalEnvironmentConfig.fromJson(config.toJson());
       expect(decoded.runtime, LocalRuntimeKind.proot);
@@ -46,6 +47,7 @@ void main() {
       expect(decoded.port, 3080);
       expect(decoded.env, config.env);
       expect(decoded.environment, {'FOO': 'bar', 'OPENAI_API_KEY': 'sk-test'});
+      expect(decoded.withOffice, isTrue);
     });
 
     test('freezes the decoded environment', () {
@@ -167,11 +169,13 @@ void main() {
         distroId: 'alpine-3.24',
         port: 3080,
         env: const <EnvVar>[EnvVar(name: 'A', value: '1')],
+        withOffice: true,
       );
       expect(config.runtime, LocalRuntimeKind.ish);
       expect(config.distroId, 'alpine-3.24');
       expect(config.port, 3080);
       expect(config.environment, {'A': '1'});
+      expect(config.withOffice, isTrue);
     });
 
     test('encodes the runtime as its stable code', () {

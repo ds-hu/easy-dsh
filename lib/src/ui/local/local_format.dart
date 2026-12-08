@@ -15,6 +15,7 @@ String stepLabel(AppLocalizations l10n, LocalStep step) => switch (step) {
   LocalStep.base => l10n.stepBase,
   LocalStep.node => l10n.stepNode,
   LocalStep.dsh => l10n.stepDsh,
+  LocalStep.office => l10n.stepOffice,
   LocalStep.check => l10n.stepCheck,
 };
 

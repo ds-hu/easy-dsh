@@ -17,6 +17,7 @@ import 'host_process.dart'
         parseDshWebAnnouncement,
         redactDshWebLaunchToken,
         summarizeHostFailure;
+import 'doc_tools.dart';
 import 'ish_lines.dart';
 import 'ish_native.dart';
 import 'runtime.dart';
@@ -187,6 +188,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
   @override
   Future<void> install({
     required String distroId,
+    bool withOffice = false,
     required void Function(LocalDeployEvent event) onEvent,
   }) async {
     final chosen = distroId.isEmpty ? IshRuntime.distroId : distroId;
@@ -239,6 +241,19 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       await _step(onEvent, LocalStep.dsh, () async {
         dshVersion = await _installDshPackage(onEvent);
       });
+      if (withOffice) {
+        await _step(onEvent, LocalStep.office, () async {
+          await _installDocTools(onEvent);
+        });
+      } else {
+        onEvent(
+          const LocalDeployEvent(
+            step: LocalStep.office,
+            state: LocalStepState.skipped,
+            detail: 'not selected',
+          ),
+        );
+      }
       await _step(onEvent, LocalStep.check, () async {
         await _verifySandbox(onEvent);
         final version = firstVersionLine(
@@ -263,6 +278,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
         node: nodeVersion,
         npm: npmVersion,
         dsh: dshVersion,
+        office: withOffice,
       );
     } on LocalRuntimeException {
       rethrow;
@@ -272,6 +288,38 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       throw _asRuntimeException(error, 'install_failed');
     } on Object catch (error) {
       throw LocalRuntimeException('install_failed', '$error');
+    }
+  }
+
+  @override
+  Future<void> installOffice({
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    final marker = await _readInstallMarker();
+    if (marker == null || !await _rootfsLooksComplete()) {
+      throw const LocalRuntimeException(
+        'rootfs_missing',
+        'install the local deployment first',
+      );
+    }
+    try {
+      await _ensureBooted();
+      await _step(onEvent, LocalStep.office, () async {
+        await _installDocTools(onEvent);
+      });
+      await _writeInstallMarker(
+        distro: _stringValue(marker['distro']) ?? distroId,
+        node: _stringValue(marker['node']),
+        npm: _stringValue(marker['npm']),
+        dsh: _stringValue(marker['dsh']),
+        office: true,
+      );
+    } on LocalRuntimeException {
+      rethrow;
+    } on IshBridgeException catch (error) {
+      throw _asRuntimeError(error, 'npm_failed');
+    } on Object catch (error) {
+      throw LocalRuntimeException('npm_failed', '$error');
     }
   }
 
@@ -305,6 +353,14 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       await _step(onEvent, LocalStep.dsh, () async {
         dshVersion = await _installDshPackage(onEvent);
       });
+      // Updating DSH never touches the document tools the user chose.
+      onEvent(
+        const LocalDeployEvent(
+          step: LocalStep.office,
+          state: LocalStepState.skipped,
+          detail: 'left as installed',
+        ),
+      );
       await _step(onEvent, LocalStep.check, () async {
         await _verifySandbox(onEvent);
       });
@@ -314,6 +370,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
         node: nodeVersion,
         npm: npmVersion,
         dsh: dshVersion,
+        office: existing?['office'] == true,
       );
     } on LocalRuntimeException {
       rethrow;
@@ -431,6 +488,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       dsh: _stringValue(marker['dsh']),
       rootfs: await _rootfsLabel(),
       arch: 'arm64',
+      officeInstalled: marker['office'] == true,
     );
   }
 
@@ -786,6 +844,37 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     return version;
   }
 
+  /// `npm install -g @deepseek-ai/libreoffice-kit-wasm`: the optional document
+  /// preview engine. Slow on the emulator (146 MB unpacked) but arch-neutral:
+  /// the engine is WebAssembly, so it needs no per-architecture build.
+  Future<void> _installDocTools(void Function(LocalDeployEvent) onEvent) async {
+    onEvent(
+      LocalDeployEvent.log(
+        LocalStep.office,
+        'npm install -g $docToolsSpec (several minutes on the emulator)',
+      ),
+    );
+    final install = await _exec(
+      'npm install -g $docToolsSpec --no-audit --no-fund',
+      timeout: npmTimeout,
+      step: LocalStep.office,
+      onEvent: onEvent,
+    );
+    if (install.exitCode != 0) {
+      throw LocalRuntimeException(
+        'npm_failed',
+        summarizeHostFailure(
+          exitCode: install.exitCode,
+          stdout: install.stdoutLines,
+          stderr: install.stderrLines,
+        ),
+      );
+    }
+    onEvent(
+      LocalDeployEvent.log(LocalStep.office, '$docToolsPackage installed'),
+    );
+  }
+
   Future<void> _verifySandbox(void Function(LocalDeployEvent) onEvent) async {
     final result = await _exec(
       'mkdir -p /root && '
@@ -980,7 +1069,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
   String _timeoutCodeForStep(LocalStep step) => switch (step) {
     LocalStep.base => 'base_packages_failed',
     LocalStep.node => 'node_missing',
-    LocalStep.dsh || LocalStep.check => 'npm_failed',
+    LocalStep.dsh || LocalStep.office || LocalStep.check => 'npm_failed',
     LocalStep.runtime => 'ish_boot_failed',
     LocalStep.rootfs => 'rootfs_extract_failed',
   };
@@ -1000,11 +1089,15 @@ final class IshRuntime implements LocalEnvironmentRuntime {
     }
   }
 
+  /// Rewrites the install marker. [office] is the document-tool state the
+  /// caller just established: this runtime's tree lives inside the guest image,
+  /// so a host stat cannot answer it and the marker is the record.
   Future<void> _writeInstallMarker({
     required String distro,
     String? node,
     String? npm,
     String? dsh,
+    bool office = false,
   }) async {
     await _sandboxDir.create(recursive: true);
     final document = <String, Object?>{
@@ -1012,6 +1105,7 @@ final class IshRuntime implements LocalEnvironmentRuntime {
       'node': node,
       'npm': npm,
       'dsh': dsh,
+      'office': office,
       'arch': 'arm64',
       'installedAt': DateTime.now().toUtc().toIso8601String(),
     };

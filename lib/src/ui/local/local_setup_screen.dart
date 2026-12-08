@@ -34,6 +34,7 @@ final class LocalSetupScreen extends StatefulWidget {
 
 final class _LocalSetupScreenState extends State<LocalSetupScreen> {
   String? _chosenDistroId;
+  bool _withOffice = false;
   List<LocalDistroOption> _distros = const [];
   Future<void>? _distroLoad;
   bool _loadingDistros = false;
@@ -66,6 +67,11 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
     if (current.phase == LocalPhase.unsupported) {
       setState(() => _unsupported = true);
       return;
+    }
+    // A retry after a failed deployment, or a reinstall, starts from what the
+    // user chose last time.
+    if (current.config.withOffice && !_withOffice) {
+      setState(() => _withOffice = true);
     }
     await _loadDistros();
   }
@@ -190,7 +196,10 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
         if (mounted) setState(() => _unsupported = true);
         return;
       }
-      await model.installLocal(distroId: _fallbackDistro(controller, model));
+      await model.installLocal(
+        distroId: _fallbackDistro(controller, model),
+        withOffice: _withOffice,
+      );
     } on UnsupportedError {
       if (mounted) setState(() => _unsupported = true);
     } finally {
@@ -487,6 +496,22 @@ final class _LocalSetupScreenState extends State<LocalSetupScreen> {
             ),
           ),
         ],
+        const SizedBox(height: DshSpace.md),
+        Panel(
+          padding: const EdgeInsets.symmetric(
+            horizontal: DshSpace.md,
+            vertical: DshSpace.sm,
+          ),
+          borderRadius: DshRadius.control,
+          child: SettingSwitchRow(
+            title: l10n.localDocTools,
+            caption: l10n.localDocToolsHelp,
+            value: _withOffice,
+            onChanged: busy
+                ? null
+                : (value) => setState(() => _withOffice = value),
+          ),
+        ),
         if (distros.length > 1)
           Disclosure(
             key: const ValueKey('local-setup-advanced'),

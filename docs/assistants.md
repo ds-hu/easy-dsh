@@ -157,7 +157,17 @@ administrator rights, and offers one **Install DSH** button. The Ubuntu picker,
 the automatic port and the Node version appear under **Advanced settings** and
 **Details** only when asked for. The step list still shows the real work in
 order (prepare the runtime, download the system image, base packages, Node.js,
-DSH, check) because it is honest progress, not a configuration decision.
+DSH, document tools when chosen, check) because it is honest progress, not a
+configuration decision.
+
+One option sits on the form itself, as a switch: **文档处理工具**, with the
+caption 处理word pdf ppt 等等的用户可以勾选. It installs the Office preview engine
+(`@deepseek-ai/libreoffice-kit-wasm`) that DSH needs to render Word, PowerPoint
+and PDF documents in its sidebar; without it a preview answers "文档预览不可用".
+It is off by default because it is ~146 MB and nothing else uses it. The local
+assistant screen reports whether it is installed and offers to install it into
+an existing deployment, so a user who skipped the switch is not forced to
+deploy again.
 
 While a start is in flight the screen (and the detail screen's instrument)
 names the step the device is doing — preparing the environment, then booting

@@ -153,6 +153,36 @@ void main() {
       expect(controller.installed, isTrue);
     });
 
+    test('install passes withOffice and records it in config', () async {
+      final runtime = _installedRuntime()..installEnabled = true;
+      final controller = _controller(runtime);
+      addTearDown(controller.dispose);
+      await controller.hydrate();
+
+      await controller.install(withOffice: true);
+
+      expect(runtime.installCalls, 1);
+      expect(runtime.lastInstallWithOffice, isTrue);
+      expect(controller.config.withOffice, isTrue);
+      expect(controller.phase, LocalPhase.ready);
+    });
+
+    test(
+      'installOffice invokes runtime.installOffice and updates config',
+      () async {
+        final runtime = _installedRuntime()..installOfficeEnabled = true;
+        final controller = _controller(runtime);
+        addTearDown(controller.dispose);
+        await controller.hydrate();
+
+        expect(controller.config.withOffice, isFalse);
+        await controller.installOffice();
+
+        expect(runtime.installOfficeCalls, 1);
+        expect(controller.config.withOffice, isTrue);
+      },
+    );
+
     test('a configuration change waits for a boot and restarts it', () async {
       final runtime = _installedRuntime();
       final controller = _controller(runtime);

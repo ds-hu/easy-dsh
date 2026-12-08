@@ -106,21 +106,21 @@ String systemNpmExecutable({required bool windows}) =>
 /// The argv that asks a CLI for its version.
 List<String> versionArguments() => const <String>['--version'];
 
-/// The argv for installing `@deepseek-ai/dsh@latest` globally into [prefix].
+/// The argv for installing [package] globally into [prefix].
 ///
 /// `latest` on purpose: the npm tag is the only release channel the app
 /// follows, so install and update are the same operation.
-List<String> npmInstallArguments({required String prefix}) => <String>[
-  'install',
-  '-g',
-  '@deepseek-ai/dsh@latest',
-  '--prefix',
-  prefix,
-];
+List<String> npmInstallArguments({
+  required String prefix,
+  String package = '@deepseek-ai/dsh@latest',
+}) => <String>['install', '-g', package, '--prefix', prefix];
 
-/// The npm command that installs DSH from the `latest` tag into [prefix].
-HostCommand npmInstallCommand({required String npm, required String prefix}) =>
-    HostCommand(npm, npmInstallArguments(prefix: prefix));
+/// The npm command that installs [package] from the `latest` tag into [prefix].
+HostCommand npmInstallCommand({
+  required String npm,
+  required String prefix,
+  String package = '@deepseek-ai/dsh@latest',
+}) => HostCommand(npm, npmInstallArguments(prefix: prefix, package: package));
 
 /// The argv for `dsh web`: loopback only, no browser handoff, explicit port.
 ///

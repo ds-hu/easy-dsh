@@ -151,6 +151,7 @@ final class LocalEnvironmentConfig {
     required this.distroId,
     required this.port,
     this.env = const <EnvVar>[],
+    this.withOffice = false,
   });
 
   /// The configuration a fresh install starts from: the host runtime, a
@@ -160,6 +161,7 @@ final class LocalEnvironmentConfig {
     runtime: LocalRuntimeKind.host,
     distroId: 'host',
     port: 0,
+    withOffice: false,
   );
 
   /// Decodes a stored configuration.
@@ -203,11 +205,21 @@ final class LocalEnvironmentConfig {
     } else {
       throw const FormatException('the local env must be a list');
     }
+    final rawOffice = json['with_office'] ?? json['withOffice'];
+    final bool withOffice;
+    if (rawOffice == null) {
+      withOffice = false;
+    } else if (rawOffice is bool) {
+      withOffice = rawOffice;
+    } else {
+      throw const FormatException('with_office must be a boolean');
+    }
     return LocalEnvironmentConfig(
       runtime: runtime,
       distroId: distroId,
       port: port,
       env: env,
+      withOffice: withOffice,
     );
   }
 
@@ -222,6 +234,9 @@ final class LocalEnvironmentConfig {
 
   /// The variables passed to `dsh web` on top of the runtime's fixed set.
   final List<EnvVar> env;
+
+  /// Whether optional document tools (LibreOffice Kit WASM engine) are installed.
+  final bool withOffice;
 
   /// Whether [port] is one the app can ask for: 0 (automatic) through 65535.
   static bool isValidPort(int port) => port >= 0 && port <= 65535;
@@ -245,11 +260,13 @@ final class LocalEnvironmentConfig {
     String? distroId,
     int? port,
     List<EnvVar>? env,
+    bool? withOffice,
   }) => LocalEnvironmentConfig(
     runtime: runtime ?? this.runtime,
     distroId: distroId ?? this.distroId,
     port: port ?? this.port,
     env: env ?? this.env,
+    withOffice: withOffice ?? this.withOffice,
   );
 
   /// Encodes the configuration for storage. Contains secrets when [env] does.
@@ -258,6 +275,7 @@ final class LocalEnvironmentConfig {
     'distro_id': distroId,
     'port': port,
     'env': [for (final variable in env) variable.toJson()],
+    'with_office': withOffice,
   };
 }
 

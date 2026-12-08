@@ -50,6 +50,18 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   /// How often [install] ran.
   int installCalls = 0;
 
+  /// The latest withOffice value passed to [install].
+  bool lastInstallWithOffice = false;
+
+  /// How often [installOffice] ran.
+  int installOfficeCalls = 0;
+
+  /// Whether [installOffice] completes instead of throwing [UnimplementedError].
+  bool installOfficeEnabled = false;
+
+  /// When set, [installOffice] throws it.
+  Object? installOfficeError;
+
   /// How often [updateDsh] ran.
   int updateCalls = 0;
 
@@ -133,12 +145,24 @@ final class FakeLocalRuntime implements LocalEnvironmentRuntime {
   @override
   Future<void> install({
     required String distroId,
+    bool withOffice = false,
     required void Function(LocalDeployEvent event) onEvent,
   }) async {
     installCalls++;
+    lastInstallWithOffice = withOffice;
     final error = installError;
     if (error != null) throw error;
     if (!installEnabled) throw UnimplementedError();
+  }
+
+  @override
+  Future<void> installOffice({
+    required void Function(LocalDeployEvent event) onEvent,
+  }) async {
+    installOfficeCalls++;
+    final error = installOfficeError;
+    if (error != null) throw error;
+    if (!installOfficeEnabled) throw UnimplementedError();
   }
 
   @override

@@ -73,6 +73,9 @@ enum LocalStep {
   /// The DSH package from npm.
   dsh,
 
+  /// Optional document processing tools (LibreOffice Kit WASM engine).
+  office,
+
   /// A final version check.
   check,
 }
@@ -181,7 +184,14 @@ final class LocalProbe {
 /// Versions inside the environment.
 final class LocalVersions {
   /// Creates a version snapshot.
-  const LocalVersions({this.node, this.npm, this.dsh, this.rootfs, this.arch});
+  const LocalVersions({
+    this.node,
+    this.npm,
+    this.dsh,
+    this.rootfs,
+    this.arch,
+    this.officeInstalled = false,
+  });
 
   /// Node.js version, e.g. `v26.13.1`.
   final String? node;
@@ -197,6 +207,9 @@ final class LocalVersions {
 
   /// The guest architecture.
   final String? arch;
+
+  /// Whether optional document tools (LibreOffice Kit WASM engine) are installed.
+  final bool officeInstalled;
 }
 
 /// A running `dsh web` inside the local environment.
@@ -390,6 +403,12 @@ abstract interface class LocalEnvironmentRuntime {
   /// step transitions and log lines as they happen.
   Future<void> install({
     required String distroId,
+    bool withOffice = false,
+    required void Function(LocalDeployEvent event) onEvent,
+  });
+
+  /// Installs optional document tools into an already installed environment.
+  Future<void> installOffice({
     required void Function(LocalDeployEvent event) onEvent,
   });
 
